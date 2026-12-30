@@ -114,6 +114,7 @@ type Compiled struct {
 	run         func(Fonts) (Map, []FontRule)
 	some        *Moving
 	usesDefined *bool
+	childKeys   map[string]bool // computed on the first structural edit
 }
 
 // UsesFirstLetter reports whether replacing a text node could change

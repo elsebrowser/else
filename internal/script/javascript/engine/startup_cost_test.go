@@ -429,3 +429,79 @@ func TestHasTreeEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestSiblingRestyle(t *testing.T) {
+	for _, tc := range []struct{ sel, name, value string }{
+		{"input:checked + b", "checked", ""},
+		{".on ~ b", "class", "on"},
+		{"b:has(+ .on)", "class", "on"},
+		{"b:has(~ [data-on])", "data-on", ""},
+		{"div:has(.on) + b", "class", "on"},
+	} {
+		t.Run(tc.sel, func(t *testing.T) {
+			doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>b{display:block;width:10px}` + tc.sel + `{width:30px}</style><s class=on></s><section><div><b></b><input type=checkbox><b></b></div><b></b></section>`))
+			d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+			section := doc.LastChild.LastChild.LastChild
+			parent := section.FirstChild
+			n, target := parent.FirstChild.NextSibling, parent.LastChild
+			if strings.HasPrefix(tc.sel, "b:") {
+				target = parent.FirstChild
+			}
+			if strings.HasPrefix(tc.sel, "div:") {
+				parent, target = section, section.LastChild
+			}
+			if err := d.layout(target); err != nil {
+				t.Fatal(err)
+			}
+			var vm ekuma.VM
+			call := vm.FuncOf("dom", d.call)
+			for _, op := range []string{"set", "removeAttr"} {
+				if _, err := call.Invoke(t.Context(), op, d.id(n), tc.name, tc.value); err != nil {
+					t.Fatal(err)
+				}
+				if d.styles == nil || len(d.restyled) != 1 || d.restyled[0] != parent {
+					t.Fatalf("%s did not select common parent", op)
+				}
+				if err := d.layout(target); err != nil {
+					t.Fatal(err)
+				}
+				want := 30
+				if op == "removeAttr" {
+					want = 10
+				}
+				if got := d.boxes[target].Bounds.Dx(); got != want {
+					t.Fatalf("%s got %d want %d", op, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestLastHasMatchInBatch(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>article{width:10px}article:has(.error){width:20px}</style><article><i class=error></i><i class=error></i></article>`))
+	d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+	card := doc.LastChild.LastChild.LastChild
+	if err := d.layout(card); err != nil {
+		t.Fatal(err)
+	}
+	var vm ekuma.VM
+	call := vm.FuncOf("dom", d.call)
+	for _, n := range []*html.Node{card.FirstChild, card.LastChild} {
+		if _, err := call.Invoke(t.Context(), "removeAttr", d.id(n), "class", ""); err != nil {
+			t.Fatal(err)
+		}
+		want := n
+		if n == card.LastChild {
+			want = card
+		}
+		if len(d.restyled) == 0 || d.restyled[len(d.restyled)-1] != want {
+			t.Fatal("wrong scope after removing match", n == card.LastChild)
+		}
+	}
+	if err := d.layout(card); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.boxes[card].Bounds.Dx(); got != 10 {
+		t.Fatalf("last match still applied, width %d", got)
+	}
+}

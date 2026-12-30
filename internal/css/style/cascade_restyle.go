@@ -232,11 +232,15 @@ func (c *Compiled) ChildRoot(parent *html.Node) *html.Node {
 	if a.probe == nil || a.scopeRules != nil || a.scopes != nil || a.excluded {
 		return nil
 	}
-	keys := map[string]bool{}
-	for i := range a.rules {
-		if !a.rules[i].ChildKeys(keys) {
-			return nil
+	keys := c.childKeys
+	if keys == nil {
+		keys = map[string]bool{}
+		for i := range a.rules {
+			if !a.rules[i].ChildKeys(keys) {
+				return nil
+			}
 		}
+		c.childKeys = keys
 	}
 	root := parent
 	if len(keys) == 0 {
@@ -311,7 +315,13 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 	if n == nil || a.scopeRules != nil || n.DataAtom == atom.Html || n.DataAtom == atom.Body {
 		return nil
 	}
-	if name != "style" && name != "class" && name != "inert" && !strings.HasPrefix(name, "data-") && !strings.HasPrefix(name, "aria-") {
+	if name == "checked" {
+		// Radio groups and required controls can change validity elsewhere.
+		kind, _ := state.Attr(n, "type")
+		if _, required := state.Attr(n, "required"); required || n.DataAtom != atom.Input || !strings.EqualFold(kind, "checkbox") {
+			return nil
+		}
+	} else if name != "style" && name != "class" && name != "inert" && !strings.HasPrefix(name, "data-") && !strings.HasPrefix(name, "aria-") {
 		return nil
 	}
 	// A filtered sheet did not enumerate the missing class names.
@@ -319,6 +329,12 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 		return nil
 	}
 	root := n
+	height := 0
+	widen := func(up *html.Node, h int) {
+		if h > height {
+			root, height = up, h
+		}
+	}
 	var after *html.Node
 	budget := 4096 // optional searches for another match, shared across this edit
 	include := func(key string) bool {
@@ -331,6 +347,9 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 		}
 		if a.scopes != nil || name == "style" || name == "inert" || n.Namespace != "" {
 			return false
+		}
+		if reach.anchors.Siblings {
+			widen(n.Parent, 1)
 		}
 		// An empty value can also mean removal. In that case rely only
 		// on other matches. Never write speculative attributes to the DOM.
@@ -347,7 +366,9 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 		}
 		// Read live keys, since earlier edits may still be waiting for a pass.
 		// Other predicates can only narrow the set of possible anchors.
-		for up := range root.Ancestors() {
+		level := 0
+		for up := range n.Ancestors() {
+			level++
 			if up != n.Parent && !reach.anchors.AboveParent {
 				break
 			}
@@ -355,14 +376,16 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 				continue
 			}
 			check := func(k string) {
-				if reach.anchors.Affected(k, up, n, after, &budget) {
-					root = up
+				if hit, sideways := reach.anchors.Affected(k, up, n, after, &budget); sideways {
+					widen(up.Parent, level+1)
+				} else if hit {
+					widen(up, level)
 				}
 			}
 			check("")
 			a.elementKeys(up, check)
 		}
-		return root.DataAtom != atom.Html && root.DataAtom != atom.Body
+		return root != nil && root.Type == html.ElementNode && root.DataAtom != atom.Html && root.DataAtom != atom.Body
 	}
 	if !include(name) {
 		return nil

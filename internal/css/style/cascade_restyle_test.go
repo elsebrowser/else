@@ -171,11 +171,14 @@ func TestRestyleHas(t *testing.T) {
 		{"section:has(> [aria-expanded=true])", "aria-expanded", "true", "section"},
 		{"section:has([class~=error]), article:has(.error)", "class", "error", "article"},
 		{"section:has(.error), article:has(.bad)", "class", "error bad", "article"},
-		{"section:has(.error) + b", "class", "error", ""},
-		{"section:has(+ .error)", "class", "error", ""},
+		{"section:has(.error) + b", "class", "error", "article"},
+		{"section:has(+ .error)", "class", "error", "section"},
+		{"i:has(~ .error)", "class", "error", "section"},
+		{".error + b", "class", "error", "section"},
+		{"section:has(.error) ~ b, .error + b", "class", "error", "article"},
 		{"article:has(> section > .error)", "class", "error", ""},
 		{"article:not(:has(.error))", "class", "error", ""},
-		{"section:has(.error), .error ~ b", "class", "error", ""},
+		{"section:has(.error), .error ~ b", "class", "error", "section"},
 		{"section:has(.missing)", "class", "missing", ""},
 		{"section:has(.error), :nth-child(1 of .error)", "class", "error", ""},
 		{"body:has(.error)", "class", "error", "i"},
@@ -243,5 +246,42 @@ func TestHasOtherMatch(t *testing.T) {
 		if !reflect.DeepEqual(styles, want) {
 			t.Fatal("other match", tc.sel)
 		}
+	}
+}
+
+func TestChildRoot(t *testing.T) {
+	for _, tc := range []struct{ sel, want string }{
+		{"header:has(.flag)", "div"},
+		{"article:not(:has(.flag))", "article"},
+		{":where(article:has(.flag)) + b", "main"},
+		{"div:not(:empty) ~ b", "article"},
+		{"div:has(~ b .flag)", ""},
+		{"div:empty + b", "article"},
+		{"article:has(> div:empty)", "article"},
+	} {
+		t.Run(tc.sel, func(t *testing.T) {
+			doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>` + tc.sel + `{color:red}</style><header></header><main><article><div></div><b></b></article><b></b></main>`))
+			parent := doc.LastChild.LastChild.LastChild.FirstChild.FirstChild
+			styles, _ := CompileViewport(doc, nil, 800, 600).All()
+			parent.AppendChild(&html.Node{Type: html.ElementNode, Data: "span", Attr: []html.Attribute{{Key: "class", Val: "flag"}}})
+			p := CompileViewport(doc, nil, 800, 600)
+			root := p.ChildRoot(parent)
+			if root == nil {
+				if tc.want != "" {
+					t.Fatal("unexpected full pass")
+				}
+				return
+			}
+			if root.Data != tc.want {
+				t.Fatalf("root %s want %q", root.Data, tc.want)
+			}
+			if !p.Again(styles, nil, []*html.Node{root}) {
+				t.Fatal("failed incremental pass")
+			}
+			want, _ := CompileViewport(doc, nil, 800, 600).All()
+			if !reflect.DeepEqual(styles, want) {
+				t.Fatal("child edit differs from fresh pass")
+			}
+		})
 	}
 }

@@ -14,8 +14,14 @@ func (s selector) crossesSibling(k int) bool {
 // Anchors records one required key per :has() anchor. An empty key
 // permits any element. Keep the arguments to check for another match.
 type Anchors struct {
-	keys        map[string][]*compound
+	keys        map[string][]anchorTest
+	Siblings    bool
 	AboveParent bool
+}
+
+type anchorTest struct {
+	arg      *compound
+	siblings bool
 }
 
 // Reach records simple :has() dependencies. Other outward dependencies
@@ -24,6 +30,7 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 	for k := range s.parts {
 		p := &s.parts[k]
 		hit := p.tests(name)
+		local := hit
 		p.arguments(func(opt selector, kind argumentKind) {
 			in, away := opt.Reach(name, nil)
 			if !in {
@@ -31,6 +38,7 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 			}
 			hit = true
 			if kind == localArgument && !away {
+				local = true
 				return
 			}
 			if kind != relativeArgument || anchors == nil || away || len(opt.parts) != 1 || p.tree != nil {
@@ -38,40 +46,54 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 				return
 			}
 			rel := opt.parts[0].relation
+			if rel == '+' || rel == '~' {
+				anchors.Siblings = true
+				return
+			}
 			if rel != 0 && rel != '>' {
 				out = true
 				return
 			}
 			if anchors.keys == nil {
-				anchors.keys = map[string][]*compound{}
+				anchors.keys = map[string][]anchorTest{}
 			}
 			key := p.indexKey()
-			anchors.keys[key] = append(anchors.keys[key], &opt.parts[0])
+			anchors.keys[key] = append(anchors.keys[key], anchorTest{&opt.parts[0], s.crossesSibling(k)})
 			anchors.AboveParent = anchors.AboveParent || rel == 0
 		})
 		if hit {
 			found = true
-			out = out || s.crossesSibling(k)
+			if local && s.crossesSibling(k) {
+				if anchors == nil || p.tree != nil {
+					out = true
+				} else {
+					anchors.Siblings = true
+				}
+			}
 		}
 	}
 	return found, out
 }
 
-func (a Anchors) Empty() bool { return len(a.keys) == 0 }
+func (a Anchors) Empty() bool { return len(a.keys) == 0 && !a.Siblings }
 
 // Affected reports whether the edit can flip a :has() answer. Only use
 // independent tests on one element, reading live classes even when the
 // last pass cached them. Exhaustion just keeps the wider restyle.
-func (a Anchors) Affected(key string, anchor, edited, after *html.Node, budget *int) bool {
-	for _, arg := range a.keys[key] {
+func (a Anchors) Affected(key string, anchor, edited, after *html.Node, budget *int) (affected, siblings bool) {
+	for _, test := range a.keys[key] {
+		arg := test.arg
 		if arg.relation == '>' && anchor != edited.Parent {
 			continue
 		}
 		if !arg.unchanged(anchor, edited, after, budget) {
-			return true
+			affected = true
+			if test.siblings {
+				return true, true
+			}
 		}
 	}
-	return false
+	return affected, false
 }
 
 func (p *compound) unchanged(anchor, edited, after *html.Node, budget *int) bool {
@@ -102,6 +124,9 @@ func (p *compound) unchanged(anchor, edited, after *html.Node, budget *int) bool
 
 // tests is whether a compound itself names an attribute, or a class after a dot.
 func (p *compound) tests(name string) bool {
+	if name == "checked" && (p.checked || slices.Contains(p.states, "default")) {
+		return true
+	}
 	if class, ok := strings.CutPrefix(name, "."); ok {
 		return slices.Contains(p.classes, class) || slices.ContainsFunc(p.prefixes, func(start string) bool { return strings.HasPrefix(class, start) })
 	}
@@ -124,41 +149,52 @@ func (s selector) ReadsChildren() (found bool) {
 
 // ChildKeys collects possible :has() anchors on the path from a changed
 // parent to the document. A true value also covers the anchor's siblings.
-// The parent already covers positional and sibling changes among its children.
+// The parent covers positional and sibling changes among its children.
+// The caller has already ruled out automatic direction on the path.
 func (s selector) ChildKeys(keys map[string]bool) bool {
 	for i := range s.parts {
-		p := &s.parts[i]
-		if len(p.directions) > 0 {
-			return false
-		}
-		sideways := s.crossesSibling(i)
-		if sideways && slices.Contains(p.states, "empty") {
-			return false
-		}
-		safe := true
-		p.arguments(func(opt selector, kind argumentKind) {
-			if kind != relativeArgument {
-				if opt.ReadsChildren() {
-					safe = false
-				}
-				return
-			}
-			first := opt.parts[0].relation
-			if first == '+' || first == '~' {
-				// A change below a sibling could reach an uncle of the edited node.
-				if len(opt.parts) != 1 || opt.ReadsChildren() {
-					safe = false
-				}
-				return
-			}
-			key := p.indexKey()
-			keys[key] = keys[key] || sideways
-		})
-		if !safe {
+		if !s.parts[i].childKeys(keys, &s.parts[i], s.crossesSibling(i)) {
 			return false
 		}
 	}
 	return true
+}
+
+func (p *compound) childKeys(keys map[string]bool, anchor *compound, sideways bool) bool {
+	if sideways && slices.Contains(p.states, "empty") {
+		keys[anchor.indexKey()] = true
+	}
+	safe := true
+	p.arguments(func(opt selector, kind argumentKind) {
+		if !safe {
+			return
+		}
+		if kind != relativeArgument {
+			// A single compound inside :not(), :is() or :where() tests the
+			// same node, so it can use the enclosing compound's anchor key.
+			if opt.ReadsChildren() {
+				if kind != localArgument || len(opt.parts) != 1 {
+					safe = false
+					return
+				}
+				outer := anchor
+				if outer.indexKey() == "" {
+					outer = &opt.parts[0]
+				}
+				safe = opt.parts[0].childKeys(keys, outer, sideways)
+			}
+			return
+		}
+		first := opt.parts[0].relation
+		if first == '+' || first == '~' {
+			// A change below a sibling could reach an uncle of the edited node.
+			safe = len(opt.parts) == 1 && !opt.ReadsChildren()
+			return
+		}
+		key := anchor.indexKey()
+		keys[key] = keys[key] || sideways
+	})
+	return safe
 }
 
 // UsesDefined includes tests in selector arguments such as :not(:defined).
