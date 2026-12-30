@@ -291,3 +291,57 @@ func TestRenderStylesSkipHiddenDescendants(t *testing.T) {
 		t.Fatal("missing computed style for inspector")
 	}
 }
+
+func TestSharedFrameDecodeBudget(t *testing.T) {
+	const css = "body{color:green}"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/style" {
+			w.Header().Set("Content-Type", "text/css")
+			io.WriteString(w, css)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		if err := png.Encode(w, image.NewRGBA(image.Rect(0, 0, 10, 10))); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	origin, _ := url.Parse(srv.URL)
+	const src = `<link rel=stylesheet href=/style><img src=/first><iframe srcdoc='<link rel=stylesheet href=/style><img src=/second>'></iframe>`
+	for _, fit := range []bool{true, false} {
+		p, err := html.ParseAt([]byte(src), origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := client.New().Resources(origin)
+		b := decodeBudget{display: Display{Width: 400, Density: 1}, css: 2 * len(css), pixels: 200}
+		if !fit {
+			b.css--
+			b.pixels--
+		}
+		page, _, err := b.prepare(t.Context(), r, &p, 400, false, true, nil)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Frames) != 1 || len(page.Sheets) != 1 || len(page.Images) != 1 {
+			t.Fatal("incomplete parent page")
+		}
+		for _, frame := range page.Frames {
+			if (len(frame.Sheets) == 1) != fit || len(frame.Images) != 1 {
+				t.Fatalf("fit=%v sheets=%d images=%d", fit, len(frame.Sheets), len(frame.Images))
+			}
+			_, blank := frame.Images[frame.Page.Images[0].Node].(content.Blank)
+			if blank == fit {
+				t.Errorf("fit=%v blank=%v", fit, blank)
+			}
+		}
+		leftCSS, leftPixels := 0, 0
+		if !fit {
+			leftCSS, leftPixels = len(css)-1, 99
+		}
+		if b.css != leftCSS || b.pixels != leftPixels {
+			t.Errorf("fit=%v remaining css=%d pixels=%d", fit, b.css, b.pixels)
+		}
+	}
+}

@@ -99,27 +99,49 @@ func (d *imageDecoder) parallel(ctx context.Context, count int, documents iter.S
 	// WebP decoding is CPU intensive. Use spare cores for small pictures,
 	// keeping the existing limit on simultaneous large decode buffers.
 	n := min(count, max(decodeWorkers, min(runtime.GOMAXPROCS(0), 6)))
-	var regular chan struct{}
-	if n > decodeWorkers {
-		regular = make(chan struct{}, decodeWorkers)
-	}
+	// The page budget counts retained pixels. While shrinking, workers
+	// also hold full-size sources. Together they may decode as many source
+	// pixels at once as the largest single supported raster.
+	room := sync.NewCond(&sync.Mutex{})
+	var active, pixels int
 	for range n {
 		workers.Go(func() {
 			for j := range work {
-				limited := regular != nil && (j.doc.MediaType != "image/webp" || j.size.X*j.size.Y > 1_000_000)
-				if limited {
-					regular <- struct{}{}
+				if ctx.Err() != nil {
+					continue
 				}
+				area := j.size.X * j.size.Y
+				// Never wait for an impossible reservation.
+				if area > content.MaxShrinkPixels {
+					continue
+				}
+				regular := j.doc.MediaType != "image/webp" || area > 1_000_000
+				room.L.Lock()
+				for pixels+area > content.MaxShrinkPixels || regular && active >= decodeWorkers {
+					room.Wait()
+				}
+				pixels += area
+				if regular {
+					active++
+				}
+				room.L.Unlock()
 				if ctx.Err() == nil {
 					j.result = d.decode(ctx, j.doc, j.size, j.kept, d.width)
 				}
-				if limited {
-					<-regular
+				room.L.Lock()
+				pixels -= area
+				if regular {
+					active--
 				}
+				room.Broadcast()
+				room.L.Unlock()
 			}
 		})
 	}
 	for doc := range documents {
+		if ctx.Err() != nil {
+			break
+		}
 		if _, ok := d.cache[doc]; ok {
 			continue
 		}

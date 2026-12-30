@@ -245,8 +245,17 @@ func (r *Resources) newPool() *transferPool {
 func (p *transferPool) reserve(ctx context.Context, size int64, streamed bool) int64 {
 	p.room.L.Lock()
 	defer p.room.L.Unlock()
-	for size > p.free && p.reserved > 0 && ctx.Err() == nil {
-		p.room.Wait()
+	if size > p.free && p.reserved > 0 {
+		// Cancellation need not coincide with a release by another transfer.
+		stop := context.AfterFunc(ctx, func() {
+			p.room.L.Lock()
+			p.room.Broadcast()
+			p.room.L.Unlock()
+		})
+		defer stop()
+		for size > p.free && p.reserved > 0 && ctx.Err() == nil {
+			p.room.Wait()
+		}
 	}
 	if streamed {
 		if p.free <= 1 {
@@ -585,7 +594,15 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	}
 	if kind == VideoSize {
 		// The server may ignore the range and send the whole movie.
-		head, err := io.ReadAll(io.LimitReader(resp.Body, min(limit, maxVideoHeader)))
+		limit = min(limit, maxVideoHeader)
+		if pool := r.pool; pool != nil {
+			limit = pool.reserve(ctx, limit, true)
+			if limit == 0 {
+				return result
+			}
+			defer func() { pool.release(limit, result.bytes) }()
+		}
+		head, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 		result.bytes = int64(len(head))
 		if err != nil || movie && !isMovie(head) {
 			return result

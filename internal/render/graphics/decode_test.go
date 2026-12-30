@@ -283,3 +283,114 @@ func TestWebPDecodeWorkers(t *testing.T) {
 		})
 	}
 }
+
+// The retained image is small but each worker must first decode the original.
+// Hold the decoders without allocating large bitmaps.
+func TestConcurrentSourcePixelBudget(t *testing.T) {
+	for _, tc := range []struct {
+		size image.Point
+		want int
+	}{
+		{image.Pt(4000, 4000), 2},
+		{image.Pt(8000, 4000), 1},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			d := imageDecoder{cache: make(map[*content.Document]image.Image), reserved: make(map[*content.Document]rasterSize)}
+			var docs []*content.Document
+			for range 4 {
+				doc := &content.Document{MediaType: "image/png"}
+				docs = append(docs, doc)
+				d.reserved[doc] = rasterSize{tc.size, content.ShrunkSize(tc.size, 800)}
+			}
+			release := make(chan struct{})
+			var started atomic.Int32
+			d.decode = func(context.Context, *content.Document, image.Point, image.Point, int) image.Image {
+				started.Add(1)
+				<-release
+				return nil
+			}
+			go d.parallel(t.Context(), len(docs), slices.Values(docs))
+			synctest.Wait()
+			if got := int(started.Load()); got != tc.want {
+				t.Errorf("%v: %d active decodes, want %d", tc.size, got, tc.want)
+			}
+			close(release)
+			synctest.Wait()
+			if int(started.Load()) != len(docs) {
+				t.Error("lost queued decodes")
+			}
+		})
+	}
+}
+
+// Run with -benchtime=1x in a fresh process for peak memory measurements.
+// Input generation is outside the timed loop.
+func BenchmarkShrinkBatch(b *testing.B) {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewNRGBA(image.Rect(0, 0, 4800, 4000))); err != nil {
+		b.Fatal(err)
+	}
+	var docs []*content.Document
+	for range 3 {
+		docs = append(docs, &content.Document{MediaType: "image/png", Body: encoded.Bytes()})
+	}
+	runtime.GC()
+	b.ReportAllocs()
+	for b.Loop() {
+		remaining := MaxPagePixels
+		d := imageDecoder{remaining: &remaining, width: 960, cache: make(map[*content.Document]image.Image), decode: bitmap.Decode}
+		d.parallel(b.Context(), len(docs), slices.Values(docs))
+		for _, doc := range docs {
+			if img := d.cache[doc]; img == nil || content.Kept(img) != image.Pt(960, 800) {
+				b.Fatal("missing resized image")
+			}
+		}
+	}
+}
+
+func TestCanceledImageWork(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	left := 100
+	d := imageDecoder{remaining: &left, cache: make(map[*content.Document]image.Image)}
+	r := imageRequests{paths: make(map[string]bool)}
+	batch := resourceBatch{
+		{u: &url.URL{Path: "/one"}, kind: client.Image, decodeAhead: true},
+		{u: &url.URL{Path: "/two"}, kind: client.Image, decodeAhead: true},
+	}
+	if batch.run(ctx, r, &d, 0) || len(r.paths) != 0 {
+		t.Error("prefetched after cancellation")
+	}
+	doc := &content.Document{Pixels: image.NewRGBA(image.Rect(0, 0, 10, 10))}
+	d.parallel(ctx, 1, slices.Values([]*content.Document{doc}))
+	if left != 100 || len(d.cache) != 0 {
+		t.Error("charged or cached pixels after cancellation")
+	}
+}
+
+func TestCancelQueuedLargeDecodes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		d := imageDecoder{cache: make(map[*content.Document]image.Image), reserved: make(map[*content.Document]rasterSize)}
+		var docs []*content.Document
+		for range 5 {
+			doc := &content.Document{MediaType: "image/png"}
+			docs = append(docs, doc)
+			d.reserved[doc] = rasterSize{image.Pt(8000, 4000), image.Pt(800, 400)}
+		}
+		var started atomic.Int32
+		d.decode = func(context.Context, *content.Document, image.Point, image.Point, int) image.Image {
+			started.Add(1)
+			<-ctx.Done()
+			return nil
+		}
+		go d.parallel(ctx, len(docs), slices.Values(docs))
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		if started.Load() != 1 {
+			t.Fatalf("started %d decodes", started.Load())
+		}
+	})
+}

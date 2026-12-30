@@ -21,6 +21,9 @@ type task struct {
 type resourceBatch []task
 
 func (b resourceBatch) run(ctx context.Context, loader Loader, decoder *imageDecoder, slots int) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	next := len(b)
 	if r, ok := loader.(batchLoader); ok && len(b) > 1 {
 		var queue []task
@@ -63,6 +66,9 @@ func (b resourceBatch) run(ctx context.Context, loader Loader, decoder *imageDec
 	// Keep the requests for fonts and the pixel charges of inline images
 	// in order. Only read ahead across consecutive image tasks.
 	for i, t := range b {
+		if ctx.Err() != nil {
+			break
+		}
 		if i >= next && t.decodeAhead {
 			next = i + 1
 			for next < len(b) && b[next].decodeAhead {

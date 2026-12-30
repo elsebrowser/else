@@ -122,6 +122,9 @@ func (b *decodeBudget) prepare(ctx context.Context, resources Loader, p *documen
 		defer r.Wait()
 	}
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	d := b.display
 	d.Width = width
 	plan := resourcePlan{progressiveImages: top && d.ProgressiveImages && d.OnDemand && updates != nil, staged: staged, slots: func() int { return 0 }}
@@ -142,6 +145,9 @@ func (b *decodeBudget) prepare(ctx context.Context, resources Loader, p *documen
 		page.Motion = d.Motion // A frame stays still.
 	}
 	indexing.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if top && b.session != nil {
 		cache.Hints = &b.session.Hints
 	}
