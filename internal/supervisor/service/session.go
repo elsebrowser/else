@@ -761,9 +761,9 @@ func Serve(lifetime context.Context, in io.Reader, out io.Writer, command func()
 		if err == nil {
 			if r.Native && r.Cookies && r.ScopedCookies {
 				before = t.client.ScopeCookies(func(origin string) ([]client.StoredCookie, error) {
-					// File uploads own the input stream. Forms and their redirects
-					// are same-origin, so Swift can send that origin up front.
-					if r.Submission != nil {
+					// Only file uploads occupy the pipe and need cookies up front.
+					// Other forms can look up each redirect's own origin.
+					if r.Submission != nil && r.Submission.Stream != nil {
 						return r.StoredCookies, nil
 					}
 					return lookupCookies(reader, writer, r.RequestID, origin)

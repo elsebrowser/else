@@ -9,7 +9,7 @@ import (
 
 // FormActions is the intersection of enforced CSP form-action directives.
 // No default-src fallback applies. A page can only narrow the browser's
-// same-origin rule, even if it specifies a wildcard.
+// rules for form actions and redirects.
 type FormActions [][]string
 
 func (rules *FormActions) Add(value string) {
@@ -25,13 +25,16 @@ func (rules *FormActions) Add(value string) {
 }
 
 func (rules FormActions) Allows(origin, target *url.URL) bool {
-	if !weburl.SameOrigin(origin, target) {
-		return false
-	}
+	return weburl.SameOrigin(origin, target) && rules.AllowsRedirect(origin, target)
+}
+
+// AllowsRedirect checks CSP after the client has checked the method and site.
+// 'self' refers to the original document throughout the redirect chain.
+func (rules FormActions) AllowsRedirect(origin, target *url.URL) bool {
 	for _, sources := range rules {
 		matched := false
 		for _, source := range sources {
-			if matches(source, target) {
+			if matches(source, origin, target) {
 				matched = true
 				break
 			}
@@ -43,8 +46,11 @@ func (rules FormActions) Allows(origin, target *url.URL) bool {
 	return true
 }
 
-func matches(source string, target *url.URL) bool {
-	if source == "*" || strings.EqualFold(source, "'self'") || strings.EqualFold(source, target.Scheme+":") {
+func matches(source string, origin, target *url.URL) bool {
+	if strings.EqualFold(source, "'self'") {
+		return weburl.SameOrigin(origin, target)
+	}
+	if source == "*" || strings.EqualFold(source, target.Scheme+":") {
 		return true
 	}
 	if strings.HasPrefix(source, "'") || strings.ContainsAny(source, "?#@") {

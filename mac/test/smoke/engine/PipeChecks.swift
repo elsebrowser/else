@@ -105,6 +105,19 @@ extension Smoke {
             output.write(try header(["requestID": 0], ["type": "rendererFailure", "bytes": crash.count]) + crash)
             return
         }
+        if layout["url"] as? String == "https://consent.example.org/save" {
+            precondition(layout["submission"] != nil && layout["storedCookies"] == nil && layout["scopedCookies"] as? Bool == true)
+            for host in ["consent", "www"] {
+                let origin = "https://\(host).example.org"
+                output.write(try header(layout, ["type": "cookieQuery", "url": origin]))
+                let reply = try read()
+                precondition(reply["type"] as? String == "cookieReply" && reply["url"] as? String == origin)
+                let records = reply["storedCookies"] as? [[String: Any]]
+                precondition(records?.count == 1 && records?.first?["Value"] as? String == host)
+            }
+            output.write(try header(layout, ["type": "error", "text": "checked form redirect cookies"]))
+            return
+        }
         if layout["url"] as? String == "https://cookies.invalid/" {
             precondition(layout["storedCookies"] == nil && layout["scopedCookies"] as? Bool == true)
             output.write(try header(layout, ["type": "cookieQuery", "url": "https://cookies.invalid"]))

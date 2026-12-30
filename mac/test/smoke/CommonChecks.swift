@@ -24,6 +24,7 @@ extension Smoke {
         checkNetworkSelection()
         checkPageLoad()
         try checkForms()
+        if pipePeer.lastPathComponent == "pipe-peer" { try await checkFormRedirectCookies() }
         try checkLibrary()
         try checkFavourites()
         try checkReminders()

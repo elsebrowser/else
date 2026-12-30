@@ -243,13 +243,21 @@ func (c *Client) fetch(ctx context.Context, method, address string, post *FormBo
 		if !rules.Allows(formOrigin, req.URL) {
 			return content.Document{}, errors.New("form blocked by Content Security Policy")
 		}
-		// 301, 302 and 303 may change POST to GET. Keep the restriction for every hop.
+		// A 303 after a POST can send the browser back to another host on
+		// the site. Only the bodyless result may leave the original origin.
 		check := h.CheckRedirect
+		seeOther := false
 		h.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-			if !weburl.SameOrigin(formOrigin, next.URL) {
-				return requestPolicy("cross-origin form redirect blocked")
+			if post != nil && !post.Streamed && next.Response.StatusCode == http.StatusSeeOther && via[len(via)-1].Method == http.MethodPost {
+				seeOther = true
 			}
-			if !rules.Allows(formOrigin, next.URL) {
+			if !weburl.SameOrigin(formOrigin, next.URL) {
+				if !seeOther || next.Method != http.MethodGet || next.Body != nil ||
+					formOrigin.Scheme != "https" || next.URL.Scheme != "https" || !sameSite(formOrigin, next.URL) {
+					return requestPolicy("cross-origin form redirect blocked")
+				}
+			}
+			if !rules.AllowsRedirect(formOrigin, next.URL) {
 				return requestPolicy("form redirect blocked by Content Security Policy")
 			}
 			return check(next, via)

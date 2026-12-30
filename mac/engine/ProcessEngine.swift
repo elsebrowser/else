@@ -237,11 +237,12 @@ final class ProcessEngine: Engine, @unchecked Sendable {
                         command.persistentFonts = true
                         command.persistentScripts = true
                     }
+                    let transfer = UploadWriter(command.submission)
                     if command.native == true, command.cookies == true, !bundled, let cookieStore {
                         let epoch = cookieStore.currentEpoch
                         sent[job.wireID]?.cookieEpoch = epoch
                         command.scopedCookies = true
-                        if command.submission != nil, let origin = CookieStore.origin(command.url) {
+                        if transfer != nil, let origin = CookieStore.origin(command.url) {
                             sent[job.wireID]?.cookieOrigins.insert(origin)
                             command.storedCookies = cookieStore.records(for: origin, epoch: epoch)
                         }
@@ -254,7 +255,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
                     if command.action == "reload" && !hasPage { command.action = "load" }
                     if command.submission != nil { lock.withLock { submitting = job.id } }
                     try write(command)
-                    if let transfer = UploadWriter(command.submission) {
+                    if let transfer {
                         upload = transfer
                         scheduleChunk(job.wireID)
                     }
@@ -302,7 +303,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
             let (id, result) = try source.read(query: { id, origin in
                 try self.writer.sync {
                     guard self.stream === source, let job = self.sent[id], let epoch = job.cookieEpoch,
-                          job.request.submission == nil, let store = self.cookieStore,
+                          self.upload == nil, let store = self.cookieStore,
                           CookieStore.origin(origin) == origin, job.cookieOrigins.count < 5,
                           !job.cookieOrigins.contains(origin) else { throw EngineDisconnected() }
                     self.sent[id]?.cookieOrigins.insert(origin)

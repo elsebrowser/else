@@ -3,6 +3,27 @@ import Foundation
 import Security
 
 extension Smoke {
+    static func checkFormRedirectCookies() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let key = SymmetricKey(size: .bits256)
+        let store = CookieStore(directory: dir) { _ in key }
+        let records = ["consent", "www"].map { host in
+            StoredCookie(origin: "https://\(host).example.org", name: "site", domain: "", path: "/",
+                value: host, quoted: false, secure: true, httpOnly: true, strict: false,
+                expires: Int64(Date().timeIntervalSince1970 * 1000) + 3600000)
+        }
+        store.apply(records, epoch: store.snapshot(since: nil).epoch)
+        let engine = ProcessEngine(executable: pipePeer, cookieStore: store)
+        defer { engine.close() }
+        let form = Submission(form: 1, fields: [.init(name: "choice", value: "yes")])
+        do {
+            _ = try await engine.load(Request(native: true, cookies: true, submission: form, initial: true,
+                type: "layout", url: "https://consent.example.org/save", width: 128, scale: 1))
+            fatalError("Expected the test peer to stop after both cookie queries")
+        } catch { precondition(error.localizedDescription == "checked form redirect cookies") }
+    }
+
     static func checkCookieStore(_ executable: URL) async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let file = dir.appendingPathComponent("Cookies.v1")

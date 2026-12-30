@@ -50,7 +50,7 @@ The app reads selected files in chunks of up to 64 KiB and sends them through th
 
 The app checks required fields, email and URL syntax, patterns, UTF-16 length, numeric and calendar ranges, and step alignment before submission. The app passes HTML patterns to the system JavaScriptCore regular expression constructor with the Unicode sets flag. This does not enable page scripts.
 
-Actions and redirects must stay on the page’s origin. The browser also enforces the page’s CSP form-action restrictions. Passwords require HTTPS and POST. The browser blocks links and redirects to other local origins. To open a local service, enter localhost or a literal address. Other hostnames must resolve to a public address.
+Form actions must stay on the page’s origin. After a POST without a streamed upload receives a 303 response, Else can follow bodyless GET redirects within the same HTTPS site. All other form redirects must stay on the page’s origin. The browser also enforces the page’s CSP form-action restrictions. Passwords require HTTPS and POST. The browser blocks links and redirects to other local origins. To open a local service, enter localhost or a literal address. Other hostnames must resolve to a public address.
 
 Press Command-L and type `!` to see local commands. Keep typing to filter the list. Use the arrow keys to select a command, Tab to complete it, or Return to run it. Click a suggestion to run it. Escape dismisses the list. Command suggestions also work in private windows and with history disabled.
 

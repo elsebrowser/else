@@ -246,3 +246,119 @@ func TestCrossOriginPostRedirect(t *testing.T) {
 		}
 	}
 }
+
+// A consent form saves on its own origin and sends the browser back to
+// another host on the site. Only the destination's own cookies go with it.
+func TestFormSeeOther(t *testing.T) {
+	origin, _ := url.Parse("https://consent.example.org/save")
+	const home = "https://www.example.org"
+	const data = "choice=yes"
+	calls := 0
+	c := redirectClient(func(req *http.Request) (*http.Response, error) {
+		calls++
+		resp := &http.Response{Request: req, Header: http.Header{"Content-Type": {"text/plain"}}, Body: http.NoBody, StatusCode: 200}
+		switch calls {
+		case 1:
+			if req.Method != "POST" || req.URL.String() != origin.String() || req.Header.Get("Cookie") != "saved=consent" {
+				t.Fatal("wrong initial form request")
+			}
+			body, err := io.ReadAll(req.Body)
+			req.Body.Close()
+			if err != nil || string(body) != data {
+				t.Fatal("missing consent body", err)
+			}
+			resp.StatusCode = 303
+			resp.Header.Set("Location", home+"/return")
+		case 2, 3:
+			if req.Method != "GET" || req.Body != nil || req.ContentLength != 0 || req.Header.Get("Content-Type") != "" ||
+				req.Header.Get("Referer") != "" || req.Header.Get("Cache-Control") != "no-store" ||
+				req.Header.Get("Cookie") != "saved=home" || req.Header.Get("Sec-Fetch-Site") != "same-site" {
+				t.Errorf("unexpected form result request on hop %d", calls)
+			}
+			if calls == 2 {
+				resp.StatusCode = 302
+				resp.Header.Set("Location", "/")
+			}
+		default:
+			t.Fatal("extra request")
+		}
+		return resp, nil
+	})
+	c.SetCookies(true, origin)
+	var loaded []string
+	c.ScopeCookies(func(key string) ([]StoredCookie, error) {
+		loaded = append(loaded, key)
+		value := "home"
+		if key == originKey(origin) {
+			value = "consent"
+		}
+		return []StoredCookie{{Origin: key, Name: "saved", Value: value, Secure: true, Path: "/", Expires: 253402300799999}}, nil
+	})
+	ctx := WithNavigation(t.Context(), Navigation{Source: origin, Activated: true})
+	post := &FormBody{Data: strings.NewReader(data), Length: int64(len(data)), ContentType: "application/x-www-form-urlencoded"}
+	doc, err := c.FetchForm(ctx, origin, origin.String(), post, nil)
+	if err != nil || calls != 3 || doc.URL.String() != home+"/" {
+		t.Fatalf("form result: calls=%d, err=%v", calls, err)
+	}
+	if len(loaded) != 2 || loaded[0] != originKey(origin) || loaded[1] != home {
+		t.Fatalf("cookie lookups %v", loaded)
+	}
+}
+
+func TestFormSeeOtherLimits(t *testing.T) {
+	origin, _ := url.Parse("https://consent.example.org/save")
+	const home = "https://www.example.org/"
+	for _, tc := range []struct {
+		name        string
+		status      int
+		target, csp string
+		allow       bool
+	}{
+		{"self", 303, home, "form-action 'self'", false},
+		{"explicit", 303, home, "form-action 'self' https://www.example.org", true},
+		{"other-site", 303, "https://www.example.net/", "form-action *", false},
+		{"downgrade", 303, "http://www.example.org/", "", false},
+		{"credentials", 303, "https://user@www.example.org/", "", false},
+		{"stream", 303, home, "", false},
+		{"get-form", 303, home, "", false},
+		{"later-site", 303, home, "", false},
+		{"moved", 301, home, "", false},
+		{"found", 302, home, "", false},
+		{"preserve-temporary", 307, home, "", false},
+		{"preserve-permanent", 308, home, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			c := redirectClient(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.Body != nil {
+					req.Body.Close()
+				}
+				resp := &http.Response{Request: req, Header: http.Header{"Content-Type": {"text/plain"}}, Body: http.NoBody, StatusCode: 200}
+				if calls == 1 {
+					resp.StatusCode = tc.status
+					resp.Header.Set("Location", tc.target)
+				} else if calls == 2 && tc.name == "later-site" {
+					resp.StatusCode = 302
+					resp.Header.Set("Location", "https://other.example.net/")
+				}
+				return resp, nil
+			})
+			c.DisableCrossSiteBlocking, c.DisableDomainBlocking = true, true
+			var rules policy.FormActions
+			rules.Add(tc.csp)
+			post := &FormBody{Data: strings.NewReader("x"), Length: 1, Streamed: tc.name == "stream"}
+			if tc.name == "get-form" {
+				post = nil
+			}
+			_, err := c.FetchForm(t.Context(), origin, origin.String(), post, rules)
+			want := 1
+			if tc.allow || tc.name == "later-site" {
+				want++
+			}
+			if (err == nil) != tc.allow || calls != want {
+				t.Fatalf("got %d requests, err=%v", calls, err)
+			}
+		})
+	}
+}
