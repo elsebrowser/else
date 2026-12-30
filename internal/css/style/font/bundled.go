@@ -37,7 +37,8 @@ var (
 	raleway                = bundledFace("raleway.ttf.gz")
 	inter                  = bundledFace("inter.woff2")
 	interItalic            = bundledFace("inter-italic.woff2")
-	bitter                 = bundledFace("bitter-latin-wght-normal.woff2")
+	tinos                  = bundledFace("tinos-latin-400-normal.woff2")
+	tinosBold              = bundledFace("tinos-latin-700-normal.woff2")
 	atkinson               = bundledFace("atkinson-hyperlegible-latin-400-normal.woff2")
 	atkinsonBold           = bundledFace("atkinson-hyperlegible-latin-700-normal.woff2")
 )
@@ -152,7 +153,7 @@ var facePrefixes = map[string]string{
 	"opensans": "open sans", "inter": "inter",
 	"sourcecodepro": "source code pro",
 	"sourcesanspro": "source sans 3", "sourcesans3": "source sans 3",
-	"raleway": "raleway", "bitter": "bitter", "atkinsonhyperlegible": "atkinson hyperlegible",
+	"raleway": "raleway", "tinos": "tinos", "atkinsonhyperlegible": "atkinson hyperlegible",
 }
 var faceWeights = map[string]int{"thin": 100, "extralight": 200, "black": 900, "light": 300, "regular": 400, "medium": 500, "semibold": 600, "bold": 700, "extrabold": 800}
 
@@ -204,8 +205,10 @@ func (key Key) bundled() []FaceRange {
 		return key.complete(raleway, nil)
 	case "inter":
 		return key.complete(inter, interItalic)
-	case "bitter":
-		return key.variable(bitter())
+	case "tinos":
+		if a, b := tinos(), tinosBold(); a != nil && b != nil {
+			return key.pair(a, b)
+		}
 	case "atkinson hyperlegible":
 		if a, b := atkinson(), atkinsonBold(); a != nil && b != nil {
 			return key.pair(a, b)

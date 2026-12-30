@@ -7,7 +7,7 @@ import (
 )
 
 func TestNamedFallbacks(t *testing.T) {
-	for _, family := range []string{"raleway", "inter", "bitter", "atkinson hyperlegible"} {
+	for _, family := range []string{"raleway", "inter", "tinos", "atkinson hyperlegible"} {
 		t.Run(family, func(t *testing.T) {
 			key := Key{Family: family}
 			regular := key.SystemFace()
@@ -22,7 +22,7 @@ func TestNamedFallbacks(t *testing.T) {
 			}
 			r.Weight = 700
 			bold := faces.Match(r, nil, SpaceSample)
-			if bold.Web == nil || bold.Weight != 700 || (bold.Web != c.Web) != (family == "atkinson hyperlegible") {
+			if bold.Web == nil || bold.Weight != 700 || (bold.Web != c.Web) != (family == "atkinson hyperlegible" || family == "tinos") {
 				t.Fatal("bold fallback", bold)
 			}
 			r.Italic = true
@@ -61,7 +61,7 @@ func TestGenericFallbacks(t *testing.T) {
 
 	for _, tc := range []struct{ generic, file, named, fallback string }{
 		{"sans-serif", "Helvetica", "helvetica", "inter"},
-		{"serif", "Times", "times", "bitter"},
+		{"serif", "Times", "times", "tinos"},
 	} {
 		for _, italic := range []bool{false, true} {
 			key := Key{tc.generic, italic}
@@ -74,8 +74,13 @@ func TestGenericFallbacks(t *testing.T) {
 			systemFaces.loaded[file] = nil
 			got := key.SystemFace()
 			want := Key{tc.fallback, italic}.SystemFace()
-			if len(got) != 1 || len(want) != 1 || got[0].Font != want[0].Font || got[0].Upright != want[0].Upright || got[0].Style != want[0].Style || got[0].Author() {
+			if len(got) != len(want) || len(want) == 0 {
 				t.Fatalf("%v missing %s fallback", key, tc.fallback)
+			}
+			for i, f := range got {
+				if f.Font != want[i].Font || f.Min != want[i].Min || f.Max != want[i].Max || f.Upright != want[i].Upright || f.Style != want[i].Style || f.Author() {
+					t.Fatalf("%v incorrect %s fallback face %d", key, tc.fallback, i)
+				}
 			}
 			if explicit := (Key{tc.named, italic}).SystemFace(); len(explicit) != 0 {
 				t.Fatalf("fallback leaked into explicit %s", tc.named)

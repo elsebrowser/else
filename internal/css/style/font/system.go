@@ -101,7 +101,7 @@ func (key Key) installed() []FaceRange {
 		case "sans-serif":
 			return key.complete(inter, interItalic)
 		case "serif":
-			return key.variable(bitter())
+			return Key{Family: "tinos", Italic: key.Italic}.bundled()
 		}
 	}
 	return faces

@@ -68,7 +68,7 @@ Adjacent positive block margins use the larger gap. Selectors include attribute 
 
 Else matches named families and known aliases such as `OpenSans`, `Open Sans Web` and `InterVariable` to bundled fonts. Else also checks explicitly supported system families such as `HelveticaNeue` on macOS. A leading `local()` source can name a recognised face under a custom CSS family. Else preserves the rule’s descriptors and skips the download when the style and weight are available locally. Font preload hints wait for CSS matching. A limited subset or an explicit `unicode-range` can still require a download for missing characters. Complete families use normal glyph fallback for other scripts.
 
-For `sans-serif`, Else uses Helvetica when available and Inter otherwise. For `serif`, it uses Times when available and Bitter otherwise. An explicit missing family still falls through to the next name in the CSS list. Source Sans Pro and Source Sans Pro Web resolve to Source Sans 3. Inter, Open Sans, Roboto, Source Sans 3, Source Code Pro, Lora and Libre Baskerville include true italics. The other bundled families use the usual CSS rules for synthesising a slant.
+For `sans-serif`, Else uses Helvetica when available and Inter otherwise. For `serif`, it uses Times when available and Tinos otherwise. An explicit missing family still falls through to the next name in the CSS list. Source Sans Pro and Source Sans Pro Web resolve to Source Sans 3. Inter, Open Sans, Roboto, Source Sans 3, Source Code Pro, Lora and Libre Baskerville include true italics. The other bundled families use the usual CSS rules for synthesising a slant.
 
 | Family | Bundled source | SIL Open Font License 1.1 |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ For `sans-serif`, Else uses Helvetica when available and Inter otherwise. For `s
 | Bebas Neue | [Complete regular font](https://github.com/google/fonts/tree/61bd3691179a5eff6285ffe40b4bb94d8f174252/ofl/bebasneue), WOFF2 | [Bebas Neue](../licenses/LICENSE-BebasNeue) |
 | Abril Fatface | [Complete regular TTF](https://github.com/google/fonts/tree/f60b457bc90062c17f9bf80a882da25a86f56200/ofl/abrilfatface), stored with lossless gzip compression | [Abril Fatface](../licenses/LICENSE-AbrilFatface) |
 | Inter | [Complete upright and italic variable WOFF2 fonts](https://github.com/rsms/inter/tree/v4.1/docs/font-files), weights 100–900 and optical sizes 14–32 | [Inter](../licenses/LICENSE-Inter) |
-| Bitter | [Fontsource 6.0.1](https://cdn.jsdelivr.net/npm/@fontsource-variable/bitter@6.0.1/files/bitter-latin-wght-normal.woff2), Latin variable WOFF2 | [Bitter](../licenses/LICENSE-Bitter) |
+| Tinos | Fontsource 6.0.2, Latin WOFF2 [regular](https://cdn.jsdelivr.net/npm/@fontsource/tinos@6.0.2/files/tinos-latin-400-normal.woff2) and [bold](https://cdn.jsdelivr.net/npm/@fontsource/tinos@6.0.2/files/tinos-latin-700-normal.woff2) | [Tinos](../licenses/LICENSE-Tinos) |
 | Atkinson Hyperlegible | Fontsource 6.0.0, Latin WOFF2 [regular](https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@6.0.0/files/atkinson-hyperlegible-latin-400-normal.woff2) and [bold](https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@6.0.0/files/atkinson-hyperlegible-latin-700-normal.woff2) | [Atkinson Hyperlegible](../licenses/LICENSE-AtkinsonHyperlegible) |
 
 The app includes these notices in its resources. Keep the licence files alongside the CLI when distributing it.

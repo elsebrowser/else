@@ -6,8 +6,8 @@ GOBIN := $(CURDIR)/bin
 build:
 	go build -o "$(GOBIN)/else-browser" ./cmd/else-browser
 	install -m 644 LICENSE "$(GOBIN)/LICENSE-Else"
-	install -m 644 $(addprefix docs/licenses/LICENSE-,AbrilFatface AtkinsonHyperlegible BebasNeue Bitter Inter \
-		LibreBaskerville Lora OpenSans Oswald Raleway Roboto SourceCodePro SourceSans3) "$(GOBIN)/"
+	install -m 644 $(addprefix docs/licenses/LICENSE-,AbrilFatface AtkinsonHyperlegible BebasNeue Inter \
+		LibreBaskerville Lora OpenSans Oswald Raleway Roboto SourceCodePro SourceSans3 Tinos) "$(GOBIN)/"
 
 test:
 	go test ./...
