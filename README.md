@@ -68,7 +68,7 @@ This prints the page as text in your terminal. Use `bin/else-browser -i example.
 
 ### Tests
 
-Run `make ci` for the Go and JavaScript unit tests. The [test guide](test/README.md) covers integration tests and Web Platform Tests.
+Run `make ci` for the Go and JavaScript unit tests. The [test guide](test/README.md) covers integration tests and Web Platform Tests. See the [CSS scoresheet](docs/wpt-css.md) for results by WPT folder.
 
 ## Security and privacy
 
