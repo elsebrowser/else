@@ -383,6 +383,11 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		}
 		initial := first
 		first = false
+		// Built-in documents are self-contained. Never broker a worker or
+		// resource request for them, including on later frames and relayouts.
+		if c.origin != nil && c.origin.Scheme == "about" && reply.Type != "reply" {
+			return frame{}, m, errProtocol
+		}
 		if reply.Type == "meta" {
 			if !initial || serial != 1 || m.Media != "text/html" || resources == nil || len(data) != 0 {
 				return frame{}, m, errProtocol

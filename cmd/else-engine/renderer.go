@@ -10,6 +10,7 @@ import (
 	"github.com/elsebrowser/else/internal/browser/reader"
 	"github.com/elsebrowser/else/internal/dom/document"
 	"github.com/elsebrowser/else/internal/dom/forms"
+	"github.com/elsebrowser/else/internal/dom/html"
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/resource"
 	"github.com/elsebrowser/else/internal/lib/weburl"
@@ -244,7 +245,13 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 		if !m.Request.DisableDomainBlocking && builtIn == nil && len(body) > 0 {
 			go graphics.WarmCosmeticRules(u)
 		}
-		page, err = l.parseHTML(m, body, u)
+		if builtIn != nil {
+			// Keep private DOMs out of script preparation even if the bind
+			// accidentally includes a script agent.
+			page, err = html.ParseAt(body, u)
+		} else {
+			page, err = l.parseHTML(m, body, u)
+		}
 		if err != nil {
 			return err
 		}

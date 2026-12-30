@@ -60,6 +60,7 @@ extension Browser {
                 let title = pageTitle(frame.title)
                 window.title = title.isEmpty ? frame.url : title
                 if displayed != generation {
+                    motion.changePage()
                     if (action != "load" && action != "follow")
                         || address.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) == currentURL
                     {

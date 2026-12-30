@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"html/template"
 	"strings"
 	"testing"
 
 	"github.com/elsebrowser/else/internal/lib/ipc"
+	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
 )
 
 func TestFavouritesPage(t *testing.T) {
@@ -60,5 +63,25 @@ func TestHistoryPage(t *testing.T) {
 		if link.Text != "https://visit.invalid/" {
 			t.Errorf("unexpected link %q", link.Text)
 		}
+	}
+}
+
+// Even a future template containing a script and a mistaken script-enabled
+// bind must not hand the library DOM to a worker.
+func TestLibraryBindStaysOffline(t *testing.T) {
+	original := libraryTemplate
+	defer func() { libraryTemplate = original }()
+	libraryTemplate = template.Must(template.New("library").Parse(`<p>{{.Query}}</p><script>void 0</script>`))
+	var wire bytes.Buffer
+	loader := &remoteLoader{pipe: rendererpipe.Pipe{In: &bytes.Buffer{}, Out: &wire}}
+	r := request{Width: 390, Scale: 1, Favourites: &ipc.LibraryPage{Query: "private-search"}}
+	m := rendererpipe.Message{URL: "about:favourites", Media: "text/html", Request: &r, ScriptAgent: "test"}
+	var e engine
+	defer e.painter.Close()
+	if err := e.bind(m, nil, loader); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Len() != 0 || e.live != nil || e.prepared.Scripted {
+		t.Fatal("library requested external work or started scripts")
 	}
 }

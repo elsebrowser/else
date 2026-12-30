@@ -37,6 +37,18 @@ final class PageMotion {
     // Whether a frame is changing the tiles of a surface, so that others have to wait.
     func holds(_ surface: TileSurface) -> Bool { framing && self.surface === surface }
 
+    // The first frame of a new page must never receive the previous page's input.
+    func changePage() {
+        stop()
+        scripted = false
+        followsPointer = false
+        keys = []
+        uses = []
+        answers = []
+        click = nil
+        asked = nil
+    }
+
     // A frame that is being painted goes on to its end.
     func stop() {
         if !framing { timer?.cancel() }
@@ -255,7 +267,7 @@ extension Browser {
             // Keep arbitrary engine messages, URLs and page data out of the activity log.
             failure = String(describing: type(of: error))
         }
-        if !answers.isEmpty {
+        if generation == request.generation, !answers.isEmpty {
             var stopped = false
             if case .frame(_, let change)? = reply { stopped = change.prevented == true }
             for answer in answers { answer.then(stopped) }
@@ -305,7 +317,7 @@ extension Browser {
         }
         // A layout that was asked for meanwhile has all of this in it.
         guard shows(surface) else { return }
-        motion.scripted = change.scripted == true
+        motion.scripted = change.scripted == true && !isBundledPage(displayedURL)
         if let top = change.scroll {
             motion.top = top
             view.scroll(NSPoint(x: view.visibleRect.minX, y: CGFloat(top)))

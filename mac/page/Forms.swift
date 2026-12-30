@@ -541,7 +541,7 @@ final class FormViews: NSObject {
 
 extension FormViews: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
-        guard let input = obj.object as? NSTextField, fields.indices.contains(input.tag) else { return }
+        guard let input = obj.object as? NSTextField, fields.indices.contains(input.tag), views[input.tag] === input else { return }
         page?.browser?.controlTyped(input.tag, input.stringValue)
     }
 }

@@ -910,3 +910,73 @@ func TestDownloadApproval(t *testing.T) {
 		})
 	}
 }
+
+// Back and forward supply all three local snapshots because the native app
+// doesn't know which document the supervisor will select.
+func TestLocalPageIsolation(t *testing.T) {
+	prior := worker.Open
+	defer func() { worker.Open = prior }()
+	worker.Open = func(worker.Kind) (*worker.Pipes, error) { t.Fatal("unexpected worker"); return nil, io.ErrClosedPipe }
+	req := ipc.Request{Type: "layout", Action: "back", Native: true, Width: 320, Scale: 1, Zoom: 1,
+		Settings:   &ipc.Settings{UserAgent: "private-setting"},
+		Favourites: &ipc.LibraryPage{Query: "private-favourite"},
+		History:    &ipc.LibraryPage{Query: "private-history"}}
+	for _, address := range []string{"about:settings", "about:favourites", "about:history", "about:welcome", "https://example.invalid/"} {
+		t.Run(address, func(t *testing.T) {
+			u, _ := url.Parse(address)
+			doc := &content.Document{URL: u, MediaType: "text/html"}
+			resources := client.New().Resources(u)
+			defer resources.Close()
+			var in, out bytes.Buffer
+			peer := rendererpipe.Pipe{In: &out, Out: &in}
+			c := child{origin: u, pipe: rendererpipe.Pipe{In: &in, Out: &out}}
+			for serial := uint64(1); serial <= 2; serial++ {
+				if err := peer.Send(rendererpipe.Message{Type: "reply", Serial: serial, Event: &ipc.Event{Type: "error"}}, nil); err != nil {
+					t.Fatal(err)
+				}
+				if _, _, err := c.call(t.Context(), req, doc, resources); err != nil {
+					t.Fatal(err)
+				}
+				m, _, err := peer.Receive(rendererpipe.MaxHeader, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := m.Request
+				if (r.Settings != nil) != (serial == 1 && address == "about:settings") ||
+					(r.Favourites != nil) != (serial == 1 && address == "about:favourites") ||
+					(r.History != nil) != (serial == 1 && address == "about:history") ||
+					(m.ScriptAgent != "") != (serial == 1 && u.Scheme == "https") {
+					t.Fatalf("wrong local data or script permission on command %d", serial)
+				}
+			}
+		})
+	}
+}
+
+func TestBuiltInPagesRejectBrokerRequests(t *testing.T) {
+	u, _ := url.Parse("about:settings")
+	resources := client.New().Resources(u)
+	defer resources.Close()
+	for _, kind := range []string{"script", "get", "prefetch"} {
+		for _, serial := range []uint64{1, 2} {
+			var in bytes.Buffer
+			peer := rendererpipe.Pipe{Out: &in}
+			msg := rendererpipe.Message{Type: kind, Serial: serial, Kind: int(client.Sheet)}
+			var data []byte
+			switch kind {
+			case "script":
+				data = []byte("{}")
+			case "prefetch":
+				msg.Checks = []rendererpipe.Check{{Kind: int(client.Sheet)}}
+			}
+			if err := peer.Send(msg, data); err != nil {
+				t.Fatal(err)
+			}
+			c := child{origin: u, serial: serial - 1, resources: resources, pipe: rendererpipe.Pipe{In: &in, Out: io.Discard}}
+			doc := &content.Document{URL: u, MediaType: "text/html"}
+			if _, _, err := c.call(t.Context(), ipc.Request{Type: "layout"}, doc, resources); err != errProtocol {
+				t.Fatalf("%s on command %d: %v", kind, serial, err)
+			}
+		}
+	}
+}
