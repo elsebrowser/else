@@ -4,7 +4,6 @@ import (
 	"context"
 	"maps"
 	"math"
-	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -69,9 +68,6 @@ func (b *decodeBudget) loadFonts(ctx context.Context, r Loader, p *layout.Prepar
 	// Tiled clients can display fallback text and replace it on the next
 	// layout. Keep author preloads and ordinary full-page rendering intact.
 	progressive := plan.staged && b.display.OnDemand && b.display.Height > 0
-	if len(rules) == 0 && runtime.GOOS != "darwin" {
-		return
-	}
 	// Keep every requested weight for normal matching. Only speculate on
 	// prominent text, so offscreen body faces do not occupy the pool.
 	wanted := map[style.FontKey]map[int]bool{}
