@@ -46,6 +46,28 @@ func TestDetachedAnimationKeepsLayout(t *testing.T) {
 	}
 }
 
+// Other animations advance the timeline even when this one stays cancelled.
+func TestRepeatedAnimationSampleKeepsLayout(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<nav>links</nav>`))
+	d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+	nav := doc.LastChild.LastChild.FirstChild
+	for _, sample := range []string{
+		`[{"name":"pulse","off":true,"frames":[]}]`,
+		`[{"name":"pulse","at":0.5,"frames":[{"at":0,"values":{"opacity":"0"}}]}]`,
+		`[]`,
+	} {
+		if err := d.play(nav, sample); err != nil || d.boxes != nil {
+			t.Fatal("changed sample retained layout", sample, err)
+		}
+		if err := d.layout(nav); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.play(nav, sample); err != nil || d.boxes == nil {
+			t.Fatal("identical sample dropped layout", sample, err)
+		}
+	}
+}
+
 func TestSizesLeaveTransformsOut(t *testing.T) {
 	doc, _ := html.Parse(strings.NewReader(`<style>#a{width:100px;height:40px;transform:scale(.5)}#b{position:absolute;width:50%}</style><div id="a"></div><div id="c" style="width:80px"><div id="b"></div></div>`))
 	err := runInline(t, []string{`

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -129,6 +130,11 @@ func (d *dom) play(n *html.Node, description string) error {
 			p.Frames = append(p.Frames, frame)
 		}
 		played = append(played, p)
+	}
+	// Advancing another animation can resend an unchanged sample for
+	// this element. The clock already invalidates any motion due on it.
+	if reflect.DeepEqual(d.motion.Script.Played[n], played) {
+		return nil
 	}
 	if len(played) == 0 {
 		delete(d.motion.Script.Played, n)
