@@ -127,7 +127,7 @@ extension Smoke {
         browser.window.contentView!.layoutSubtreeIfNeeded()
         app.commands.forEach { $0.target = browser }
         func press(_ key: String, _ code: UInt16) -> Bool {
-            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option],
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
                 timestamp: 0, windowNumber: browser.window.windowNumber, context: nil,
                 characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
             return NSApp.mainMenu!.performKeyEquivalent(with: event)

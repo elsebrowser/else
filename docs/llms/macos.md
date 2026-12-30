@@ -4,7 +4,7 @@ Remote pages require HTTPS with TLS 1.3 or newer. For local testing, use an expl
 
 Else Browser accepts UTF-8 HTML, Markdown and plain text. Direct links to `text/markdown` documents open in **MD**, as do `.md` files served as `text/plain`. Other plain text is displayed literally.
 
-Use the View menu or press ⌥⌘1 for HTML, ⌥⌘2 for Markdown or ⌥⌘3 for plain text. Only formats available for the current page are enabled.
+Use the View menu or press ⌘1 for HTML, ⌘2 for Markdown or ⌘3 for plain text. Only formats available for the current page are enabled.
 
 The macOS toolbar opens HTML pages in **HTML**. **TXT** extracts plain text locally, with numbered links and a reference list. **MD** uses a same-origin Markdown alternative advertised by an HTML `<link rel="alternate">` or HTTP `Link` header when available. Otherwise Else converts the original HTML locally, preferring the main section. Content added later by JavaScript may be missing. **JSON** appears for advertised same-origin JSON alternatives and shows indented, syntax-highlighted data. Else fetches advertised alternatives on demand. Switching views keeps the original URL and history position. Navigation and reload return to the default view.
 

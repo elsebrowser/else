@@ -82,7 +82,6 @@ extension Application {
                     for (index, format) in ["HTML", "MD", "TXT"].enumerated() {
                         let view = submenu.addItem(withTitle: "Show " + format, action: #selector(Browser.showFormat(_:)),
                                                    keyEquivalent: String(index + 1))
-                        view.keyEquivalentModifierMask = [.command, .option]
                         view.representedObject = format
                         commands.append(view)
                     }
