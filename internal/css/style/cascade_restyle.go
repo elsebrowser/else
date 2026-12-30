@@ -272,16 +272,31 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 		return nil
 	}
 	root := n
+	var after *html.Node
+	budget := 4096 // optional searches for another match, shared across this edit
 	include := func(key string) bool {
 		reach := a.editReach(key)
 		if reach.out {
 			return false
 		}
-		if len(reach.anchors.Keys) == 0 {
+		if reach.anchors.Empty() {
 			return true
 		}
 		if a.scopes != nil || name == "style" || name == "inert" || n.Namespace != "" {
 			return false
+		}
+		// An empty value can also mean removal. In that case rely only
+		// on other matches. Never write speculative attributes to the DOM.
+		if after == nil && to != "" {
+			next := *n
+			next.Attr = slices.Clone(n.Attr)
+			i := slices.IndexFunc(next.Attr, func(attr html.Attribute) bool { return attr.Key == name && attr.Namespace == "" })
+			if i < 0 {
+				next.Attr = append(next.Attr, html.Attribute{Key: name, Val: to})
+			} else {
+				next.Attr[i].Val = to
+			}
+			after = &next
 		}
 		// Read live keys, since earlier edits may still be waiting for a pass.
 		// Other predicates can only narrow the set of possible anchors.
@@ -293,7 +308,7 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 				continue
 			}
 			check := func(k string) {
-				if deep, ok := reach.anchors.Keys[k]; ok && (deep || up == n.Parent) {
+				if reach.anchors.Affected(k, up, n, after, &budget) {
 					root = up
 				}
 			}

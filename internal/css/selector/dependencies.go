@@ -12,9 +12,9 @@ func (s selector) crossesSibling(k int) bool {
 }
 
 // Anchors records one required key per :has() anchor. An empty key
-// permits any element. A true entry also applies above the parent.
+// permits any element. Keep the arguments to check for another match.
 type Anchors struct {
-	Keys        map[string]bool
+	keys        map[string][]*compound
 	AboveParent bool
 }
 
@@ -42,11 +42,11 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 				out = true
 				return
 			}
-			if anchors.Keys == nil {
-				anchors.Keys = map[string]bool{}
+			if anchors.keys == nil {
+				anchors.keys = map[string][]*compound{}
 			}
 			key := p.indexKey()
-			anchors.Keys[key] = anchors.Keys[key] || rel == 0
+			anchors.keys[key] = append(anchors.keys[key], &opt.parts[0])
 			anchors.AboveParent = anchors.AboveParent || rel == 0
 		})
 		if hit {
@@ -55,6 +55,49 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 		}
 	}
 	return found, out
+}
+
+func (a Anchors) Empty() bool { return len(a.keys) == 0 }
+
+// Affected reports whether the edit can flip a :has() answer. Only use
+// independent tests on one element, reading live classes even when the
+// last pass cached them. Exhaustion just keeps the wider restyle.
+func (a Anchors) Affected(key string, anchor, edited, after *html.Node, budget *int) bool {
+	for _, arg := range a.keys[key] {
+		if arg.relation == '>' && anchor != edited.Parent {
+			continue
+		}
+		if !arg.unchanged(anchor, edited, after, budget) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *compound) unchanged(anchor, edited, after *html.Node, budget *int) bool {
+	if *budget <= 0 || len(p.functions)+len(p.positions)+len(p.languages)+len(p.directions)+len(p.states)+len(p.headings) != 0 || p.checked {
+		return false
+	}
+	test := *p
+	test.classLists = nil
+	if after != nil && test.matches(edited, budget) == test.matches(after, budget) {
+		return true
+	}
+	// A different matching element keeps the answer true.
+	nodes := anchor.Descendants()
+	if p.relation == '>' {
+		nodes = anchor.ChildNodes()
+	}
+	for n := range nodes {
+		*budget--
+		if *budget < 0 {
+			return false
+		}
+		if n != edited && test.matches(n, budget) {
+			return true
+		}
+	}
+	return false
 }
 
 // tests is whether a compound itself names an attribute, or a class after a dot.
