@@ -95,6 +95,14 @@ func TestMultipleSelect(t *testing.T) {
 	}
 }
 
+func TestListBoxLineHeight(t *testing.T) {
+	_, g := lay(t, `<select multiple size=3 id=list style="line-height:24px"><option id=row>One</select>`, 600)
+	list, row := g["list"].Bounds.Dy()-2, g["row"].Bounds.Dy()
+	if row != 26 || list != 3*row {
+		t.Errorf("list content height %d, option height %d, want three 26px rows", list, row)
+	}
+}
+
 // A block field keeps its natural width, and one in a row shrinks only as far
 // as it must.
 func TestFieldWidths(t *testing.T) {

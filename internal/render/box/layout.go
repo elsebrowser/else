@@ -460,8 +460,8 @@ func (b *Box) basisOnly() bool {
 // listExtent is the block size of a list box in either writing mode.
 func (e *engine) listExtent(b *Box) unit {
 	n := b.Node
-	font := e.glyphs(&b.Style.Inherited)
-	row := font.rise + font.drop + 2*scaled(px(control.SelectPad), b.Style.Magnified())
+	line := e.leading(&b.Style.Inherited)
+	row := line.rise + line.drop + 2*scaled(px(control.SelectPad), b.Style.Magnified())
 	rows := control.ListRows(n)
 	if b.Style.FieldContent {
 		rows = 0
