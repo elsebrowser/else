@@ -240,3 +240,44 @@ func TestTransformStreamBuffer(t *testing.T) {
  `, nil)
 	expectLog(t, logged, reported, "ok")
 }
+
+func TestIndexedDBNameLists(t *testing.T) {
+	const js = `
+ const open = indexedDB.open("names", 1);
+ open.onupgradeneeded = () => {
+   const db = open.result;
+   if (!db.objectStoreNames.contains("posts")) {
+     const store = db.createObjectStore("posts");
+     store.createIndex("title","title");
+     if (!store.indexNames.contains("title")) throw Error("missing index");
+   }
+   db.createObjectStore("authors");
+   const names = open.transaction.objectStoreNames;
+   if (!(names instanceof DOMStringList) || Array.isArray(names) || names.length !== 2 ||
+       names.item(0) !== "authors" || names[1] !== "posts" || names.item(2) !== null) throw Error("upgrade names");
+   console.log("upgraded");
+ };
+ open.onsuccess = () => {
+   const db = open.result;
+   const tx = db.transaction(["posts","authors","posts"]);
+   if (!db.objectStoreNames.contains("posts") || db.objectStoreNames.contains("Posts") ||
+       [...tx.objectStoreNames].join() !== "authors,posts" ||
+       tx.objectStore("posts").indexNames.item(0) !== "title") throw Error("stored names");
+   const limited = db.transaction("authors");
+   try { limited.objectStore("posts"); throw Error("scope"); }
+   catch (e) { if (e.name !== "NotFoundError") throw e; }
+   db.close();
+   const upgrade = indexedDB.open("names", 2);
+   upgrade.onupgradeneeded = () => {
+     upgrade.result.createObjectStore("comments");
+     if (db.objectStoreNames.contains("comments") || !upgrade.transaction.objectStoreNames.contains("comments"))
+       throw Error("connection names");
+     console.log("upgraded again");
+   };
+   console.log("opened");
+ };`
+	logged, reported, _ := workerPage(t, js, nil)
+	if !slices.Equal(logged, []string{"upgraded", "opened", "upgraded again"}) || len(reported) != 0 {
+		t.Fatal(logged, reported)
+	}
+}

@@ -29,6 +29,27 @@
         }
         return Math.sign(a.length - b.length);
     }
+    class DOMStringList {
+        constructor() { throw TypeError("Illegal constructor"); }
+        item(index) {
+            if (!arguments.length) throw TypeError("Expected an index");
+            index >>>= 0;
+            return index < this.length ? this[index] : null;
+        }
+        contains(name) {
+            if (!arguments.length) throw TypeError("Expected a name");
+            return Array.prototype.includes.call(this, String(name));
+        }
+        [Symbol.iterator]() { return Array.prototype.values.call(this); }
+    }
+    function nameList(names) {
+        const list = Object.create(DOMStringList.prototype);
+        let i = 0;
+        for (const name of [...names].sort())
+            Object.defineProperty(list,i++,{value:name,enumerable:true});
+        Object.defineProperty(list,"length",{value:i});
+        return list;
+    }
     class IDBKeyRange {
         constructor(lower, upper, lowerOpen, upperOpen) {
             this.lower = structuredClone(lower);
@@ -72,6 +93,10 @@
     }
     class IDBOpenDBRequest extends IDBRequest {}
     class IDBTransaction extends EventTarget {
+        #scope;
+        get objectStoreNames() {
+            return this.#scope ? nameList(this.#scope) : this.db.objectStoreNames;
+        }
         #pending = 0;
         #done = false;
         #committing = false;
@@ -81,7 +106,9 @@
         }
         constructor(db,mode,names) {
             super();
-            Object.assign(this,{db,mode,objectStoreNames:names});
+            Object.assign(this,{db,mode});
+            // Upgrade transactions include stores created by the upgrade itself.
+            if (names) this.#scope = new Set(names);
             queueMicrotask(() => this.#complete());
         }
         #complete() {
@@ -91,8 +118,9 @@
             }
         }
         objectStore(name) {
+            name = String(name);
             const data = this.db.stores.get(name);
-            if (!data || !this.objectStoreNames.includes(name)) throw new DOMException("Missing store","NotFoundError");
+            if (!data || this.#scope && !this.#scope.has(name)) throw new DOMException("Missing store","NotFoundError");
             return new IDBObjectStore(this,data);
         }
         request(source, read) {
@@ -152,12 +180,15 @@
             const {name,keyPath,autoIncrement} = data;
             Object.assign(this,{transaction,data,name,keyPath,autoIncrement});
         }
+        get indexNames() { return nameList(this.data.indexes.keys()); }
         createIndex(name,keyPath,options = {}) {
+            name = String(name);
             if (this.transaction.mode !== "versionchange") throw new DOMException("Not upgrading","InvalidStateError");
             this.data.indexes.set(name,{name,keyPath,multiEntry:!!options.multiEntry});
             return this.index(name);
         }
         index(name) {
+            name = String(name);
             if (!this.data.indexes.has(name)) throw new DOMException("Missing index","NotFoundError");
             return new IDBIndex(this,this.data.indexes.get(name));
         }
@@ -185,18 +216,18 @@
     }
     class IDBDatabase extends EventTarget {
         constructor(name, version, stores) { super(); Object.assign(this,{name,version,stores}); }
-        get objectStoreNames() { return [...this.stores.keys()].sort(); }
+        get objectStoreNames() { return nameList(this.stores.keys()); }
         createObjectStore(name, {keyPath = null, autoIncrement = false} = {}) {
             if (!this.upgrade) throw new DOMException("Not upgrading","InvalidStateError");
+            name = String(name);
             if (this.stores.has(name)) throw new DOMException("Duplicate store","ConstraintError");
             this.stores.set(name,{name,keyPath,autoIncrement,next:1,rows:[],indexes:new Map()});
-            this.upgrade.objectStoreNames.push(name);
             return this.upgrade.objectStore(name);
         }
         close() { this.closed = true; }
         transaction(names,mode = "readonly") {
             if (this.closed) throw new DOMException("Closed connection","InvalidStateError");
-            return new IDBTransaction(this,mode,typeof names === "string" ? [names] : Array.from(names));
+            return new IDBTransaction(this,mode,typeof names === "string" ? [names] : Array.from(names,String));
         }
     }
     class IDBFactory {
@@ -211,7 +242,7 @@
             const request = new IDBOpenDBRequest(null,null);
             queueMicrotask(() => {
                 const prior = databases.get(name), oldVersion = prior?.version ?? 0;
-                const db = new IDBDatabase(name,version ?? (oldVersion || 1),prior?.stores ?? new Map());
+                const db = new IDBDatabase(name,version ?? (oldVersion || 1),new Map(prior?.stores));
                 if (db.version < oldVersion) {
                     request.error = new DOMException("Older version","VersionError");
                     request.readyState = "done";
@@ -220,7 +251,7 @@
                 }
                 if (db.version === oldVersion) return request.finish(db);
                 request.result = db;
-                const tx = request.transaction = db.upgrade = new IDBTransaction(db,"versionchange",db.objectStoreNames);
+                const tx = request.transaction = db.upgrade = new IDBTransaction(db,"versionchange");
                 tx.addEventListener("complete", () => {
                     request.transaction = db.upgrade = null;
                     databases.set(name,db);
@@ -236,7 +267,7 @@
     for (const name of ["success","error"]) handler(IDBRequest.prototype,name);
     handler(IDBOpenDBRequest.prototype,"upgradeneeded");
     handler(IDBTransaction.prototype,"complete");
-    for (const type of [IDBFactory,IDBDatabase,IDBRequest,IDBOpenDBRequest,IDBTransaction,IDBObjectStore,IDBIndex,IDBRecord,IDBKeyRange]) {
+    for (const type of [DOMStringList,IDBFactory,IDBDatabase,IDBRequest,IDBOpenDBRequest,IDBTransaction,IDBObjectStore,IDBIndex,IDBRecord,IDBKeyRange]) {
         Object.defineProperty(type.prototype,Symbol.toStringTag,{value:type.name});
         window[type.name] = type;
     }
