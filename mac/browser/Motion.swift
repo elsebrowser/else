@@ -136,9 +136,18 @@ extension Browser {
 
     func choiceWaits(_ id: Int) -> Bool { motion.uses.contains { $0.id == id && $0.selected != nil } }
 
-    // The page's scripts have reset a form too, so ask what its menus have now.
-    func formReset() {
-        guard motion.scripted else { return }
+    // Without scripts, the renderer still needs checkbox changes for
+    // :checked and for subsequent clicks on labels.
+    func nativeFormClick(_ id: Int) {
+        if motion.scripted { return controlClicked(id) { _ in } }
+        guard motion.uses.count < 8 else { return }
+        motion.uses.append(Request.Use(id: id, clicked: true))
+        keepMoving()
+    }
+
+    // Scripts have reset the form already. Otherwise tell the renderer.
+    func formReset(_ id: Int) {
+        guard motion.scripted else { return nativeFormClick(id) }
         motion.refreshing = true
         render(force: true)
     }
@@ -211,7 +220,7 @@ extension Browser {
             due = now
         } else if motion.click != nil || motion.followsPointer && pointer(on: view) != motion.asked {
             due = now
-        } else if motion.scripted && (!motion.keys.isEmpty || !motion.uses.isEmpty || max(0, Int(view.visibleRect.minY)) != motion.top) {
+        } else if !motion.uses.isEmpty || motion.scripted && (!motion.keys.isEmpty || max(0, Int(view.visibleRect.minY)) != motion.top) {
             due = now
         }
         // Text and links catch up when the page is at rest, and otherwise once a second.

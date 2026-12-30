@@ -22,9 +22,10 @@ type Control = ipc.Control
 type Form = ipc.Form
 
 type Document struct {
-	Forms    []Form
-	Controls []Control
-	Index    map[*html.Node]int
+	Forms       []Form
+	Controls    []Control
+	Index       map[*html.Node]int
+	HasCheckbox bool
 }
 
 func attr(n *html.Node, name string) string { v, _ := state.Attr(n, name); return v }
@@ -137,7 +138,7 @@ func Parse(page *document.Page) (*Document, error) {
 			ID: len(d.Controls), Kind: n.Data, Selected: -1,
 			Name: attr(n, "name"), Value: state.ControlValue(n),
 			Label: attr(n, "aria-label"), Placeholder: attr(n, "placeholder"),
-			Checked: has(n, "checked"), Disabled: has(n, "disabled"),
+			Checked: state.Checked(n), Disabled: has(n, "disabled"),
 			ReadOnly: has(n, "readonly"), Required: has(n, "required"),
 		}
 		c.Multiple = has(n, "multiple")
@@ -192,6 +193,9 @@ func Parse(page *document.Page) (*Document, error) {
 			}
 			switch c.Kind {
 			case "checkbox", "radio":
+				if c.Kind == "checkbox" && !c.Disabled {
+					d.HasCheckbox = true
+				}
 				if !has(n, "value") {
 					c.Value = "on"
 				}

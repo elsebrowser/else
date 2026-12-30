@@ -301,7 +301,22 @@ extension Smoke {
         text.string = ""
         precondition(form.submission(for: 6) == nil)
         (form.views[0] as! NSTextField).stringValue = "edited"
-        (form.views[3] as! NSButton).state = .on
+        let checkbox = form.views[3] as! NSButton
+        controls[3]["checked"] = true
+        try update("post", reset: false)
+        precondition(checkbox.state == .on && form.submission(for: 6)!.fields.contains { $0.name == "field3" })
+        controls[3]["checked"] = false
+        try update("post", reset: false)
+        precondition(checkbox.state == .off && !form.submission(for: 6)!.fields.contains { $0.name == "field3" })
+        controls[1]["kind"] = "checkbox"
+        controls[1]["checked"] = true
+        try update("post", reset: false)
+        precondition(form.views[1] == nil && form.submission(for: 6)!.fields.contains { $0.name == "field1" })
+        controls[1]["checked"] = false
+        try update("post", reset: false)
+        precondition(!form.submission(for: 6)!.fields.contains { $0.name == "field1" })
+        controls[1]["kind"] = "hidden"
+        checkbox.state = .on
         try update("post", reset: false)
         try update("post", reset: false, blocked: true)
         precondition(form.submission(for: 6) == nil)

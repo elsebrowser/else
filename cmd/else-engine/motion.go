@@ -44,6 +44,25 @@ func (e *engine) moveOn(r request) (event, error) {
 	if e.live != nil {
 		reply.Motion.Prevented, reply.Motion.Told, edited = e.tell(r, at)
 		p = e.prepared
+	} else if d := p.Controls; d != nil && d.HasCheckbox && p.Page.URL != nil && p.Page.URL.Scheme != "about" {
+		changed := false
+		for _, use := range r.Uses {
+			if use.Clicked && d.ClickControl(use.ID) {
+				changed = true
+			}
+		}
+		if r.Pointer != nil && r.Pointer.Clicked && d.ClickCheckbox(layout.Over(old, at)) {
+			changed = true
+		}
+		if changed {
+			// :checked can affect siblings and ancestors. Refresh native
+			// form data even if the page looks exactly the same.
+			p.Point(old, at)
+			p.Styles = nil
+			e.clock.outgrown, reply.Motion.Relayout = true, true
+			reply.Motion.Pointer = p.Points()
+			return reply, nil
+		}
 	}
 	if s := e.live; s != nil {
 		reply.Motion.Scripted = true

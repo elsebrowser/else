@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/elsebrowser/else/internal/dom/forms"
 	"github.com/elsebrowser/else/internal/lib/ipc"
+	"github.com/elsebrowser/else/internal/render/layout"
 	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
 )
 
@@ -532,4 +534,84 @@ func TestHiddenControls(t *testing.T) {
 			t.Errorf("field %d: %v", i, c.Bounds)
 		}
 	}
+}
+
+// With no script worker, the renderer must activate a label's checkbox and
+// carry its new state into both the native form and the next CSS layout.
+func TestScriptFreeCheckbox(t *testing.T) {
+	const body = `<!doctype html><style>
+	body{margin:0} form{position:fixed;inset:0} label{display:block;width:100px;height:80px}
+	input{display:none} img{width:100px;height:80px}
+	input:checked + img + span{display:block} .mark{display:none}
+	</style><form><label><input type=checkbox name=one><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><span class=mark>Selected</span></label>
+	<input type=checkbox name=two id=choice checked><label for=choice><span>Two</span></label>
+	<label><input type=checkbox disabled></label>
+	<label for=choice><a href="#other">Link</a></label><button type=reset>Reset</button></form>`
+	var e engine
+	defer e.painter.Close()
+	r := request{Type: "layout", RequestID: 1, Native: true, Motion: true, FixedLayers: true, Width: 320, Viewport: 400, Scale: 1, Zoom: 1}
+	m := rendererpipe.Message{URL: "https://example.invalid/", Media: "text/html", Request: &r}
+	if err := e.bind(m, []byte(body), &remoteLoader{}); err != nil {
+		t.Fatal(err)
+	}
+	refresh := func() event {
+		h, _, err := e.layoutMessage(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	h := refresh()
+	over := layout.Over(e.list, layout.Pointer{Page: image.Pt(6, 440), Fixed: image.Pt(6, 40)})
+	if over == nil || over.Data != "img" {
+		t.Fatal("expected a click on the image inside the fixed label")
+	}
+	activate := func(action request, changed bool) {
+		t.Helper()
+		action.LayoutID = e.layoutID
+		reply, err := e.moveOn(action)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reply.Motion.Relayout != changed {
+			t.Fatalf("activation: relayout = %v, want %v", reply.Motion.Relayout, changed)
+		}
+		h = refresh()
+	}
+	click := func(y int, changed bool) {
+		t.Helper()
+		activate(request{Pointer: &ipc.Pointer{Page: image.Pt(6, y+400), Fixed: image.Pt(6, y), Clicked: true}}, changed)
+	}
+	check := func(one, two bool) {
+		t.Helper()
+		if len(h.Controls) != 4 || h.Controls[0].Checked != one || h.Controls[1].Checked != two || h.Controls[2].Checked {
+			t.Fatalf("unexpected controls: %+v", h.Controls)
+		}
+		if h.FixedLayer == nil {
+			t.Fatal("missing fixed form")
+		}
+		selected := false
+		for _, part := range h.FixedLayer.Runs {
+			if part.Text == "Selected" {
+				selected = true
+			}
+		}
+		if selected != one {
+			t.Errorf("CSS selection visible = %t, want %t", selected, one)
+		}
+	}
+	check(false, true)
+	click(40, true)
+	check(true, true)
+	click(88, true)
+	check(true, false)
+	click(175, false)
+	click(248, false)
+	check(true, false)
+	click(40, true)
+	check(false, false)
+	activate(request{Uses: []ipc.Use{{ID: 0, Clicked: true}}}, true)
+	check(true, false)
+	activate(request{Uses: []ipc.Use{{ID: 3, Clicked: true}}}, true)
+	check(false, true)
 }

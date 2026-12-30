@@ -1200,7 +1200,7 @@ func (p *painter) control(k piece) {
 	if n.DataAtom != atom.Input {
 		return
 	}
-	_, checked := state.Attr(n, "checked")
+	checked := state.Checked(n)
 	if _, ok := state.Attr(n, "switch"); ok && control.InputKind(n) == "checkbox" {
 		ink := color.RGBA{114, 119, 126, 255}
 		if checked {

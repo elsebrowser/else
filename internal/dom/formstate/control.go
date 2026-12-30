@@ -45,8 +45,7 @@ func ListBox(n *html.Node) bool {
 }
 
 func checked(n *html.Node) bool {
-	_, on := state.Attr(n, "checked")
-	return on
+	return state.Checked(n)
 }
 
 func disabledControl(n *html.Node, budget *int) (disabled, applicable bool) {

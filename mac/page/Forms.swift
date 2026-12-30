@@ -110,7 +110,13 @@ final class FormViews: NSObject {
         for (id, view) in views {
             if fields.indices.contains(id), latest.indices.contains(id) {
                 let old = fields[id], new = latest[id]
-                if old.kind == new.kind && old.name == new.name && old.label == new.label && old.hasOptions(of: new) { continue }
+                if old.kind == new.kind && old.name == new.name && old.label == new.label && old.hasOptions(of: new) {
+                    // A label can toggle the checkbox without a native button press.
+                    if new.kind == "checkbox", old.checked != new.checked {
+                        (view as? NSButton)?.state = new.checked ? .on : .off
+                    }
+                    continue
+                }
             }
             view.removeFromSuperview()
             views[id] = nil
@@ -511,7 +517,7 @@ final class FormViews: NSObject {
             return
         }
         if f.kind == "checkbox" {
-            page?.browser?.controlClicked(f.id) { _ in }
+            page?.browser?.nativeFormClick(f.id)
             return
         }
         // The page's scripts hear of a button first, and can deal with it.
@@ -543,7 +549,7 @@ final class FormViews: NSObject {
             }
             updateKeyOrder()
             page?.updateReadingOrder()
-            page?.browser?.formReset()
+            page?.browser?.formReset(f.id)
             return
         }
         guard let browser = page?.browser, let data = submission(for: f.id) else { return }

@@ -36,6 +36,27 @@ func Attr(n *html.Node, key string) (string, bool) {
 	return "", false
 }
 
+// A native checkbox can differ from its original HTML attribute.
+const toggledMark = "\x00toggled"
+
+// Checked returns the live state of a checkbox or radio button.
+func Checked(n *html.Node) bool {
+	_, on := Attr(n, "checked")
+	_, toggled := Attr(n, toggledMark)
+	return on != toggled
+}
+
+// ToggleCheckbox preserves the checked attribute for selectors and form reset.
+func ToggleCheckbox(n *html.Node) {
+	for i, a := range n.Attr {
+		if a.Key == toggledMark {
+			n.Attr = slices.Delete(n.Attr, i, i+1)
+			return
+		}
+	}
+	n.Attr = append(n.Attr, html.Attribute{Key: toggledMark})
+}
+
 // SchemeMark is on the document of a frame, with the scheme that its element has.
 const SchemeMark = "\x00scheme"
 

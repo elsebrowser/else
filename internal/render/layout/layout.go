@@ -455,6 +455,9 @@ func (p *Prepared) lay(width, height int, zoom float64, record recording) (*box.
 			}
 		}
 	}
+	// A label may be the only way to reach a checkbox, even without
+	// scripts or :hover rules. A click needs hits but no mouse tracking.
+	checkboxes := p.Controls != nil && p.Controls.HasCheckbox
 	page := box.Page{
 		AnchorMotion: p.AnchorMotion, ExternalAnchor: p.ExternalAnchor, PreferredPosition: p.PreferredPosition, PositionChoice: p.PositionChoice,
 		Selection: selection, Highlights: highlights,
@@ -467,7 +470,7 @@ func (p *Prepared) lay(width, height int, zoom float64, record recording) (*box.
 		ContainersOnly: containersOnly,
 		ProbeStyles:    p.probe,
 		GeometryOnly:   geometryOnly,
-		Hits:           !geometryOnly && p.Points() || record == recordScript && p.Hits != nil,
+		Hits:           !geometryOnly && (p.Points() || checkboxes) || record == recordScript && p.Hits != nil,
 		Scripted:       p.Page.Scripted,
 		Hidden:         func(n *html.Node) bool { return ads[n] || menus.closed(n) },
 		Controls:       p.Controls,
