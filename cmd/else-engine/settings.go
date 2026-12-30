@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/elsebrowser/else/internal/browser/reader"
 	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/lib/policy"
 	"github.com/elsebrowser/else/internal/lib/weburl"
@@ -38,6 +39,9 @@ func settingsPage(r *request) ([]byte, error) {
 	state := ipc.Settings{RememberHistory: true}
 	if r.Settings != nil {
 		state = *r.Settings
+	}
+	if state.ReaderCSS == nil {
+		state.ReaderCSS = new(reader.DefaultCSS())
 	}
 	rules := policy.AdditionalRules()
 	if state.DenyRules != nil {

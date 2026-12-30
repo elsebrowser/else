@@ -241,7 +241,7 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 			return err
 		}
 	case "application/json", "text/markdown":
-		page, err = reader.Parse(content.Document{URL: u, MediaType: m.Media, Body: body})
+		page, err = reader.ParseWithCSS(content.Document{URL: u, MediaType: m.Media, Body: body}, m.Request.ReaderCSS)
 		if err != nil {
 			return err
 		}

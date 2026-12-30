@@ -165,6 +165,24 @@ extension Smoke {
         precondition(settingsApp.challengeHosts == nil && settingsApp.denyRules == nil)
         precondition(editor(restored, 10).string.contains("ct.captcha-delivery.com"))
         precondition(editor(restored, 9).string.contains("facebook.com/tr"))
+        let stylesheet = editor(restored, 19)
+        let originalCSS = stylesheet.string
+        precondition(originalCSS.contains("max-width: 720px"))
+        stylesheet.string = "body { font-size: 23px }"
+        let saveCSS = try await control(20)
+        saveCSS.performClick(nil)
+        let savedCSS = stylesheet.string
+        precondition(defaults.string(forKey: "ReaderCSS") == savedCSS)
+        stylesheet.string = String(repeating: "x", count: 1 << 20)
+        saveCSS.performClick(nil)
+        precondition(settingsApp.readerCSS == savedCSS)
+        tab.reload(self)
+        let savedView = try await ready(tab)
+        precondition(editor(savedView, 19).string == savedCSS)
+        let resetCSS = try await control(21)
+        resetCSS.performClick(nil)
+        let defaultView = try await ready(tab)
+        precondition(settingsApp.readerCSS == nil && editor(defaultView, 19).string == originalCSS)
         let manage = try await control(5)
         manage.performClick(nil)
         try await waitFor { tab.displayedSettings?.cookies?.rows.count == 2 }

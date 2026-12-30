@@ -35,6 +35,27 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
+func TestMarkdownStylesheet(t *testing.T) {
+	for _, css := range []string{"", "p {color: red} /* </style><button> */"} {
+		p, err := ParseWithCSS(content.Document{MediaType: "text/markdown", Body: []byte("# Title")}, &css)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for n := range p.DOM.Descendants() {
+			if n.Data == "button" {
+				t.Fatal("parsed CSS as markup")
+			}
+			if n.Data == "style" && n.FirstChild != nil && n.FirstChild.Data == css {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("missing stylesheet")
+		}
+	}
+}
+
 func TestJSON(t *testing.T) {
 	body := []byte(`{"z":"</span><script>\"","z":12345678901234567890,"a":[false,null,{},[]]}`)
 	p, err := Parse(content.Document{MediaType: "application/json", Body: body})

@@ -251,9 +251,13 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		doc.URL != nil && (doc.URL.Scheme == "https" || weburl.LocalHTTP(doc.URL)) && worker.Open != nil && !r.DisableJavaScript
 	// Never forward navigation state, cookie choices or submitted fields.
 	action := r.Action
+	var readerCSS *string
 	var settings *ipc.Settings
 	var history, favourites *ipc.LibraryPage
 	if serial == 1 && doc != nil && doc.URL != nil {
+		if doc.MediaType == "text/markdown" && doc.URL.Scheme != "about" && r.Format != "TXT" {
+			readerCSS = r.ReaderCSS
+		}
 		switch doc.URL.String() {
 		case "about:settings":
 			settings = r.Settings
@@ -264,7 +268,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		}
 	}
 	r = ipc.Request{
-		TrustedFontsOnly: c.trustedFontsOnly, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
+		ReaderCSS: readerCSS, TrustedFontsOnly: c.trustedFontsOnly, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
 		Staged: r.Staged, PreviewVideos: r.PreviewVideos, DisableDomainBlocking: r.DisableDomainBlocking,
 		DisableCrossSiteBlocking: r.DisableCrossSiteBlocking,
 		Format:                   r.Format, Scrolled: r.Scrolled,

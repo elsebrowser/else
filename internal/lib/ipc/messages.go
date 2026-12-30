@@ -86,6 +86,7 @@ type Request struct {
 	LogResponses             bool                `json:"logResponses,omitempty"`
 	TraceAPIs                bool                `json:"traceAPIs,omitempty"`
 	DisableJavaScript        bool                `json:"disableJavaScript,omitempty"`
+	ReaderCSS                *string             `json:"readerCSS,omitempty"`
 	TrustedFontsOnly         bool                `json:"trustedFontsOnly,omitempty"`
 	DisableDomainBlocking    bool                `json:"disableDomainBlocking,omitempty"`
 	DisableCrossSiteBlocking bool                `json:"disableCrossSiteBlocking,omitempty"`

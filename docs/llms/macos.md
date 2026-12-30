@@ -70,6 +70,8 @@ Type in the address bar to see matching URLs and page titles from local history.
 
 Open else → Settings… (⌘,) or type `about:settings` to manage history, window sessions and browsing data in a local tab. Choose Manage cookies to see saved and tab-only cookies, 20 at a time. Enter a website or cookie name and press Return to search. You can inspect expiry, scope and flags and remove individual cookies. Values stay hidden. Use Refresh to pick up changes from open tabs.
 
+Settings → Reading lets you edit the full Markdown stylesheet. Click Save stylesheet, then reload a Markdown document or switch away from MD and back. Restore default returns to the bundled stylesheet. These changes apply to regular and private tabs.
+
 Settings → Security → Use trusted fonts only limits pages to fonts bundled with Else or supplied by macOS. Reload open pages after changing it. Else always uses trusted fonts for built-in pages. With the setting off, web fonts can still draw misleading shapes even though Else ignores their substitution rules.
 
 Settings → Domain Blocking controls [EasyList](https://easylist.to/) and the additional tracking rules shown on the page. Filtering applies to subresources and redirects. You can still navigate to matching sites. Cosmetic filters collapse ad slots in the visual layout while leaving the DOM and script measurements intact. Reload after changing the preference.

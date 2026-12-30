@@ -40,6 +40,7 @@ extension Browser {
             history: displayed != generation && (traversal || currentURL == "about:history") ? libraryPage(history: true) : nil,
             favourites: displayed != generation && (traversal || currentURL == "about:favourites") ? libraryPage(history: false) : nil,
             settings: displayed != generation && (traversal || currentURL == "about:settings") ? pageSettings : nil,
+            readerCSS: displayed != generation && (traversal || currentURL != "about:settings") ? owner?.readerCSS : nil,
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,

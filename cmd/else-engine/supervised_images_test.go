@@ -197,7 +197,7 @@ func TestSupervisedFormats(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/article.md" {
 			w.Header().Set("Content-Type", "text/markdown")
-			fmt.Fprint(w, "# Reader")
+			fmt.Fprint(w, "# Reader\n\nVisible")
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
@@ -207,7 +207,11 @@ func TestSupervisedFormats(t *testing.T) {
 	var input, output bytes.Buffer
 	enc := json.NewEncoder(&input)
 	r := request{Type: "layout", RequestID: 1, Generation: 1, URL: srv.URL + "/", Width: 480, Scale: 1, Native: true, Geometry: binaryGeometry}
+	r.ReaderCSS = new("h1, #top { display: none }")
 	for i, format := range []string{"", "MD", "MD", "TXT", "HTML", "MD", ""} {
+		if i == 5 {
+			r.ReaderCSS = nil
+		}
 		if i != 2 {
 			r.Generation++
 		}
@@ -225,8 +229,11 @@ func TestSupervisedFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	rd := bufio.NewReader(&output)
-	for i, want := range []string{"Original", "Reader", "Reader", "Original", "Original", "Reader", "Original"} {
+	for i, want := range []string{"Original", "Visible", "Visible", "Original", "Original", "Reader", "Original"} {
 		h, data := readFrame(t, rd)
+		if want == "Visible" && bytes.Contains(data, []byte("Reader")) {
+			t.Error("custom Markdown style not applied")
+		}
 		if h.Type != "layout" || !bytes.Contains(data, []byte(want)) || strings.Join(h.Formats, ",") != "HTML,MD,TXT" || h.Back != (i == 6) {
 			t.Fatalf("view %d: %+v", i, h)
 		}

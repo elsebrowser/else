@@ -10,6 +10,10 @@ final class Application: NSObject, NSApplicationDelegate {
         get { defaults.string(forKey: "UserAgentOverride") }
         set { defaults.set(newValue, forKey: "UserAgentOverride") }
     }
+    var readerCSS: String? {
+        get { defaults.string(forKey: "ReaderCSS") }
+        set { defaults.set(newValue, forKey: "ReaderCSS") }
+    }
     var trustedFontsOnly: Bool {
         get { defaults.bool(forKey: "TrustedFontsOnly") }
         set { defaults.set(newValue, forKey: "TrustedFontsOnly") }

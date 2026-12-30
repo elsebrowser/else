@@ -24,7 +24,13 @@ var stylesheet string
 // Leave raw HTML and unsafe destinations disabled.
 var markdown = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify), goldmark.WithParserOptions(parser.WithAutoHeadingID()))
 
+func DefaultCSS() string { return stylesheet }
+
 func Parse(doc content.Document) (document.Page, error) {
+	return ParseWithCSS(doc, nil)
+}
+
+func ParseWithCSS(doc content.Document, css *string) (document.Page, error) {
 	var out bytes.Buffer
 	switch doc.MediaType {
 	case "text/markdown":
@@ -49,6 +55,15 @@ func Parse(doc content.Document) (document.Page, error) {
 	p, err := markup.ParseAt(out.Bytes(), doc.URL)
 	if err != nil {
 		return document.Page{}, err
+	}
+	// Set the text node directly so CSS can never introduce HTML elements.
+	if doc.MediaType == "text/markdown" && css != nil {
+		for n := range p.DOM.Descendants() {
+			if n.Data == "style" && n.FirstChild != nil {
+				n.FirstChild.Data = *css
+				break
+			}
+		}
 	}
 	p.MediaType, p.Source, p.BodyBytes = doc.MediaType, doc.Body, len(doc.Body)
 	return p, nil

@@ -244,6 +244,13 @@ final class FormViews: NSObject {
             text.textContainer?.widthTracksTextView = true
             scroll.documentView = text
             text.isRichText = false
+            if origin?.absoluteString == "about:settings" && f.name == "readerCSS" {
+                text.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+                text.isAutomaticQuoteSubstitutionEnabled = false
+                text.isAutomaticDashSubstitutionEnabled = false
+                text.isAutomaticTextReplacementEnabled = false
+                text.isAutomaticSpellingCorrectionEnabled = false
+            }
             text.string = f.value
             text.isEditable = !f.disabled && !f.readOnly
             text.setAccessibilityLabel(f.label.isEmpty ? f.name : f.label)
@@ -436,16 +443,19 @@ final class FormViews: NSObject {
         }
         if origin?.absoluteString == "about:settings" {
             guard views[f.id] === sender, !f.disabled else { return }
-            if ["userAgent", "applyAgent", "resetAgent"].contains(f.name) {
+            func editor(_ name: String) -> NSTextView? {
+                guard let field = fields.first(where: { $0.name == name }),
+                      let scroll = views[field.id] as? NSScrollView else { return nil }
+                return scroll.documentView as? NSTextView
+            }
+            if f.name == "applyReaderCSS" || f.name == "resetReaderCSS" {
+                guard let css = editor("readerCSS") else { return }
+                page?.browser?.applyReaderCSS(css, reset: f.name == "resetReaderCSS")
+            } else if ["userAgent", "applyAgent", "resetAgent"].contains(f.name) {
                 guard let agent = fields.first(where: { $0.name == "userAgent" }),
                       let input = views[agent.id] as? NSTextField else { return }
                 page?.browser?.applyUserAgent(input, reset: f.name == "resetAgent")
             } else if f.name == "applyRules" || f.name == "resetRules" {
-                func editor(_ name: String) -> NSTextView? {
-                    guard let field = fields.first(where: { $0.name == name }),
-                          let scroll = views[field.id] as? NSScrollView else { return nil }
-                    return scroll.documentView as? NSTextView
-                }
                 guard let deny = editor("denyRules"), let allow = editor("challengeHosts") else { return }
                 page?.browser?.applyRules(deny: deny, allow: allow, reset: f.name == "resetRules")
             } else if f.name == "cookieQuery" || f.name == "filterCookies" {

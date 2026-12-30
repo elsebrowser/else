@@ -140,6 +140,16 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 <p>Reload to trace selected API checks, calls, return types and synchronous exceptions. Arguments and return values stay private. In development builds with local logging enabled, regular tabs also save redacted HTML and script excerpts in log/responses. Tracing can affect script behaviour.</p>
 </article>
 </section>
+<h2>READING</h2>
+<section>
+<article>
+<h3>Markdown stylesheet</h3>
+<p>Edit the CSS for Markdown documents and MD views. Save your changes, then reload the document or switch back to MD.</p>
+<textarea name="readerCSS" rows="14" aria-label="Markdown stylesheet">{{.ReaderCSS}}</textarea>
+<button type="button" name="applyReaderCSS">Save stylesheet</button>
+<button type="button" name="resetReaderCSS">Restore default</button>
+</article>
+</section>
 {{end}}
 </main>
 </body>

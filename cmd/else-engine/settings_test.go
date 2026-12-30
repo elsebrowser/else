@@ -24,7 +24,7 @@ func TestSettingsPage(t *testing.T) {
 		for _, run := range f.Runs {
 			text.WriteString(run.Text)
 		}
-		for _, s := range []string{"GENERAL", "History", "Usetrustedfontsonly", "Additionalrules"} {
+		for _, s := range []string{"GENERAL", "READING", "History", "Usetrustedfontsonly", "Additionalrules"} {
 			if !strings.Contains(text.String(), s) {
 				t.Errorf("missing %s in %q", s, text.String())
 			}
@@ -48,11 +48,16 @@ func TestSettingsPage(t *testing.T) {
 		}
 		checked := map[string]bool{"saveSessions": state.SaveSessions, "restore": state.Restore, "rememberHistory": state.RememberHistory, "blocking": !r.DisableDomainBlocking, "crossSiteBlocking": !r.DisableCrossSiteBlocking, "trustedFontsOnly": r.TrustedFontsOnly, "traceAPIs": state.TraceAPIs}
 		disabled := map[string]bool{"restore": !state.SaveSessions, "forgetSession": !state.CanForget, "clearHistory": !state.CanClearHistory}
-		names := []string{"saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "cookies", "clearCache", "clearData", "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking", "userAgent", "applyAgent", "resetAgent", "traceAPIs"}
+		names := []string{"saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "cookies", "clearCache", "clearData", "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking", "userAgent", "applyAgent", "resetAgent", "traceAPIs", "readerCSS", "applyReaderCSS", "resetReaderCSS"}
 		if len(f.Controls) != len(names) {
 			t.Fatalf("controls: %+v", f.Controls)
 		}
 		for i, c := range f.Controls {
+			if c.Name == "readerCSS" {
+				if state.ReaderCSS == nil && !strings.Contains(c.Value, "max-width: 720px") || state.ReaderCSS != nil && c.Value != *state.ReaderCSS {
+					t.Errorf("reader stylesheet: %q", c.Value)
+				}
+			}
 			if c.Name == "denyRules" {
 				if state.DenyRules == nil {
 					if !strings.Contains(c.Value, "doubleclick.net") || !strings.Contains(c.Value, "facebook.com/tr") {
@@ -103,7 +108,7 @@ func TestSettingsPage(t *testing.T) {
 	r.DisableDomainBlocking = true
 	r.DisableCrossSiteBlocking = true
 	r.TrustedFontsOnly = true
-	r.Settings = &ipc.Settings{ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
+	r.Settings = &ipc.Settings{ReaderCSS: new("body { color: green } /* </textarea><button> */"), ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
 	check()
 	r.Generation++
 	r.Type = "load"
