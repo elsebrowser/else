@@ -159,6 +159,12 @@ func TestJavaScriptFetch(t *testing.T) {
  blocked.send();
 </script>
 <script type=module>import {answer} from "answer";document.querySelector("p").textContent=answer</script>`)
+		case "/timezone":
+			fmt.Fprint(w, `<p>loading</p><script type=module>
+ const ny = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23"});
+ const hour = month => ny.formatToParts(Date.UTC(2026, month, 15, 12)).find(p => p.type === "hour").value;
+ document.querySelector("p").textContent = hour(0) + "," + hour(6);
+ </script>`)
 		case "/transform":
 			fmt.Fprint(w, `<p>loading</p><script type=module>
  class Append extends TransformStream {
@@ -239,6 +245,7 @@ func TestJavaScriptFetch(t *testing.T) {
 		}
 	}
 	check("/transform", "ready!")
+	check("/timezone", "07,08")
 	check("/startup", "42-xhr-blocked")
 	check("/policy", "ok")
 	if hits.Load() != 1 || writes.Load() != 4 || b.Page().ScriptRequests != 6 {
