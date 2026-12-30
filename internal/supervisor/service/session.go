@@ -42,6 +42,7 @@ func (t *tab) collectFailure(r io.ReadCloser) {
 }
 
 type tab struct {
+	downloadOffer                 *client.DownloadOffer
 	failure                       atomic.Pointer[rendererFailure]
 	command                       func() (*exec.Cmd, error)
 	client                        *client.Client
@@ -279,7 +280,7 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	return document.Page{Title: f.h.Title, FormActions: msg.Rules, Alternates: msg.Alternates}, nil
 }
 
-func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc.Writer) error {
+func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc.Writer) (result error) {
 	var previous *url.URL
 	page := t.session.Page()
 	if page != nil {
@@ -295,6 +296,14 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	t.client.ChallengeHosts = r.ChallengeHosts
 	t.client.SetUserAgent(r.UserAgent)
 	nav := client.Navigation{Activated: r.Native && r.Initial && r.UserActivated}
+	// An offer belongs to one tab and can be used only on the next navigation.
+	approved := t.downloadOffer
+	t.downloadOffer = nil
+	if r.Download {
+		if !r.Native || !r.Initial || approved == nil || t.networkGeneration != r.Generation {
+			return errors.New("no matching download offer")
+		}
+	}
 	if action == "follow" || r.Submission != nil {
 		nav.Source = previous
 		if page != nil {
@@ -330,9 +339,17 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 		// The app sets Download once the user has agreed to an offer.
 		t.client.OfferDownloads = true
 		if r.Download {
+			t.client.ApprovedDownload = approved
 			t.client.OnDownload = w.Download(r.RequestID)
 		}
-		defer func() { t.client.OnDownload, t.client.OfferDownloads = nil, false }()
+		defer func() {
+			t.client.ApprovedDownload = nil
+			t.client.OnDownload, t.client.OfferDownloads = nil, false
+			var offer client.DownloadOffer
+			if errors.As(result, &offer) {
+				t.downloadOffer = &offer
+			}
+		}()
 	}
 	switch action {
 	case "back", "forward":

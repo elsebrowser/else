@@ -38,10 +38,11 @@ var (
 )
 
 type Client struct {
-	capture       *snapshot.Session
-	captureInput  []byte
-	WrapTransport func(string, http.RoundTripper) http.RoundTripper
-	OnDownload    DownloadHandler
+	capture          *snapshot.Session
+	captureInput     []byte
+	WrapTransport    func(string, http.RoundTripper) http.RoundTripper
+	OnDownload       DownloadHandler
+	ApprovedDownload *DownloadOffer
 	// OfferDownloads ends a navigation to a file with a DownloadOffer, before reading its body.
 	OfferDownloads           bool
 	TrustedFontsOnly         bool
@@ -282,30 +283,37 @@ func (c *Client) fetch(ctx context.Context, method, address string, post *FormBo
 			return content.Document{}, fmt.Errorf("HTTP %s", ResponseStatus(resp))
 		}
 	}
-	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {
+	noContent := code == http.StatusNoContent || code == http.StatusResetContent
+	var offer *DownloadOffer
+	if (c.OnDownload != nil || c.OfferDownloads) && !noContent && !errorPage && code != http.StatusPartialContent {
+		if name, ok := downloadName(resp); ok {
+			offer = &DownloadOffer{name, resp.Request.URL.Scheme + "://" + resp.Request.URL.Host, max(resp.ContentLength, 0)}
+		}
+	}
+	if approved := c.ApprovedDownload; approved != nil && (offer == nil || *approved != *offer) {
+		return content.Document{}, errors.New("download changed after confirmation")
+	}
+	if noContent {
 		return content.Document{URL: resp.Request.URL}, nil
 	}
 	if !identityEncoding(resp.Header) {
 		return content.Document{}, errors.New("unsupported Content-Encoding")
 	}
-	if !errorPage && (c.OnDownload != nil || c.OfferDownloads) && resp.StatusCode != http.StatusPartialContent {
-		if name, ok := downloadName(resp); ok {
-			if resp.ContentLength > MaxDownloadBytes {
-				return content.Document{}, errDownloadSize
-			}
-			if c.OnDownload == nil {
-				origin := resp.Request.URL.Scheme + "://" + resp.Request.URL.Host
-				return content.Document{}, DownloadOffer{name, origin, max(resp.ContentLength, 0)}
-			}
-			err := c.OnDownload(name, &downloadBody{resp.Body, MaxDownloadBytes})
-			if errors.Is(err, errDownloadSize) {
-				return content.Document{}, errDownloadSize
-			}
-			if err != nil {
-				return content.Document{}, requestFailure(err)
-			}
-			return content.Document{}, ErrDownloaded
+	if offer != nil {
+		if resp.ContentLength > MaxDownloadBytes {
+			return content.Document{}, errDownloadSize
 		}
+		if c.OnDownload == nil {
+			return content.Document{}, *offer
+		}
+		err := c.OnDownload(offer.Name, &downloadBody{resp.Body, MaxDownloadBytes})
+		if errors.Is(err, errDownloadSize) {
+			return content.Document{}, errDownloadSize
+		}
+		if err != nil {
+			return content.Document{}, requestFailure(err)
+		}
+		return content.Document{}, ErrDownloaded
 	}
 	if mediaErr != nil {
 		return content.Document{}, mediaErr

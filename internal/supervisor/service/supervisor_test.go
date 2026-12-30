@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -17,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/elsebrowser/else/internal/browser/session"
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/lib/memo"
@@ -857,5 +860,53 @@ func TestLocalResponseProgress(t *testing.T) {
 		if bytes.Contains(out.Bytes(), []byte("excerpt")) != (mask == 15) || len(tab.network) != 1 || tab.network[0].LocalResponse != nil {
 			t.Fatalf("incorrect progress or Network entry for flags %04b", mask)
 		}
+	}
+}
+
+func TestDownloadApproval(t *testing.T) {
+	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		if r.URL.RawQuery == "page" {
+			w.Header().Set("Content-Type", "text/html")
+		}
+		if r.URL.RawQuery == "long" {
+			io.WriteString(w, "extra")
+		}
+		io.WriteString(w, "data")
+	})
+	a, b := httptest.NewServer(serve), httptest.NewServer(serve)
+	defer a.Close()
+	defer b.Close()
+	for _, test := range []struct {
+		name, url  string
+		generation int
+	}{
+		{"same", a.URL + "/a.zip", 1},
+		{"origin", b.URL + "/a.zip", 1},
+		{"name", a.URL + "/other.zip", 1},
+		{"size", a.URL + "/a.zip?long", 1},
+		{"stale", a.URL + "/a.zip", 2},
+		{"page", a.URL + "/a.zip?page", 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tab := &tab{client: client.New()}
+			tab.session = session.NewRemote(tab.client, tab.prepare)
+			var out bytes.Buffer
+			w := ipc.NewWriter(&out)
+			r := ipc.Request{URL: a.URL + "/a.zip", Generation: 1, RequestID: 1, Native: true, Initial: true}
+			var offer client.DownloadOffer
+			if err := tab.navigate(t.Context(), r, "load", w); !errors.As(err, &offer) {
+				t.Fatalf("offer: %v", err)
+			}
+			r.Download, r.URL, r.Generation, r.RequestID = true, test.url, test.generation, 2
+			err := tab.navigate(t.Context(), r, "load", w)
+			if err == nil || (err == client.ErrDownloaded) != (test.name == "same") || (out.Len() > 0) != (test.name == "same") {
+				t.Fatalf("approval: %v, wrote %d bytes", err, out.Len())
+			}
+			out.Reset()
+			if err := tab.navigate(t.Context(), r, "load", w); err == nil || out.Len() != 0 {
+				t.Fatal("reused offer")
+			}
+		})
 	}
 }
