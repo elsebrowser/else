@@ -8,7 +8,7 @@ has a script worker.
 When a tab navigates to a new document, the supervisor retains the tab’s
 session. The new document gets its own renderer and script state.
 
-![The app connects to EngineService and WorkerService. Each tab supervisor exchanges page data with its workers over pipes.](diagrams/else-sandbox.svg)
+![The app connects to EngineService and WorkerService. Each tab supervisor exchanges page data with its workers over pipes.](images/else-sandbox.svg)
 
 ## Opening a tab
 

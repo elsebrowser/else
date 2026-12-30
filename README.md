@@ -2,6 +2,11 @@
 
 Else is an open-source, independent browser built from scratch in Go, with privacy and security in mind.
 
+<p align="center">
+  <a href="docs/images/else-nasa.webp"><img src="docs/images/else-nasa.webp" width="49%" alt="Else on macOS displaying the NASA homepage"></a>
+  <a href="docs/images/else-wikipedia.webp"><img src="docs/images/else-wikipedia.webp" width="49%" alt="Else on macOS displaying Wikipedia’s article on web browsers"></a>
+</p>
+
 ## Status: Alpha
 
 **Else is in alpha.** It handles simple pages well, but some sites render incorrectly or fail to load. While it supports logins, I recommend trying it on public pages and avoiding sensitive accounts for now. It certainly should not be used for banking or any activities of a sensitive nature, due to its relatively new codebase. A security review has been run with AI tooling, but this doesn't guarantee correctness.

@@ -24,13 +24,13 @@ Blue indicates networking, green indicates scripting and layout, and purple
 indicates drawing and display. Requests for additional resources and user
 input travel in the reverse direction and are omitted.
 
-![Else passes network responses to restricted workers and painted tiles to the app.](diagrams/else.svg)
+![Else passes network responses to restricted workers and painted tiles to the app.](images/else.svg)
 
-![Chrome can combine surfaces from separate renderers for a page and its embedded frames.](diagrams/chrome.svg)
+![Chrome can combine surfaces from separate renderers for a page and its embedded frames.](images/chrome.svg)
 
-![Safari uses a shared networking process and WebContent processes for pages.](diagrams/safari.svg)
+![Safari uses a shared networking process and WebContent processes for pages.](images/safari.svg)
 
-![Firefox sends Gecko display lists to WebRender and can place frames in separate content processes.](diagrams/firefox.svg)
+![Firefox sends Gecko display lists to WebRender and can place frames in separate content processes.](images/firefox.svg)
 
 ## Process boundaries and embedded pages
 
