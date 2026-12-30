@@ -120,3 +120,43 @@ func TestPlainAtLinkLimit(t *testing.T) {
 		t.Fatalf("got %d inline links", got)
 	}
 }
+
+func TestRankedLinkTable(t *testing.T) {
+	u, _ := url.Parse("https://example.org/news")
+	body := []byte(`<table><tr><td><b><a href="/">News</a></b><a href="/new">New</a></td></tr>
+ <tr><td><table>
+ <tr><td><span>9.</span></td><td><a href="/vote"><div></div></a></td>
+ <td><a href="/story">Café</a> (<a href="/site">site</a>)</td></tr>
+ <tr><td colspan="2"></td><td>329 points by <a href="/author">Kim</a> | <a href="/item">comments</a></td></tr>
+ <tr></tr><tr><td>12.</td><td><a href="/next">Next</a></td></tr>
+ <tr><td>Price</td><td><a href="/price">$10</a></td></tr>
+ </table></td></tr></table>`)
+	original, err := markup.ParseAt(body, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := Plain(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "[1] News [2] New\n\n9. [3] Café ([4] site)\n   329 points by [5] Kim | [6] comments\n\n12. [7] Next\n\nPrice\n\n[8] $10\n\n"
+	if !strings.HasPrefix(string(plain.Source), want) {
+		t.Fatalf("TXT = %q", plain.Source)
+	}
+	md, err := Markdown(body, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := Parse(content.Document{URL: u, MediaType: "text/markdown", Body: md})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Body) != 4 || page.Body[0].Text != "News New" || page.Body[1].Text != "9. Café (site)\n329 points by Kim | comments" || page.Body[2].Text != "12. Next" || page.Body[3].Text != "Price $10" {
+		t.Fatalf("MD = %s", md)
+	}
+	for i, path := range []string{"/story", "/site", "/author", "/item"} {
+		if page.Body[1].Links[i].URL.Path != path || plain.Body[0].Links[i+2].URL.Path != path {
+			t.Fatalf("wrong destination for %s", path)
+		}
+	}
+}

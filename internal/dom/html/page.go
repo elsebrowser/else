@@ -285,6 +285,7 @@ func (e *extractor) blocks(root *html.Node) []document.Block {
 	var inline strings.Builder
 	var links []document.Link
 	var spans []document.Span
+	lastLinkEnd := -1
 	space := false
 	flush := func(level int) {
 		if inline.Len() != 0 {
@@ -292,6 +293,7 @@ func (e *extractor) blocks(root *html.Node) []document.Block {
 				Text: inline.String(), Heading: level, Links: links, Spans: spans,
 			})
 			inline.Reset()
+			lastLinkEnd = -1
 			links = nil
 			spans = nil
 		}
@@ -313,7 +315,7 @@ func (e *extractor) blocks(root *html.Node) []document.Block {
 				if unicode.IsControl(r) && r != '\n' && r != '\t' {
 					continue
 				}
-				if space {
+				if space || (row != nil && !e.pre && e.pending != nil && inline.Len() == lastLinkEnd) {
 					inline.WriteByte(' ')
 					space = false
 				}
@@ -357,7 +359,11 @@ func (e *extractor) blocks(root *html.Node) []document.Block {
 			}()
 		case atom.Tr:
 			if table != nil {
-				table.Rows = append(table.Rows, document.Row{Node: n})
+				start := -1
+				if root.DataAtom == atom.Body {
+					start = len(result)
+				}
+				table.Rows = append(table.Rows, document.Row{Node: n, BodyStart: start})
 				row = &table.Rows[len(table.Rows)-1]
 				defer func() { row = nil }()
 			}
@@ -406,13 +412,19 @@ func (e *extractor) blocks(root *html.Node) []document.Block {
 				e.format.Bold = true
 			}
 		case atom.A:
+			before := len(links)
 			for _, attr := range n.Attr {
 				if attr.Key == "href" {
 					e.pending = &document.Link{Href: attr.Val}
 					break
 				}
 			}
-			defer func() { e.pending = nil }()
+			defer func() {
+				if len(links) > before {
+					lastLinkEnd = inline.Len()
+				}
+				e.pending = nil
+			}()
 		case atom.Hr:
 			flush(0)
 			result = append(result, document.Block{HorizontalRule: true, QuoteDepth: e.quoteDepth})

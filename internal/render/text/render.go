@@ -28,8 +28,22 @@ func render(page document.Page, maxLinks int) string {
 	if page.Title != "" {
 		parts = append(parts, refs.escape(page.Title))
 	}
-	for _, b := range page.Body {
-		parts = append(parts, refs.block(b))
+	ranked := make(map[int]bool)
+	for row, detail := range RankedRows(page) {
+		ranked[row.BodyStart] = detail.Node != nil
+	}
+	for i := 0; i < len(page.Body); i++ {
+		line := refs.block(page.Body[i])
+		if detail, ok := ranked[i]; ok && i+1 < len(page.Body) {
+			indent := strings.Repeat(" ", len(line)+1)
+			i++
+			line += " " + refs.block(page.Body[i])
+			if detail && i+1 < len(page.Body) {
+				i++
+				line += "\n" + indent + refs.block(page.Body[i])
+			}
+		}
+		parts = append(parts, line)
 	}
 	// Give inline numbers priority if duplicating every link in the
 	// reference list would exceed the HTML parser's link budget.

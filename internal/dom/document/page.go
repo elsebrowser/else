@@ -100,8 +100,9 @@ type Table struct {
 }
 
 type Row struct {
-	Node  *html.Node
-	Cells []Cell
+	BodyStart int // First block in Page.Body, or -1 inside a list.
+	Node      *html.Node
+	Cells     []Cell
 }
 
 type Cell struct {

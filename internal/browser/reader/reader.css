@@ -17,6 +17,8 @@ h1, h2, h3, h4, h5, h6 {
 h1 { font-size: 36px; margin-top: 0; }
 h2 { font-size: 26px; }
 a { color: #277ab2; }
+p > br + em:last-child { font: 14px sans-serif; color: #635e5a; }
+p > br + em:last-child a { color: inherit; }
 blockquote { border-left: 3px solid #aaa49e; margin: 1em 0; padding-left: 18px; color: #55514e; }
 pre, code { font-family: monospace; font-size: 15px; background-color: #efeee9; }
 pre { padding: 16px; white-space: pre-wrap; }

@@ -7,6 +7,7 @@ import (
 
 	markup "github.com/elsebrowser/else/internal/dom/html"
 	"github.com/elsebrowser/else/internal/lib/weburl"
+	"github.com/elsebrowser/else/internal/render/text"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -28,6 +29,11 @@ func Markdown(body []byte, u *url.URL) ([]byte, error) {
 			main = n
 			break
 		}
+	}
+	ranked := make(map[*html.Node]*html.Node)
+	var pendingDetail *html.Node
+	for row, detail := range text.RankedRows(p) {
+		ranked[row.Node] = detail.Node
 	}
 	var out bytes.Buffer
 	var visit func(*html.Node)
@@ -57,6 +63,9 @@ func Markdown(body []byte, u *url.URL) ([]byte, error) {
 					label = attr(n.FirstChild, "alt")
 				}
 				if label != "" {
+					if bytes.HasSuffix(out.Bytes(), []byte(">)")) {
+						out.WriteByte(' ')
+					}
 					out.WriteString("[" + literal(label) + "](<" + escapeURL.Replace(dest.String()) + ">)")
 					return
 				}
@@ -103,6 +112,20 @@ func Markdown(body []byte, u *url.URL) ([]byte, error) {
 				out.WriteString("\n- ")
 			}
 		case atom.Tr:
+			if n == pendingDetail {
+				if line := markdownRow(n, &out, visit); line != "" {
+					out.Truncate(len(bytes.TrimRight(out.Bytes(), " \t\n")))
+					out.WriteString("  \n*" + line + "*\n\n")
+				}
+				return
+			}
+			if detail, ok := ranked[n]; ok {
+				if line := markdownRow(n, &out, visit); line != "" {
+					out.WriteString("\n\n" + line + "\n\n")
+					pendingDetail = detail
+				}
+				return
+			}
 			out.WriteByte('\n')
 			defer out.WriteByte('\n')
 		case atom.Td, atom.Th:
@@ -127,6 +150,29 @@ func Markdown(body []byte, u *url.URL) ([]byte, error) {
 		out.WriteString(literal(p.Title))
 	}
 	return out.Bytes(), nil
+}
+
+// Render cells independently so an empty block (such as a vote button)
+// cannot split the rank from its title.
+func markdownRow(row *html.Node, out *bytes.Buffer, visit func(*html.Node)) string {
+	var cells []string
+	for c := range row.ChildNodes() {
+		if c.DataAtom != atom.Td && c.DataAtom != atom.Th {
+			continue
+		}
+		start := out.Len()
+		visit(c)
+		cell := strings.TrimSpace(string(out.Bytes()[start:]))
+		out.Truncate(start)
+		if cell != "" {
+			cells = append(cells, cell)
+		}
+	}
+	// Keep the original rank literal even when the sequence has gaps.
+	if len(cells) > 1 && strings.HasSuffix(cells[0], ".") {
+		cells[0] = strings.TrimSuffix(cells[0], ".") + `\.`
+	}
+	return strings.Join(cells, " ")
 }
 
 var escapeURL = strings.NewReplacer("&", "&amp;", "<", "%3C", ">", "%3E", "\\", "%5C")
