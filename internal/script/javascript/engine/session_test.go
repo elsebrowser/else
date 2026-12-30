@@ -372,6 +372,45 @@ document.querySelector("button").onclick = () => document.querySelector("p").tex
 	}
 }
 
+func TestSessionSearchButtonSubmit(t *testing.T) {
+	s, root := startSession(t, `<!doctype html><form role=search id=find>
+<button id=send><span>Find</span></button><button id=cancel>Cancel</button><button id=other>Other</button>
+</form><form role=search method=post id=post><button id=write>Post</button></form>`, `
+const find = document.querySelector("#find"), post = document.querySelector("#post");
+find.submit();
+for (const b of document.querySelectorAll("button")) b.onclick = e => {
+    e.preventDefault();
+    if (b.id !== "cancel") (b.id === "other" ? post : b.form).submit();
+};`)
+	for _, target := range []string{"#cancel", "span", "#cancel", "#other", "#write"} {
+		node := selector.QueryAll(root, target)[0]
+		turn, err := s.Turn(t.Context(), protocol.Event{X: 7, Y: 5, Clicked: true}, node)
+		if err != nil || turn.Prevented != (target != "span") {
+			t.Fatalf("click %s: prevented %v, error %v", target, turn.Prevented, err)
+		}
+	}
+}
+
+func TestSessionSearchAreaReturn(t *testing.T) {
+	s, root := startSession(t, `<!doctype html><form role=search><textarea rows=1 role=combobox name=q></textarea><button>Search</button></form><p></p>`, `
+const field = document.querySelector("textarea");
+field.form.onsubmit = e => {
+    e.preventDefault();
+    document.querySelector("p").textContent = e.submitter.textContent + " " + field.value;
+};`)
+	field := selector.QueryAll(root, "textarea")[0]
+	value := "sample"
+	event := protocol.Event{Target: -1, Uses: []protocol.Use{{Value: &value}, {Clicked: true}}}
+	turn, err := s.Turn(t.Context(), event, nil, field, field)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := selector.QueryAll(root, "p")[0]
+	if !turn.Prevented || p.FirstChild == nil || p.FirstChild.Data != "Search sample" {
+		t.Fatal("Return missed the search form or ignored its cancellation")
+	}
+}
+
 // The page hears of what the reader does with controls that the browser shows
 // as its own, and can stop a form from being sent.
 func TestSessionControls(t *testing.T) {

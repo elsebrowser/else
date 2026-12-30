@@ -534,7 +534,11 @@ final class FormViews: NSObject {
             browser.clicked(sender, then: submits ? { [weak self] in self?.apply(f) } : nil)
             return
         }
-        // They hear of Return in a field too, and can stop its form being sent.
+        handleReturn(f)
+    }
+
+    // Scripts hear Return first and can stop the submission.
+    private func handleReturn(_ f: FormControl) {
         guard let browser = page?.browser else { return apply(f) }
         browser.controlClicked(f.id) { [weak self] stopped in
             if !stopped { self?.apply(f) }
@@ -562,6 +566,7 @@ final class FormViews: NSObject {
         }
         guard let browser = page?.browser, let data = submission(for: f.id) else { return }
         let form = data.submitter.flatMap { fields[$0].override } ?? forms[data.form - 1]
+        if f.kind == "textarea" && (fields[f.id].searchArea != true || form.method != "get") { return }
         guard !form.action.isEmpty, ["get", "post"].contains(form.method) else {
             browser.status.stringValue = "Unsupported form destination or encoding"
             return
@@ -571,10 +576,27 @@ final class FormViews: NSObject {
 }
 
 extension FormViews: NSTextFieldDelegate, NSTextViewDelegate {
+    private func textArea(_ text: NSTextView) -> FormControl? {
+        guard let area = text.enclosingScrollView as? PageTextArea,
+              let id = views.first(where: { $0.value === area })?.key, fields.indices.contains(id) else { return nil }
+        return fields[id]
+    }
+
     func textDidChange(_ notification: Notification) {
-        guard let text = notification.object as? NSTextView, let area = text.enclosingScrollView as? PageTextArea,
-              let id = views.first(where: { $0.value === area })?.key else { return }
-        page?.browser?.controlTyped(id, text.string)
+        guard let text = notification.object as? NSTextView, let field = textArea(text) else { return }
+        page?.browser?.controlTyped(field.id, text.string)
+    }
+
+    func textView(_ text: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard command == #selector(NSResponder.insertNewline(_:)), !text.hasMarkedText(),
+              (NSApp.currentEvent?.modifierFlags ?? []).intersection([.shift, .option, .control, .command]).isEmpty,
+              page?.holdingPage != true, let field = textArea(text), field.searchArea == true,
+              field.kind == "textarea", forms.indices.contains(field.form - 1),
+              !field.disabled, !field.readOnly else { return false }
+        let button = fields.first { $0.form == field.form && $0.kind == "submit" }
+        guard button?.disabled != true, (button?.override?.method ?? forms[field.form - 1].method) == "get" else { return false }
+        handleReturn(field)
+        return true
     }
 
     func controlTextDidChange(_ obj: Notification) {

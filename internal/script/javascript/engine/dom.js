@@ -2235,7 +2235,12 @@
             submitting.delete(this);
         }
     };
-    HTMLElement.prototype.submit = function() {};
+    // A search button can cancel its click and submit its own form instead.
+    // Only let the host continue that same user action, with its usual checks.
+    let searchClick = null;
+    HTMLElement.prototype.submit = function() {
+        if (searchClick && searchClick.form === this) searchClick.submitted = true;
+    };
     HTMLElement.prototype.reset = function() {
         if (this.localName !== "form" || !dispatch(this, new Event("reset", {bubbles: true, cancelable: true}), true)) return;
         for (const el of controlsOf(this)) {
@@ -2450,8 +2455,19 @@
                     const twice = lastClick?.clicked === clicked && now - lastClick.now < 500 &&
                         Math.hypot(pointer.x - lastClick.x, pointer.y - lastClick.y) < 5;
                     lastClick = twice ? null : {clicked, now, x:pointer.x, y:pointer.y};
-                    accepted = dispatch(clicked, new PointerEvent("click", {bubbles: true, cancelable: true, composed: true,
-                    clientX: pointer.x, clientY: pointer.y, detail: twice ? 2 : 1, pointerId: mouseID, pointerType: "mouse", view: window, ...modifiers()}), true);
+                    const button = clicked.closest?.("button,input");
+                    const form = button?.type === "submit" && !button.disabled && button.form;
+                    if (form && form.getAttribute("role")?.toLowerCase() === "search" &&
+                        (form.getAttribute("method") || "get").toLowerCase() === "get" &&
+                        !button.hasAttribute("formmethod") && !button.hasAttribute("formaction"))
+                        searchClick = {form, submitted: false};
+                    try {
+                        accepted = dispatch(clicked, new PointerEvent("click", {bubbles: true, cancelable: true, composed: true,
+                            clientX: pointer.x, clientY: pointer.y, detail: twice ? 2 : 1, pointerId: mouseID, pointerType: "mouse", view: window, ...modifiers()}), true);
+                        if (searchClick?.submitted && form.isConnected && button.form === form) accepted = true;
+                    } finally {
+                        searchClick = null;
+                    }
                     if (twice && mouse("dblclick", clicked, {detail:2}) && accepted) selectWord(clicked);
                 }
             }
@@ -2539,9 +2555,9 @@
                 const went = key("Enter", "keydown") && key("Enter", "keypress");
                 if (went) {
                     if (typed.delete(el)) dispatch(el, new Event("change", {bubbles: true}));
-                    const form = el.localName === "input" ? el.closest("form") : null;
-                    form?.requestSubmit(queryAll(form, "button, input").find(b => !b.disabled &&
-                        (b.getAttribute("type") || (b.localName === "button" ? "submit" : "")).toLowerCase() === "submit") || null);
+                    // Native editors send Return here for inputs and search textareas.
+                    const form = el.localName === "input" || el.localName === "textarea" ? el.form : null;
+                    form?.requestSubmit(controlsOf(form).find(b => !b.disabled && b.type === "submit") || null);
                 }
                 key("Enter", "keyup");
                 return !went || submitStopped;

@@ -97,6 +97,7 @@ func Parse(page *document.Page) (*Document, error) {
 	}
 	checked := map[radioGroup]int{}
 	owners := map[*html.Node]int{}
+	search := map[int]bool{}
 	ids := map[string]int{}
 	labels := map[string]string{}
 	for n := range page.DOM.Descendants() {
@@ -112,6 +113,9 @@ func Parse(page *document.Page) (*Document, error) {
 			}
 			d.Forms = append(d.Forms, f)
 			owners[n] = len(d.Forms)
+			if f.Method == "get" && strings.EqualFold(attr(n, "role"), "search") {
+				search[len(d.Forms)] = true
+			}
 			if id := attr(n, "id"); id != "" && ids[id] == 0 {
 				ids[id] = len(d.Forms)
 			}
@@ -233,6 +237,11 @@ func Parse(page *document.Page) (*Document, error) {
 				c.Override = &f
 				remaining -= len(f.Action)
 			}
+		case atom.Textarea:
+			// Some search forms use a growing combobox for a single query.
+			role := attr(n, "role")
+			c.SearchArea = search[c.Form] && c.Name != "" && attr(n, "rows") == "1" &&
+				(strings.EqualFold(role, "combobox") || strings.EqualFold(role, "searchbox"))
 		case atom.Select:
 			size, _ := value.WholeNumber(attr(n, "size"))
 			for opt := range n.Descendants() {

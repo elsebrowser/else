@@ -286,7 +286,24 @@ extension Smoke {
         checkTextAreaScroll(area)
         let text = area.documentView as! NSTextView
         precondition(text.delegate === form, "Textarea edits must reach page scripts")
+        let newline = #selector(NSResponder.insertNewline(_:))
+        precondition(!form.textView(text, doCommandBy: newline))
+        controls[5]["searchArea"] = true
+        controls[2]["kind"] = "hidden"
+        try update("get", reset: false)
+        (form.views[0] as! NSTextField).stringValue = "required"
         text.string = "edited"
+        precondition(form.textView(text, doCommandBy: newline) && text.string == "edited")
+        let query = form.submission(for: 5)
+        precondition(query?.submitter == 6 && query?.fields.first { $0.name == "field5" }?.value == "edited")
+        precondition(!form.textView(text, doCommandBy: #selector(NSResponder.insertTab(_:))))
+        controls[6]["override"] = ["action":"https://example.invalid/send", "method":"post"]
+        try update("get", reset: false)
+        precondition(!form.textView(text, doCommandBy: newline))
+        controls[6]["override"] = nil
+        controls[5]["searchArea"] = nil
+        controls[2]["kind"] = "password"
+        (form.views[0] as! NSTextField).stringValue = ""
         controls[0]["textStyle"] = ["size":18, "inset":0, "rgb":0, "native":true]
         controls[5]["textStyle"] = ["size":18, "inset":6, "top":12, "rgb":0x123456]
         try update("post", reset: false)

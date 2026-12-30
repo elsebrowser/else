@@ -19,6 +19,7 @@ type ControlStyle struct {
 }
 
 type Control struct {
+	SearchArea        bool            `json:"searchArea,omitempty"`
 	Inert             bool            `json:"inert,omitempty"` // it ignores the mouse
 	PageButton        bool            `json:"pageButton,omitempty"`
 	TextStyle         *ControlStyle   `json:"textStyle,omitempty"`

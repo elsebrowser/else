@@ -107,3 +107,30 @@ func TestUpgradeFormAndImage(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchArea(t *testing.T) {
+	u, _ := url.Parse("https://example.invalid/")
+	page, err := html.ParseAt([]byte(`<form id=find role=search>
+	<textarea rows=1 role=combobox name=q></textarea>
+	<textarea rows=2 role=combobox name=q></textarea>
+	<textarea rows=1 name=q></textarea></form>
+	<textarea form=find rows=1 role=searchbox name=q></textarea>
+	<form><textarea rows=1 role=combobox name=q></textarea></form>
+	<form method=post role=search><textarea rows=1 role=combobox name=q></textarea></form>`), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := Parse(&page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []bool{true, false, false, true, false, false}
+	if len(d.Controls) != len(want) {
+		t.Fatal(len(d.Controls))
+	}
+	for i, c := range d.Controls {
+		if c.SearchArea != want[i] {
+			t.Errorf("control %d: search area = %t", i, c.SearchArea)
+		}
+	}
+}

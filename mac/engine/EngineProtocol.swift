@@ -339,7 +339,7 @@ struct FormControl: Decodable, Sendable {
         let rgb: UInt32
     }
     let selectStyle, textStyle: ControlStyle?
-    let pageButton, inert: Bool?
+    let pageButton, inert, searchArea: Bool?
     struct Option: Decodable, Sendable {
         let label, value: String
         let disabled: Bool

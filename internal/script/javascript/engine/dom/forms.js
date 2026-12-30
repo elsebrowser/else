@@ -203,6 +203,7 @@
         el.setAttribute(name, count > 2147483647 ? fallback : count);
     }
     window.HTMLTextAreaElement = class HTMLTextAreaElement extends TextControl {
+        get form() { return formOwner(this); }
         get rows() { return controlCount(this, "rows", 2); }
         set rows(value) { setControlCount(this, "rows", value, 2); }
         get cols() { return controlCount(this, "cols", 20); }
