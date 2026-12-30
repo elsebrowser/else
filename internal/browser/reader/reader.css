@@ -19,6 +19,7 @@ h2 { font-size: 26px; }
 a { color: #277ab2; }
 :is(h1, h2, h3, h4, h5, h6) a { color: inherit; }
 p:has(> br + em:last-child) > a:first-of-type { color: #a64b32; }
+p:has(> br + em:last-child) > a:nth-of-type(2) { color: #696969; }
 p > br + em:last-child { font: 14px sans-serif; color: #635e5a; }
 p > br + em:last-child a { color: inherit; }
 blockquote { border-left: 3px solid #aaa49e; margin: 1em 0; padding-left: 18px; color: #55514e; }
