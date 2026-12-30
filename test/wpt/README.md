@@ -110,7 +110,9 @@ do. Run it without arguments to see its other modes.
 
 Run `make wpt-reftests FULL=1 DIRS=css WPT_FLAGS="-scoresheet testdata/wpt/css.html"` to generate a standalone page. Use a `.md` filename for Markdown. To score an existing result table offline, use the same runner and matching WPT checkout with `-score path/to/results.txt -scoresheet testdata/wpt/css.html`.
 
-The [Google Cloud Build configuration](../../cloudbuild-wpt.yaml) runs the full CSS suite with the trusted fixture worker and default font policy. Configure a trusted main-branch trigger with `_SCORES_BUCKET` set to the name of an existing Cloud Storage bucket. The build service account needs permission to create and replace the report there. Each successful build uploads only the scoresheet under `wpt/`. Link the README to the published HTML URL once hosting is available.
+[GitHub Actions](../../.github/workflows/ci.yml) runs the full CSS suite on pushes to `main` and manual CI runs. It uses the pinned WPT checkout, the trusted fixture worker and the default font policy. Each run shows its scoresheet in the job summary. Only the current tip of `main` can update the [published scoresheet](https://github.com/elsebrowser/else/blob/wpt-scores/README.md). The publishing job needs permission to push to `wpt-scores` and creates that branch on the first run.
+
+Pull requests show only the regression sample in their summary. A green check means every page in that column passed. The scored column follows the runner’s feature selection. The all-pages column includes every recorded skip and error.
 
 ## Regression checks
 

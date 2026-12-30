@@ -63,6 +63,9 @@ baseline|check)
         exit 1
     fi
     set -- -full "$@"
+    if [ "$mode" = check ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        set -- -scoresheet "$data/check.md" "$@"
+    fi
     ;;
 esac
 make -s build-wpt-fixtures
@@ -87,5 +90,10 @@ baseline)
     cp "$table" "$snapshot"
     echo "Baseline: $snapshot"
     ;;
-check) "$runner" -compare "$snapshot" "$table" ;;
+check)
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        cat "$data/check.md" >> "$GITHUB_STEP_SUMMARY"
+    fi
+    "$runner" -compare "$snapshot" "$table"
+    ;;
 esac

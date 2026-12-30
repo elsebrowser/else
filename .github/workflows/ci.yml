@@ -75,3 +75,79 @@ jobs:
             else/go.sum
             else/internal/script/javascript/go.sum
       - run: make -C else wpt-check WPT_BASE=../reference
+
+  css:
+    name: CSS scoresheet
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 180
+    outputs:
+      report: ${{ steps.scores.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: else
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: elsebrowser/wpt
+          ref: 3068d9673cea0c434273e7b0ba971c3e7d27c3b2
+          path: wpt
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: else/go.mod
+          cache-dependency-path: |
+            else/go.sum
+            else/internal/script/javascript/go.sum
+      - id: scores
+        working-directory: else
+        run: |
+          make build-wpt-fixtures
+          bin/test/wpt-fixture/wptreftest -wpt ../wpt -full -scoresheet testdata/wpt/css.md css
+          cat testdata/wpt/css.md >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo 'report<<END_OF_SCORES'
+            cat testdata/wpt/css.md
+            echo 'END_OF_SCORES'
+          } >> "$GITHUB_OUTPUT"
+
+  publish-css:
+    name: Publish CSS scoresheet
+    needs: css
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: publish-css
+    steps:
+      - name: Update the report branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.css.outputs.report }}
+        run: |
+          test -n "$REPORT"
+          gh auth setup-git
+          git init -b wpt-scores
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git remote add origin "$repo.git"
+          refs=$(git ls-remote --heads origin main wpt-scores)
+          if [ "$(awk '$2 == "refs/heads/main" {print $1}' <<< "$refs")" != "$GITHUB_SHA" ]; then
+            echo "A newer revision is on main. Skipping publication."
+            exit 0
+          fi
+          if grep -q 'refs/heads/wpt-scores$' <<< "$refs"; then
+            git fetch --depth=1 origin wpt-scores
+            git merge --ff-only FETCH_HEAD
+          fi
+          {
+            echo "# Else Browser CSS scoresheet"
+            echo
+            echo "[GitHub Actions run #$GITHUB_RUN_NUMBER]($repo/actions/runs/$GITHUB_RUN_ID) · [Tested revision]($repo/commit/$GITHUB_SHA)"
+            echo
+            printf '%s\n' "$REPORT"
+          } > README.md
+          git add README.md
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --no-gpg-sign -m "Update CSS scores for run $GITHUB_RUN_NUMBER"
+          git push origin HEAD:refs/heads/wpt-scores
