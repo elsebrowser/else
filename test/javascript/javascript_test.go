@@ -159,6 +159,14 @@ func TestJavaScriptFetch(t *testing.T) {
  blocked.send();
 </script>
 <script type=module>import {answer} from "answer";document.querySelector("p").textContent=answer</script>`)
+		case "/transform":
+			fmt.Fprint(w, `<p>loading</p><script type=module>
+ class Append extends TransformStream {
+   constructor() { super({flush(c) { c.enqueue(new TextEncoder().encode("!")); }}); }
+ }
+ const body = new Blob(["ready"]).stream().pipeThrough(new Append());
+ new Response(body).text().then(text => document.querySelector("p").textContent = text);
+ </script>`)
 		case "/written.js":
 			w.Header().Set("Content-Type", "text/javascript")
 			fmt.Fprint(w, `window.written=document.currentScript.src.endsWith("/written.js")`)
@@ -230,6 +238,7 @@ func TestJavaScriptFetch(t *testing.T) {
 			t.Errorf("%s: got %q", path, p.FirstChild.Data)
 		}
 	}
+	check("/transform", "ready!")
 	check("/startup", "42-xhr-blocked")
 	check("/policy", "ok")
 	if hits.Load() != 1 || writes.Load() != 4 || b.Page().ScriptRequests != 6 {

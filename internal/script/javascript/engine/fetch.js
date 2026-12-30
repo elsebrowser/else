@@ -94,7 +94,14 @@
     // Streams are read incrementally in the realm. The host protocol carries
     // the final bytes in a single bounded request message.
     const disturbed = new WeakSet();
-    let acquireReader, acquireWriter;
+    let acquireReader, acquireWriter, hasDemand;
+    const transforms = new WeakMap();
+    function highWaterMark(strategy) {
+        const mark = strategy?.highWaterMark;
+        const value = mark === undefined ? 1 : Number(mark);
+        if (!(value >= 0)) throw RangeError("Invalid high water mark");
+        return value;
+    }
     class ReadableStreamDefaultReader {
         #handle;
         constructor(stream) { this.#handle = acquireReader(stream, this); }
@@ -105,6 +112,7 @@
     class WritableStreamDefaultWriter {
         #handle;
         constructor(stream) { this.#handle = acquireWriter(stream, this); }
+        get desiredSize() { return this.#handle.desiredSize(); }
         write(value) { return this.#handle.write(value); }
         close() { return this.#handle.close(); }
         abort(reason) { return this.#handle.abort(reason); }
@@ -113,11 +121,16 @@
     class ReadableStream {
         #chunks = []; #pending = []; #state = "open"; #reason; #reader;
         #pulling = true; #source; #controller;
-        constructor(source = {}) {
+        #highWaterMark;
+        constructor(source = {}, strategy = {}) {
             this.#source = source;
+            this.#highWaterMark = highWaterMark(strategy);
             const stream = this;
             this.#controller = {
-                get desiredSize() { return 1 - stream.#chunks.length; },
+                get desiredSize() {
+                    if (stream.#state === "errored") return null;
+                    return stream.#state === "closed" ? 0 : stream.#highWaterMark - stream.#chunks.length;
+                },
                 enqueue(value) {
                     if (stream.#state !== "open") throw TypeError("Stream closed");
                     if (stream.#pending.length) stream.#pending.shift().resolve({value, done:false});
@@ -140,8 +153,11 @@
             }, this.#controller.error);
         }
         get locked() { return !!this.#reader; }
+        static {
+            hasDemand = stream => stream.#pending.length > 0 || stream.#chunks.length < stream.#highWaterMark;
+        }
         async #pull() {
-            if (this.#pulling || this.#state !== "open" || !this.#source.pull || this.#chunks.length) return;
+            if (this.#pulling || this.#state !== "open" || !this.#source.pull || !hasDemand(this)) return;
             this.#pulling = true;
             const waiting = this.#pending.length;
             try { await this.#source.pull(this.#controller); }
@@ -287,12 +303,25 @@
     }
     class WritableStream {
         #writer; #tail; #sink; #closed = false;
-        constructor(sink = {}) { this.#sink = sink; this.#tail = Promise.resolve(sink.start?.()); }
+        #highWaterMark; #pending = 0; #failed = false;
+        constructor(sink = {}, strategy = {}) {
+            this.#highWaterMark = highWaterMark(strategy);
+            this.#sink = sink;
+            this.#tail = Promise.resolve(sink.start?.());
+        }
         get locked() { return !!this.#writer; }
         #queue(op, value) {
             if (this.#closed) return Promise.reject(TypeError("Stream closed"));
-            if (op !== "write") this.#closed = true;
-            return this.#tail = this.#tail.then(() => this.#sink[op]?.(value));
+            if (op === "write") this.#pending++;
+            else this.#closed = true;
+            // An abort cannot wait behind a transform write blocked on a reader.
+            if (op === "abort" && transforms.has(this)) return transforms.get(this).cancel(value);
+            return this.#tail = this.#tail.then(() => this.#sink[op]?.(value)).then(() => {
+                if (op === "write") this.#pending--;
+            }, error => {
+                this.#failed = true;
+                throw error;
+            });
         }
         getWriter() { return new WritableStreamDefaultWriter(this); }
         static { acquireWriter = (stream, writer) => stream.#acquire(writer); }
@@ -301,12 +330,95 @@
             this.#writer = writer;
             const queue = (op, value) => this.#writer === writer ? this.#queue(op, value) : Promise.reject(TypeError("Writer released"));
             return {
+                desiredSize: () => {
+                    if (this.#writer !== writer) throw TypeError("Writer released");
+                    if (this.#failed || transforms.get(this)?.failed) return null;
+                    return this.#closed && !this.#pending ? 0 : this.#highWaterMark - this.#pending;
+                },
                 write: value => queue("write", value), close: () => queue("close"), abort: reason => queue("abort", reason),
                 releaseLock: () => { if (this.#writer === writer) this.#writer = null; }
             };
         }
         close() { return this.locked ? Promise.reject(TypeError("Stream locked")) : this.#queue("close"); }
         abort(reason) { return this.locked ? Promise.reject(TypeError("Stream locked")) : this.#queue("abort", reason); }
+    }
+    const transformKey = {};
+    class TransformStreamDefaultController {
+        #output; #stop;
+        constructor(key, output, stop) {
+            if (key !== transformKey) throw TypeError("Illegal constructor");
+            this.#output = output;
+            this.#stop = stop;
+        }
+        get desiredSize() { return this.#output.desiredSize; }
+        enqueue(chunk) { this.#output.enqueue(chunk); }
+        error(reason) { this.#stop(reason); }
+        terminate() { this.#stop(TypeError("Transform terminated"), true); }
+    }
+    class TransformStream {
+        #readable; #writable;
+        get readable() { return this.#readable; }
+        get writable() { return this.#writable; }
+        constructor(transformer = {}, writableStrategy = {}, readableStrategy = {}) {
+            transformer ??= {};
+            if (transformer.readableType !== undefined || transformer.writableType !== undefined)
+                throw RangeError("Unsupported stream type");
+            const {start, transform, flush, cancel} = transformer;
+            for (const fn of [start, transform, flush, cancel])
+                if (fn !== undefined && typeof fn !== "function") throw TypeError("Invalid transformer method");
+
+            let output, wake, reason, state = "open";
+            const stop = (error, terminate = false) => {
+                if (state !== "open") return;
+                state = terminate ? "terminated" : "errored";
+                reason = error;
+                if (terminate) output.close();
+                else output.error(error);
+                wake?.();
+            };
+            const cancelStream = async error => {
+                if (state !== "open") return;
+                stop(error);
+                if (cancel) await Reflect.apply(cancel, transformer, [error]);
+            };
+            this.#readable = new ReadableStream({
+                start(c) { output = c; },
+                pull() { wake?.(); },
+                cancel: cancelStream
+            }, {highWaterMark: readableStrategy?.highWaterMark ?? 0});
+            const controller = new TransformStreamDefaultController(transformKey, output, stop);
+            this.#writable = new WritableStream({
+                start() {
+                    if (start) return Promise.resolve(Reflect.apply(start, transformer, [controller])).catch(stop);
+                },
+                write: async chunk => {
+                    // Check on each write: a transform can drop a chunk or emit several.
+                    while (state === "open" && !hasDemand(this.#readable))
+                        await new Promise(resolve => { wake = resolve; });
+                    wake = undefined;
+                    if (state !== "open") throw reason;
+                    try {
+                        if (transform) await Reflect.apply(transform, transformer, [chunk, controller]);
+                        else controller.enqueue(chunk);
+                    } catch (error) { stop(error); throw error; }
+                },
+                async close() {
+                    if (state !== "open") throw reason;
+                    try {
+                        if (flush) await Reflect.apply(flush, transformer, [controller]);
+                        if (state === "errored") throw reason;
+                        if (state === "open") {
+                            output.close();
+                            state = "closed";
+                        }
+                    } catch (error) { stop(error); throw error; }
+                }
+            }, writableStrategy);
+            transforms.set(this.#writable, {
+                cancel: cancelStream,
+                get failed() { return state === "errored" || state === "terminated"; }
+            });
+        }
     }
     // Keep the original stream untouched until the entire transfer list
     // has been validated. The receiving end pulls one cloned chunk at a time.
@@ -331,7 +443,8 @@
             }
         };
     }
-    Object.assign(globalThis, {ReadableStream, WritableStream, ReadableStreamDefaultReader, WritableStreamDefaultWriter});
+    Object.assign(globalThis, {ReadableStream, WritableStream, ReadableStreamDefaultReader, WritableStreamDefaultWriter,
+        TransformStream, TransformStreamDefaultController});
     async function drain(stream, signal) {
         const reader = stream.getReader(), chunks = [];
         const stop = () => reader.cancel(signal.reason).catch(() => {});

@@ -122,3 +122,121 @@ func TestBrowserStreamPipes(t *testing.T) {
 		t.Fatal(logged, reported)
 	}
 }
+
+func TestTransformStream(t *testing.T) {
+	logged, reported, _ := workerPage(t, `
+ class Decode extends TransformStream {
+   constructor() {
+     super({
+       async start(c) {
+         if (!(c instanceof TransformStreamDefaultController)) throw Error("controller");
+         await Promise.resolve();
+         this.decoder = new TextDecoder();
+       },
+       async transform(chunk, c) { await Promise.resolve(); c.enqueue(this.decoder.decode(chunk)); },
+       flush(c) { c.enqueue("!"); }
+     });
+   }
+ }
+ (async () => {
+   const body = new Blob(["hello"]).stream().pipeThrough(new TransformStream()).pipeThrough(new Decode());
+   let text = "";
+   for await (const chunk of body) text += chunk;
+   console.log(text);
+ })().catch(e => console.error(String(e)));
+ `, nil)
+	expectLog(t, logged, reported, "hello!")
+}
+
+func TestTransformStreamPressure(t *testing.T) {
+	logged, reported, _ := workerPage(t, `
+ (async () => {
+   const seen = [];
+   const pair = new TransformStream({
+     transform(v, c) {
+       seen.push(v);
+       if (v) { c.enqueue(v); c.enqueue(v + 1); }
+     }
+   });
+   const w = pair.writable.getWriter(), r = pair.readable.getReader();
+   const writes = Promise.all([w.write(0), w.write(1), w.write(3), w.close()]);
+   await new Promise(resolve => setTimeout(resolve, 0));
+   if (seen.length) throw Error("transformed before demand");
+   const values = [(await r.read()).value, (await r.read()).value];
+   if (seen.join() !== "0,1") throw Error("backpressure " + seen);
+   values.push((await r.read()).value, (await r.read()).value);
+   await writes;
+   if (!(await r.read()).done) throw Error("not closed");
+   console.log(values.join());
+ })().catch(e => console.error(String(e)));
+ `, nil)
+	expectLog(t, logged, reported, "1,2,3,4")
+}
+
+func TestTransformStreamErrors(t *testing.T) {
+	logged, reported, _ := workerPage(t, `
+ (async () => {
+   const reason = Error("failed");
+   async function rejected(p) {
+     try { await p; } catch (e) { if (e === reason) return; throw e; }
+     throw Error("unexpected success");
+   }
+   for (const method of ["transform", "flush", "start"]) {
+     const pair = new TransformStream({async [method]() { throw reason; }});
+     const w = pair.writable.getWriter();
+     await Promise.all([rejected(pair.readable.getReader().read()),
+                        rejected(method === "flush" ? w.close() : w.write(1))]);
+   }
+   const broken = new TransformStream({flush(c) { c.error(reason); }});
+   const writer = broken.writable.getWriter();
+   await rejected(writer.close());
+   if (writer.desiredSize !== null) throw Error("errored writer");
+   for (const abort of [true, false]) {
+     let cancelled;
+     const pair = new TransformStream({cancel(e) { cancelled = e; }});
+     const w = pair.writable.getWriter();
+     const write = rejected(w.write("blocked"));
+     await new Promise(resolve => setTimeout(resolve, 0));
+     if (abort) {
+       await w.abort(reason);
+       await rejected(pair.readable.getReader().read());
+     } else await pair.readable.cancel(reason);
+     await write;
+     if (cancelled !== reason || w.desiredSize !== null) throw Error("cancel");
+   }
+   console.log("ok");
+ })().catch(e => console.error(String(e)));
+ `, nil)
+	expectLog(t, logged, reported, "ok")
+}
+
+func TestTransformStreamWorker(t *testing.T) {
+	logged, reported, _ := workerPage(t, pageLog+`
+ const w = blobWorker("const t = new TransformStream(); t.readable.getReader().read().then(r => postMessage(r.value)); t.writable.getWriter().write('ok');");
+ w.onmessage = e => { log(e.data); w.terminate(); };`, nil)
+	expectLog(t, logged, reported, "ok")
+}
+
+func TestTransformStreamBuffer(t *testing.T) {
+	logged, reported, _ := workerPage(t, `
+ (async () => {
+   let controller;
+   const pair = new TransformStream({start(c) { controller = c; }}, {highWaterMark: 2}, {highWaterMark: 1});
+   try { structuredClone(pair); throw Error("cloned"); }
+   catch (e) { if (e.name !== "DataCloneError") throw e; }
+   const w = pair.writable.getWriter();
+   const first = w.write("first");
+   if (w.desiredSize !== 1) throw Error("queue");
+   await first;
+   if (controller.desiredSize !== 0 || w.desiredSize !== 2) throw Error("buffer");
+   const next = w.write("next");
+   controller.terminate();
+   try { await next; throw Error("accepted"); }
+   catch (e) { if (!(e instanceof TypeError)) throw e; }
+   const r = pair.readable.getReader();
+   if ((await r.read()).value !== "first" || !(await r.read()).done) throw Error("terminate");
+   console.log("ok");
+ })().catch(e => console.error(String(e)));
+ `, nil)
+	expectLog(t, logged, reported, "ok")
+}

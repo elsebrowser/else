@@ -9,6 +9,7 @@ for (const name of [
     "PerformanceObserverEntryList", "TextEncoder", "TextDecoder", "URL", "URLSearchParams",
     "Blob", "File", "FormData", "Headers", "Request", "Response", "ReadableStream",
     "ReadableStreamDefaultReader", "WritableStream", "WritableStreamDefaultWriter",
+    "TransformStream", "TransformStreamDefaultController",
     "XMLHttpRequest", "XMLHttpRequestUpload", "XMLHttpRequestEventTarget",
     "RTCPeerConnection", "RTCDataChannel"
 ]) {

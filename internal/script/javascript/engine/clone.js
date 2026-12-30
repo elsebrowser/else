@@ -85,6 +85,7 @@
                 source instanceof Headers || source instanceof Request ||
                 (typeof ReadableStream === "function" && source instanceof ReadableStream) ||
                 (typeof WritableStream === "function" && source instanceof WritableStream) ||
+                (typeof TransformStream === "function" && source instanceof TransformStream) ||
                 (typeof Response === "function" && source instanceof Response)) invalid();
 
             let result, properties = false;

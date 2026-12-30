@@ -539,6 +539,8 @@ func TestBrowserAPITrace(t *testing.T) {
  if (typeof window.Worker!=="function" || !("Worker" in window)) throw Error("Worker");
  if (!Object.getOwnPropertyDescriptor(navigator,"language")) throw Error("descriptor");
  if (navigator.privateProperty) throw Error("unexpected");
+ class Pipeline extends TransformStream {}
+ if (!(new Pipeline().readable instanceof ReadableStream)) throw Error("stream");
  const encoder=new TextEncoder();
  if (!(encoder instanceof TextEncoder) || encoder.constructor!==TextEncoder || encoder.encode("privateValue")[0]!==112) throw Error("encoder");
  const bytes = new Uint8Array(4);
@@ -563,7 +565,7 @@ func TestBrowserAPITrace(t *testing.T) {
 			continue
 		}
 		log := strings.Join(lines, "\n")
-		for _, want := range []string{"read navigator.userAgent (present)", "checked crypto.subtle (missing)", "read crypto.subtle (missing)", "checked window.WebTransport (missing)", "read window.WebTransport (missing)", "read window.Worker (present)", "own descriptor navigator.language (present)",
+		for _, want := range []string{"read navigator.userAgent (present)", "checked crypto.subtle (missing)", "read crypto.subtle (missing)", "checked window.WebTransport (missing)", "read window.WebTransport (missing)", "read window.Worker (present)", "own descriptor navigator.language (present)", "read window.TransformStream (present)",
 			"new TextEncoder returned object", "call TextEncoder.encode returned object", "call crypto.randomUUID returned string",
 			"call crypto.getRandomValues returned object", "call structuredClone threw", "new URL threw", "new URL returned object",
 		} {
