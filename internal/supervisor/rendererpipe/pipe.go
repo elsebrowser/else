@@ -123,11 +123,13 @@ func (p Pipe) Send(m Message, data []byte) error {
 func (p Pipe) Receive(maxHeader, maxBody int) (Message, []byte, error) {
 	m, n, err := p.ReceiveHeader(maxHeader, maxBody)
 	if err != nil {
-		return m, nil, err
+		return Message{}, nil, err
 	}
 	data := make([]byte, n)
-	_, err = io.ReadFull(p.In, data)
-	return m, data, err
+	if _, err := io.ReadFull(p.In, data); err != nil {
+		return Message{}, nil, err
+	}
+	return m, data, nil
 }
 
 // ReceiveHeader lets the supervisor validate out-of-order tile replies
@@ -155,6 +157,9 @@ func (p Pipe) ReceiveHeader(maxHeader, maxBody int) (Message, int, error) {
 	if err := jsonv2.Unmarshal(b, &m, jsonv2.RejectUnknownMembers(true),
 		json.FormatByteArrayAsArray(true), json.FormatDurationAsNano(true)); err != nil {
 		return m, 0, err
+	}
+	if m.Type == "" || m.Type == "reply" && (m.Event == nil || m.Event.Bytes != int(n)) {
+		return Message{}, 0, errors.New("invalid renderer message")
 	}
 	if len(m.Hints) > 0 && (m.Serial != 1 || m.Type != "bind" && m.Type != "reply" || !memo.Valid(m.Hints)) {
 		return m, 0, errors.New("invalid renderer hints")

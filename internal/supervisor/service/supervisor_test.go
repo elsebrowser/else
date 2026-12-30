@@ -247,7 +247,17 @@ func TestRendererBoundaryTile(t *testing.T) {
 				t.Fatal(err)
 			}
 			r.LayoutID = c.layout
-			_, err = c.validateTile(&tilequeue.Job{Request: r, Serial: 1}, paintReply{message: m, size: n})
+			job := &tilequeue.Job{Request: r, Serial: 1}
+			reply := paintReply{message: m, size: n}
+			if mode == "clean" {
+				wire.Truncate(n - 1)
+				if f, err := c.validateTile(job, reply); err == nil || f.data != nil || f.h.Type != "" {
+					t.Fatal("returned partial tile")
+				}
+				wire.Reset()
+				wire.Write(make([]byte, n))
+			}
+			_, err = c.validateTile(job, reply)
 			if (err == nil) != (mode == "clean") || err != nil && wire.Len() != h.Bytes {
 				t.Fatalf("concurrent tile: %v, %d bytes unread", err, wire.Len())
 			}

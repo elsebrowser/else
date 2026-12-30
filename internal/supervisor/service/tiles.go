@@ -58,8 +58,10 @@ func (c *child) validateTile(j *tilequeue.Job, reply paintReply) (frame, error) 
 	}
 	// Validate even an edge tile before allocating or consuming its body.
 	data := make([]byte, reply.size)
-	_, err := io.ReadFull(c.pipe.In, data)
-	return frame{h, data}, err
+	if _, err := io.ReadFull(c.pipe.In, data); err != nil {
+		return frame{}, err
+	}
+	return frame{h, data}, nil
 }
 
 // A burst owns the child pipe until all tiles and UI writes have drained.

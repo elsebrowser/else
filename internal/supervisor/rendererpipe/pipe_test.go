@@ -6,12 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/lib/memo"
 	"github.com/elsebrowser/else/internal/script/protocol"
 )
 
 func TestBounds(t *testing.T) {
-	for _, s := range []string{`{"Type":"reply","Origin":"forged"}`, `{"Type":"reply"}{}`, `{"Type":"script","Type":"reply"}`, `{"type":"script"}`, strings.Repeat("[", 18) + strings.Repeat("]", 18)} {
+	for _, s := range []string{`null`, `{}`, `{"Type":"reply"}`, `{"Type":"reply","Event":{"Bytes":1}}`, `{"Type":"reply","Origin":"forged"}`, `{"Type":"reply"}{}`, `{"Type":"script","Type":"reply"}`, `{"type":"script"}`, strings.Repeat("[", 18) + strings.Repeat("]", 18)} {
 		var b bytes.Buffer
 		binary.Write(&b, binary.BigEndian, [2]uint32{uint32(len(s)), 0})
 		b.WriteString(s)
@@ -87,12 +88,34 @@ func TestReloadHintBounds(t *testing.T) {
 	} {
 		var data bytes.Buffer
 		pipe := Pipe{In: &data, Out: &data}
-		if err := pipe.Send(Message{Type: test.kind, Serial: test.serial, Hints: memo.Hints{key: make([]byte, test.size)}}, nil); err != nil {
+		msg := Message{Type: test.kind, Serial: test.serial, Hints: memo.Hints{key: make([]byte, test.size)}}
+		if test.kind == "reply" {
+			msg.Event = &ipc.Event{Type: "layout"}
+		}
+		if err := pipe.Send(msg, nil); err != nil {
 			t.Fatal(err)
 		}
 		m, _, err := pipe.Receive(MaxHeader, 0)
 		if (err == nil) != test.ok || test.ok && len(m.Hints[key]) != test.size {
 			t.Fatalf("%+v: %v", test, err)
+		}
+	}
+}
+
+func TestIncompleteFrame(t *testing.T) {
+	var wire bytes.Buffer
+	body := []byte{1, 2, 3, 4}
+	if err := (Pipe{Out: &wire}).Send(Message{Type: "resource", Serial: 1}, body); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i <= wire.Len(); i++ {
+		m, data, err := (Pipe{In: bytes.NewReader(wire.Bytes()[:i])}).Receive(MaxHeader, len(body))
+		if i < wire.Len() {
+			if err == nil || data != nil || m.Type != "" {
+				t.Fatalf("returned partial frame at byte %d", i)
+			}
+		} else if err != nil || !bytes.Equal(data, body) || m.Type != "resource" {
+			t.Fatalf("complete frame: %v", err)
 		}
 	}
 }
