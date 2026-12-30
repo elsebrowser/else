@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/elsebrowser/else/internal/css/selector"
@@ -36,6 +37,45 @@ func startSession(t *testing.T, page string, scripts ...string) (*Session, *html
 		t.Fatal(err)
 	}
 	return s, root
+}
+
+func TestSlowFirstPaint(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, live := range []bool{false, true} {
+			root, err := html.Parse(strings.NewReader("<p>initial</p>"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			scripts := protocol.Inline([]string{`
+const p = document.querySelector("p");
+console.log("work");
+p.textContent = "ready";
+setTimeout(() => p.textContent += " timer", 0);
+requestAnimationFrame(() => p.textContent += " frame");`})
+			s, err := StartParallel(t.Context(), scripts, root, protocol.Window{Live: live},
+				func(err error) { t.Error(err) }, func(protocol.Note) { time.Sleep(3 * time.Second) }, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(want string) {
+				t.Helper()
+				page, _, err := s.Page(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := selector.QueryAll(page, "p")[0].FirstChild.Data; got != want {
+					t.Fatalf("live %v: got %q, want %q", live, got, want)
+				}
+			}
+			if live {
+				check("ready")
+				if _, err := s.Turn(t.Context(), protocol.Event{Tick: true, Target: -1}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check("ready timer frame")
+		}
+	})
 }
 
 // A copy of a page whose scripts go on is what the page would be left as.

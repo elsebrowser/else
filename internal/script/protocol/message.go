@@ -41,6 +41,8 @@ type Window struct {
 	// Frames is how many animation frames a page may run its scripts for
 	// before the snapshot is taken. A page gets one unless this is set.
 	Frames int
+	// Live means the host will ask for another turn after showing the first snapshot.
+	Live bool `json:",omitempty"`
 	// ReducedMotion is whether the reader asked for less of it.
 	ReducedMotion bool
 	// Driver gives scripts a way to act as a user's pointer and keyboard,

@@ -43,7 +43,7 @@ func (l *remoteLoader) parseHTML(m rendererpipe.Message, body []byte, u *url.URL
 				return err
 			}
 			base := html.BaseURL(root, u)
-			window := protocol.Window{ChallengeHosts: m.Request.ChallengeHosts, URL: u.String(), Base: base.String(), UserAgent: m.ScriptAgent, TraceAPIs: m.Request.TraceAPIs, LogResponses: m.Request.LogResponses, TrustedFontsOnly: m.Request.TrustedFontsOnly, Navigation: m.Navigation, Cookies: m.Cookies, Policies: m.Policies, Width: m.Request.Width, Height: m.Request.Viewport, ReducedMotion: m.Request.ReducedMotion}
+			window := protocol.Window{Live: m.Request.Motion, ChallengeHosts: m.Request.ChallengeHosts, URL: u.String(), Base: base.String(), UserAgent: m.ScriptAgent, TraceAPIs: m.Request.TraceAPIs, LogResponses: m.Request.LogResponses, TrustedFontsOnly: m.Request.TrustedFontsOnly, Navigation: m.Navigation, Cookies: m.Cookies, Policies: m.Policies, Width: m.Request.Width, Height: m.Request.Viewport, ReducedMotion: m.Request.ReducedMotion}
 			return prepare.Page(context.Background(), root, window, l, base, l.skipped, func(ctx context.Context, window protocol.Window, scripts []protocol.Script, size int64) error {
 				req := protocol.Request{Window: window, Scripts: scripts, Tree: protocol.Snapshot(root)}
 				return l.runScripts(ctx, root, base, req, size)

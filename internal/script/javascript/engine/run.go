@@ -391,6 +391,7 @@ func (s *Session) install(ctx context.Context, r *realm, w protocol.Window, d *d
 }
 
 func (s *Session) start(ctx context.Context, scripts []protocol.Script, root *html.Node, w protocol.Window) error {
+	started := time.Now()
 	vm, callbacks, queue := &s.vm, &s.timers, &s.fetches
 	if err := vm.SetLocale(browserLocale); err != nil {
 		return err
@@ -422,6 +423,12 @@ func (s *Session) start(ctx context.Context, scripts []protocol.Script, root *ht
 	modules := s.modules
 	if err := s.runScripts(ctx, &s.workers.page, d, scripts, nil); err != nil {
 		return err
+	}
+	// Once the document scripts have finished, a slow interactive page can
+	// paint before its timers and frame callbacks run. The renderer always
+	// asks for a first turn. Static snapshots still settle here.
+	if w.Live && s.parentLink == nil && !ManyPages && w.Frames == 0 && time.Since(started) >= 2*time.Second {
+		return nil
 	}
 	// A callback can add a script, which can set off more callbacks. The load
 	// event is one, as it waits for the page's frames.
