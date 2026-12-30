@@ -64,6 +64,12 @@ type downloadBody struct {
 }
 
 func (d *downloadBody) Read(p []byte) (int, error) {
+	if d.left < 0 {
+		return 0, errDownloadSize
+	}
+	if int64(len(p)) > d.left {
+		p = p[:d.left+1]
+	}
 	n, err := d.body.Read(p)
 	d.left -= int64(n)
 	if d.left < 0 {

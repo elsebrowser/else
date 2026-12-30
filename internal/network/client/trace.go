@@ -80,30 +80,78 @@ func (c *Client) doTracked(h *http.Client, req *http.Request, kind string, top *
 	return traced.Do(req)
 }
 
-// wholeTransport reports a body that was cut off when its request ran out of
-// time. Closing the connection tells the server first, which may then end its
-// response as if that were all of it.
+// net/http limits the wire headers. Also bound the field lists passed to
+// consumers, including replayed responses and merged cache metadata. Charge
+// every occurrence of a name, even for an empty value.
+func checkFields(h http.Header) error {
+	left := MaxResponseHeaderBytes
+	for name, values := range h {
+		for _, value := range values {
+			left -= int64(len(name)) + int64(len(value)) + 4 // ": " and CRLF
+			if left < 0 {
+				return fmt.Errorf("server response headers exceeded %d bytes", MaxResponseHeaderBytes)
+			}
+		}
+	}
+	return nil
+}
+
 type wholeTransport struct{ http.RoundTripper }
 
 func (t wholeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.RoundTripper.RoundTrip(req)
-	// One that says how long it is can't end early unnoticed.
-	if err == nil && resp.ContentLength < 0 {
-		resp.Body = wholeBody{resp.Body, req.Context()}
+	if err != nil {
+		return nil, err
 	}
-	return resp, err
+	if err := checkFields(resp.Header); err != nil {
+		resp.Body.Close()
+		return nil, err
+	}
+	// Trailers are populated only at EOF, including on HTTP/2 responses
+	// with a known length. Check before the cache sees a successful EOF.
+	remaining := resp.ContentLength
+	// Synthetic transports can leave ContentLength unset. HEAD and 304
+	// can describe a representation without transferring its body.
+	if remaining == 0 && resp.Header.Get("Content-Length") == "" || req.Method == http.MethodHead || resp.StatusCode == http.StatusNotModified {
+		remaining = -1
+	}
+	resp.Body = &wholeBody{ReadCloser: resp.Body, ctx: req.Context(), resp: resp, remaining: remaining}
+	return resp, nil
 }
 
 type wholeBody struct {
 	io.ReadCloser
-	ctx context.Context
+	ctx       context.Context
+	resp      *http.Response
+	remaining int64
+	err       error
 }
 
-func (b wholeBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	if err == io.EOF && b.ctx.Err() != nil {
-		err = b.ctx.Err()
+func (b *wholeBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
 	}
+	n, err := b.ReadCloser.Read(p)
+	// Replayed bodies may not have gone through net/http's length checks.
+	if b.remaining >= 0 {
+		b.remaining -= int64(n)
+		if b.remaining < 0 {
+			b.err = errors.New("response exceeds declared length")
+			return 0, b.err
+		}
+		if err == io.EOF && b.remaining > 0 {
+			err = io.ErrUnexpectedEOF
+		}
+	}
+	if err == io.EOF {
+		if b.ctx.Err() != nil {
+			err = b.ctx.Err()
+		} else if e := checkFields(b.resp.Trailer); e != nil {
+			err = e
+		}
+	}
+	// Header probes may consume the bytes accompanying a terminal error.
+	b.err = err
 	return n, err
 }
 

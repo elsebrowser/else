@@ -89,6 +89,14 @@ func TestContentNegotiation(t *testing.T) {
 			if err := encoder.Close(); err != nil {
 				t.Fatal(err)
 			}
+			for _, delta := range []int{-1, 0, 1} {
+				decoded := newDecodedBody(io.NopCloser(bytes.NewReader(b.Bytes())), encoding, int64(b.Len()+delta))
+				data, err := io.ReadAll(decoded)
+				decoded.Close()
+				if (err != nil) != (delta < 0) || err == nil && string(data) != body {
+					t.Fatalf("encoded budget delta %d: %q, %v", delta, data, err)
+				}
+			}
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "HEAD" || r.Header.Get("Range") != "" {
 					if value := r.Header.Get("Accept-Encoding"); value != "" && value != "identity" {

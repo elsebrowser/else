@@ -268,7 +268,7 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var resp *http.Response
 	var err error
 	if t.script != nil {
-		resp, err = countTransfer(t.RoundTripper, outbound, &t.script.encoded)
+		resp, err = countTransfer(t.RoundTripper, outbound, &t.script.encoded, MaxResourceBytes)
 	} else {
 		resp, err = t.RoundTripper.RoundTrip(outbound)
 	}
@@ -291,6 +291,9 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			if vs := resp.Header.Values(name); len(vs) > 0 {
 				h[http.CanonicalHeaderKey(name)] = vs
 			}
+		}
+		if err := checkFields(h); err != nil {
+			return nil, err
 		}
 		if until, ok := key.cachePolicy(h, start); ok && t.script.check(old.body) {
 			file.write(h, old.body, until, old.encoded)

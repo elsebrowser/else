@@ -128,7 +128,7 @@ func (r *Resources) SendWithCredentials(ctx context.Context, method string, u *u
 		if method == http.MethodHead || resp.StatusCode == 204 || resp.StatusCode == 205 || resp.StatusCode == 304 {
 			return result
 		}
-		if enc := resp.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
+		if !identityEncoding(resp.Header) {
 			return nil
 		}
 		limit := min(r.bytes, MaxFetchBytes)

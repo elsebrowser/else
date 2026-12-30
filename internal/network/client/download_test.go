@@ -5,7 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/elsebrowser/else/internal/lib/ipc"
 )
 
 func TestDownloadNavigation(t *testing.T) {
@@ -99,5 +102,33 @@ func TestDownloadSizeLimit(t *testing.T) {
 			path != "/fits" && err != errDownloadSize {
 			t.Errorf("%s: read %d, %v", path, read, err)
 		}
+	}
+}
+
+func TestDownloadReadBudget(t *testing.T) {
+	src := strings.NewReader("abcdefgh")
+	body := downloadBody{src, 3}
+	for range 2 {
+		if n, err := body.Read(make([]byte, 128)); n != 0 || err != errDownloadSize || src.Len() != 4 {
+			t.Fatalf("read %d, %v, remaining %d", n, err, src.Len())
+		}
+	}
+}
+
+func TestDownloadDecodeFailureThroughIPC(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Encoding", "gzip")
+		z := gzip.NewWriter(w)
+		io.WriteString(z, "partial")
+		z.Flush() // Leave the member unfinished.
+	}))
+	defer srv.Close()
+	c := New()
+	var out strings.Builder
+	c.OnDownload = ipc.NewWriter(&out).Download(1)
+	_, err := c.Fetch(srv.URL)
+	if err == nil || err == ErrDownloaded || !strings.Contains(out.String(), `"type":"chunk"`) {
+		t.Fatalf("partial download: %v, %q", err, out.String())
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elsebrowser/else/internal/lib/resource"
 )
 
 func TestReplayNeverFallsThrough(t *testing.T) {
@@ -148,5 +150,41 @@ func TestReplayChallenge(t *testing.T) {
 	defer got.Body.Close()
 	if got.StatusCode != 403 || got.Header.Get("Cf-Mitigated") != "challenge" {
 		t.Fatal(got.StatusCode, got.Header)
+	}
+}
+
+func TestRecordingBudgetWhileReading(t *testing.T) {
+	s := Record()
+	s.captured = MaxBytes - 4
+	req, _ := http.NewRequest("GET", "https://localhost/", nil)
+	transport := s.Wrap("Image", roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("image"))}, nil
+	}))
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || string(data) != "image" {
+		t.Fatal("recording changed the response", err)
+	}
+	if _, err = s.Finish(); err == nil || len(s.entries[0].body) != 0 || s.captured != MaxBytes-4 {
+		t.Fatal("retained oversized recording")
+	}
+}
+
+func TestFrameInspectionBudget(t *testing.T) {
+	req, _ := http.NewRequest("GET", "https://localhost/", nil)
+	src := strings.NewReader(strings.Repeat("x", int(resource.MaxFrameBytes)+100))
+	resp, err := Record().Wrap("Frame", roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(src)}, nil
+	})).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if src.Len() != 99 {
+		t.Fatalf("frame inspection left %d bytes", src.Len())
 	}
 }

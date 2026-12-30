@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptrace"
@@ -150,7 +151,7 @@ func (t *pageTimer) finish(resp *http.Response, size int) content.NavigationTimi
 // unzip does what a Transport does by itself for a request that doesn't say
 // what encodings it takes, but counts the bytes as they were sent.
 func (t *pageTimer) unzip(next http.RoundTripper, r *http.Request) (*http.Response, error) {
-	resp, err := countTransfer(next, r, &t.body)
+	resp, err := countTransfer(next, r, &t.body, max(MaxDownloadBytes, MaxResourceBytes))
 	if err == nil {
 		t.reply = resp.StatusCode
 	}
@@ -159,14 +160,20 @@ func (t *pageTimer) unzip(next http.RoundTripper, r *http.Request) (*http.Respon
 
 const acceptedEncodings = "gzip, deflate, br"
 
+// Inspect the entire list. Header.Get alone can hide another coding.
+func identityEncoding(h http.Header) bool {
+	values := h.Values("Content-Encoding")
+	return len(values) == 0 || len(values) == 1 && (values[0] == "" || strings.EqualFold(strings.TrimSpace(values[0]), "identity"))
+}
+
 type decodedTransport struct{ http.RoundTripper }
 
 func (t decodedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var size int64
-	return countTransfer(t.RoundTripper, req, &size)
+	return countTransfer(t.RoundTripper, req, &size, MaxResourceBytes)
 }
 
-func countTransfer(next http.RoundTripper, r *http.Request, size *int64) (*http.Response, error) {
+func countTransfer(next http.RoundTripper, r *http.Request, size *int64, encodedLimit int64) (*http.Response, error) {
 	asked := r.Header.Get("Accept-Encoding") == "" && r.Header.Get("Range") == "" && r.Method != http.MethodHead
 	if asked {
 		r = r.Clone(r.Context())
@@ -179,12 +186,16 @@ func countTransfer(next http.RoundTripper, r *http.Request, size *int64) (*http.
 	*size = 0
 	sent := &countedBody{resp.Body, size}
 	resp.Body = sent
-	encoding := strings.ToLower(strings.TrimSpace(strings.Join(resp.Header.Values("Content-Encoding"), ",")))
-	if asked && (encoding == "gzip" || encoding == "deflate" || encoding == "br") {
+	values := resp.Header.Values("Content-Encoding")
+	if !asked || len(values) != 1 {
+		return resp, nil
+	}
+	encoding := strings.ToLower(strings.TrimSpace(values[0]))
+	if encoding == "gzip" || encoding == "deflate" || encoding == "br" {
 		resp.Header.Del("Content-Encoding")
 		resp.Header.Del("Content-Length")
 		resp.ContentLength, resp.Uncompressed = -1, true
-		resp.Body = &decodedBody{ReadCloser: sent, encoding: encoding}
+		resp.Body = newDecodedBody(sent, encoding, encodedLimit)
 	}
 	return resp, nil
 }
@@ -205,31 +216,64 @@ func (b *countedBody) Read(p []byte) (int, error) {
 type decodedBody struct {
 	io.ReadCloser
 	encoding string
-	reader   io.Reader
-	err      error
+	// Independently bound compressed input, including metadata and empty members.
+	input  io.LimitedReader
+	reader io.Reader
+	err    error
+}
+
+func newDecodedBody(src io.ReadCloser, encoding string, limit int64) *decodedBody {
+	return &decodedBody{ReadCloser: src, encoding: encoding, input: io.LimitedReader{R: src, N: limit + 1}}
 }
 
 func (b *decodedBody) Read(p []byte) (int, error) {
-	if b.reader == nil && b.err == nil {
-		switch b.encoding {
-		case "gzip":
-			b.reader, b.err = gzip.NewReader(b.ReadCloser)
-		case "deflate":
-			b.reader, b.err = zlib.NewReader(b.ReadCloser)
-		case "br":
-			b.reader = brotli.NewReader(b.ReadCloser)
-		}
-	}
 	if b.err != nil {
 		return 0, b.err
 	}
-	return b.reader.Read(p)
+	if b.reader == nil {
+		// Publish only a successfully opened decoder. A failed constructor
+		// can return a typed nil that still satisfies io.Closer.
+		var reader io.Reader
+		switch b.encoding {
+		case "gzip":
+			reader, b.err = gzip.NewReader(&b.input)
+		case "deflate":
+			reader, b.err = zlib.NewReader(&b.input)
+		case "br":
+			reader = brotli.NewReader(&b.input)
+		default:
+			b.err = errors.New("unsupported Content-Encoding")
+		}
+		if b.err != nil {
+			if b.err == io.EOF {
+				b.err = io.ErrUnexpectedEOF
+			}
+			return 0, b.err
+		}
+		b.reader = reader
+	}
+	n, err := b.reader.Read(p)
+	if b.input.N == 0 {
+		b.err = errors.New("compressed response exceeds transfer limit")
+		return 0, b.err
+	}
+	b.err = err
+	return n, err
 }
 
 func (b *decodedBody) Close() error {
-	// A failed gzip.NewReader can leave a typed nil in the interface.
-	if closer, ok := b.reader.(io.Closer); ok && b.err == nil {
-		closer.Close()
+	if b.ReadCloser == nil {
+		return nil
 	}
-	return b.ReadCloser.Close()
+	var err error
+	if closer, ok := b.reader.(io.Closer); ok {
+		err = closer.Close()
+	}
+	body := b.ReadCloser
+	b.input.R = nil
+	b.ReadCloser, b.reader, b.err = nil, nil, io.ErrClosedPipe
+	if closeErr := body.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }

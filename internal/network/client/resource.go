@@ -569,7 +569,7 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || kind == Video && resp.StatusCode != http.StatusOK {
 		return result
 	}
-	if enc := resp.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
+	if !identityEncoding(resp.Header) {
 		return result
 	}
 	media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
@@ -577,18 +577,7 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	// A movie or picture with another label is taken by its signature too.
 	labelled := err == nil && slices.Contains(strings.Split(accept, ", "), media)
 	movie := !labelled && (kind == Video || kind == VideoSize)
-	if kind == Image && !labelled {
-		head := make([]byte, 64)
-		n, _ := io.ReadFull(resp.Body, head)
-		media = pictureType(head[:n])
-		if labelled = slices.Contains(strings.Split(accept, ", "), media); labelled {
-			resp.Body = struct {
-				io.Reader
-				io.Closer
-			}{io.MultiReader(bytes.NewReader(head[:n]), resp.Body), resp.Body}
-		}
-	}
-	if kind != Font && !labelled && !movie {
+	if kind != Image && kind != Font && !labelled && !movie {
 		return result
 	}
 	if movie {
@@ -596,9 +585,9 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	}
 	if kind == VideoSize {
 		// The server may ignore the range and send the whole movie.
-		head, _ := io.ReadAll(io.LimitReader(resp.Body, min(limit, maxVideoHeader)))
+		head, err := io.ReadAll(io.LimitReader(resp.Body, min(limit, maxVideoHeader)))
 		result.bytes = int64(len(head))
-		if movie && !isMovie(head) {
+		if err != nil || movie && !isMovie(head) {
 			return result
 		}
 		if size := content.MovieSize(head); size.X > 0 {
@@ -631,10 +620,23 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	// including header probes and the byte used to detect overflow.
 	stream := &io.LimitedReader{R: resp.Body, N: limit + 1}
 	defer func() { result.bytes = limit + 1 - stream.N }()
+	var input io.Reader = stream
+	if kind == Image && !labelled {
+		// Sniff inside the reservation. Replay the prefix without charging twice.
+		head, err := io.ReadAll(io.LimitReader(stream, 64))
+		if err != nil || stream.N == 0 {
+			return result
+		}
+		media = pictureType(head)
+		if !slices.Contains(strings.Split(accept, ", "), media) {
+			return result
+		}
+		input = io.MultiReader(bytes.NewReader(head), stream)
+	}
 	var body bytes.Buffer
 	if kind == Font {
 		var sig [4]byte
-		if _, err := io.ReadFull(stream, sig[:]); err != nil {
+		if _, err := io.ReadFull(input, sig[:]); err != nil {
 			return result
 		}
 		switch string(sig[:]) {
@@ -653,20 +655,20 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	}
 	if movie {
 		var sig [8]byte
-		if _, err := io.ReadFull(stream, sig[:]); err != nil || !isMovie(sig[:]) {
+		if _, err := io.ReadFull(input, sig[:]); err != nil || !isMovie(sig[:]) {
 			return result
 		}
 		body.Write(sig[:])
 	}
 	if media == "image/png" || media == "image/jpeg" || media == "image/webp" {
-		if size, ok := content.RasterSize(io.TeeReader(stream, &body), media, pixels); !ok {
-			if size.X > 0 {
+		if size, ok := content.RasterSize(io.TeeReader(input, &body), media, pixels); !ok {
+			if stream.N > 0 && size.X > 0 {
 				result.doc = &content.Document{URL: resp.Request.URL, MediaType: media, Size: content.TurnedSize(size, content.Orientation(body.Bytes(), media))}
 			}
 			return result
 		}
 	}
-	if _, err := body.ReadFrom(stream); err != nil || stream.N == 0 {
+	if _, err := body.ReadFrom(input); err != nil || stream.N == 0 {
 		return result
 	}
 	if t := client.script; t != nil {

@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -276,4 +277,74 @@ func TestLargeStylesheet(t *testing.T) {
 	if doc := r.Load(t.Context(), u, Sheet); doc == nil || !bytes.Equal(doc.Body, sheet) {
 		t.Fatal("refused a stylesheet of 1.2 MB")
 	}
+}
+
+func TestUnlabelledImageBudget(t *testing.T) {
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		if r.URL.Path != "/declared" {
+			w.(http.Flusher).Flush()
+		}
+		w.Write(pngData.Bytes())
+	}))
+	defer s.Close()
+	for _, tc := range []struct {
+		path         string
+		budget, used int
+		ok           bool
+	}{
+		{"/declared", 8, 0, false}, {"/stream", 8, 9, false}, {"/stream", pngData.Len(), pngData.Len(), true},
+	} {
+		u, _ := url.Parse(s.URL + tc.path)
+		r := New().Resources(u)
+		r.bytes = int64(tc.budget)
+		doc := r.Load(t.Context(), u, Image)
+		r.Close()
+		if (doc != nil) != tc.ok || doc != nil && !bytes.Equal(doc.Body, pngData.Bytes()) || r.bytes != int64(tc.budget-tc.used) {
+			t.Errorf("%+v: accepted=%v remaining=%d", tc, doc != nil, r.bytes)
+		}
+	}
+}
+
+func TestFailedAssetProbes(t *testing.T) {
+	for _, tc := range []struct {
+		kind          ResourceKind
+		media, prefix string
+	}{
+		{Font, "font/woff", "wOFF"},
+		{VideoSize, "video/mp4", "\x1a\x45\xdf\xa3\x80\x18\x53\x80\x67\xff\x16\x54\xae\x6b\x40\xbe\xae\x89\xe0\x87\xb0\x82\x01\x40\xba\x81\xf0"},
+	} {
+		t.Run(tc.media, func(t *testing.T) {
+			c := New()
+			c.SetCache(true, false)
+			u, _ := url.Parse("https://localhost/")
+			r := c.Resources(u)
+			defer r.Close()
+			r.http.Transport = cannedTransport(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{Request: req, StatusCode: 200, ContentLength: -1, Header: http.Header{"Content-Type": {tc.media}, "Cache-Control": {"max-age=60"}}, Body: io.NopCloser(&probeFailure{prefix: tc.prefix})}, nil
+			})
+			if doc := r.Load(t.Context(), u, tc.kind); doc != nil || len(c.cache.entries) != 0 || r.bytes != MaxResourceBytes-int64(len(tc.prefix)) {
+				t.Fatalf("accepted=%v, cache=%d remaining=%d", doc != nil, len(c.cache.entries), r.bytes)
+			}
+		})
+	}
+}
+
+// Return a complete signature and a terminal error in the same read.
+type probeFailure struct{ prefix string }
+
+func (p *probeFailure) Read(b []byte) (int, error) {
+	if p.prefix == "" {
+		return 0, io.EOF
+	}
+	n := copy(b, p.prefix)
+	p.prefix = p.prefix[n:]
+	if p.prefix != "" {
+		return n, nil
+	}
+	return n, io.ErrUnexpectedEOF
 }

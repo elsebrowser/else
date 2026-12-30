@@ -110,3 +110,38 @@ func TestDocumentTimingAway(t *testing.T) {
 		t.Errorf("%+v", n)
 	}
 }
+
+type decoderSource struct {
+	*strings.Reader
+	closes int
+}
+
+func (s *decoderSource) Close() error { s.closes++; return nil }
+
+func TestDecoderLifecycle(t *testing.T) {
+	for _, encoding := range []string{"gzip", "deflate", "br"} {
+		t.Run(encoding, func(t *testing.T) {
+			for _, read := range []bool{false, true} {
+				src := &decoderSource{Reader: strings.NewReader("\x1f")}
+				b := newDecodedBody(src, encoding, 127)
+				if read {
+					_, err := io.ReadAll(b)
+					if err == nil {
+						t.Fatal("accepted incomplete stream")
+					}
+					if _, again := b.Read(make([]byte, 1)); again != err {
+						t.Fatalf("read after failure returned %v, want %v", again, err)
+					}
+				}
+				b.Close()
+				b.Close()
+				if src.closes != 1 || !read && src.Len() != 1 {
+					t.Fatalf("closes=%d remaining=%d", src.closes, src.Len())
+				}
+				if _, err := b.Read(make([]byte, 1)); err != io.ErrClosedPipe {
+					t.Fatalf("read after close: %v", err)
+				}
+			}
+		})
+	}
+}

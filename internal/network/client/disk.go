@@ -74,7 +74,7 @@ func (file diskFile) read() *cacheEntry {
 	}
 	meta, body, ok := bytes.Cut(payload, []byte{'\n'})
 	var entry diskMetadata
-	if !ok || len(meta) >= diskHeaderLimit || len(body) == 0 || int64(len(body)) > file.limit() || json.Unmarshal(meta, &entry) != nil || entry.Header == nil ||
+	if !ok || len(meta) >= diskHeaderLimit || len(body) == 0 || int64(len(body)) > file.limit() || json.Unmarshal(meta, &entry) != nil || entry.Header == nil || checkFields(entry.Header) != nil ||
 		entry.Key != filepath.Base(string(file)) || entry.Encoded < 0 || entry.Encoded > 2*file.limit() {
 		return nil
 	}

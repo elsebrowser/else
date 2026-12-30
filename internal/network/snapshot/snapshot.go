@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"github.com/elsebrowser/else/internal/lib/resource"
 )
 
 const MaxBytes = 48 << 20
@@ -35,12 +37,13 @@ type Session struct {
 	// before the first request.
 	NoVideo bool
 
-	har     bool
-	mu      sync.Mutex
-	entries []entry
-	replay  map[string][]entry
-	changed bool
-	err     error
+	har      bool
+	mu       sync.Mutex
+	entries  []entry
+	captured int // across completed and in-flight bodies
+	replay   map[string][]entry
+	changed  bool
+	err      error
 }
 
 func Record() *Session { return &Session{} }
@@ -103,7 +106,16 @@ func (s *Session) Wrap(kind string, next http.RoundTripper) http.RoundTripper {
 			}
 		}
 		if kind == "Document" || kind == "Frame" {
-			body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBytes))
+			// Doctype inspection precedes the loader. Do not read an entire
+			// archive's worth of data just to inspect a single page.
+			limit := int64(resource.MaxDocumentBytes)
+			if kind == "Frame" {
+				limit = resource.MaxFrameBytes
+			}
+			if s.har {
+				limit = MaxBytes
+			}
+			body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 			page := AddDoctype(resp.Header.Get("Content-Type"), body)
 			if e.Length >= 0 {
 				e.Length += int64(len(page) - len(body))
@@ -119,14 +131,14 @@ func (s *Session) Wrap(kind string, next http.RoundTripper) http.RoundTripper {
 			}{io.MultiReader(bytes.NewReader(page), rest), resp.Body}
 		}
 		// Capture only bytes consumed under the browser's existing size limits.
-		var buf bytes.Buffer
-		resp.Body = &recordBody{Reader: io.TeeReader(resp.Body, &buf), Closer: resp.Body, save: func(failed bool) {
+		resp.Body = &recordBody{ReadCloser: resp.Body, session: s, save: func(data []byte, failed bool) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			if failed {
+				s.captured -= len(data)
 				return
 			}
-			e.body = buf.Bytes()
+			e.body = data
 			ext := map[string]string{"Document": "html", "Stylesheet": "css", "Frame": "html", "Image": "image", "SharedImage": "image", "Font": "font", "Video": "video", "VideoSize": "video", "Script": "js"}[kind]
 			if ext == "" {
 				ext = "bin"
@@ -143,14 +155,29 @@ type failedReader struct{ err error }
 func (r failedReader) Read([]byte) (int, error) { return 0, r.err }
 
 type recordBody struct {
-	io.Reader
-	io.Closer
-	failed bool
-	save   func(bool)
+	io.ReadCloser
+	session *Session
+	data    []byte
+	failed  bool
+	save    func([]byte, bool)
 }
 
 func (b *recordBody) Read(p []byte) (int, error) {
-	n, err := b.Reader.Read(p)
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 && !b.failed {
+		s := b.session
+		s.mu.Lock()
+		if n > MaxBytes-s.captured {
+			s.err = errors.New("snapshot too large")
+			b.failed = true
+		} else {
+			s.captured += n
+		}
+		s.mu.Unlock()
+		if !b.failed {
+			b.data = append(b.data, p[:n]...)
+		}
+	}
 	if err != nil && err != io.EOF {
 		b.failed = true
 	}
@@ -158,9 +185,10 @@ func (b *recordBody) Read(p []byte) (int, error) {
 }
 
 func (b *recordBody) Close() error {
-	err := b.Closer.Close()
+	err := b.ReadCloser.Close()
 	if b.save != nil {
-		b.save(b.failed)
+		b.save(b.data, b.failed || err != nil)
+		b.data = nil
 		b.save = nil
 	}
 	return err

@@ -279,7 +279,7 @@ func (c *Client) fetch(ctx context.Context, method, address string, post *FormBo
 	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {
 		return content.Document{URL: resp.Request.URL}, nil
 	}
-	if enc := resp.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
+	if !identityEncoding(resp.Header) {
 		return content.Document{}, errors.New("unsupported Content-Encoding")
 	}
 	if !errorPage && (c.OnDownload != nil || c.OfferDownloads) && resp.StatusCode != http.StatusPartialContent {
