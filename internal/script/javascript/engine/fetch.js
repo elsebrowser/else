@@ -420,6 +420,33 @@
             });
         }
     }
+    const encodeText = TextEncoder.prototype.encode.bind(new TextEncoder());
+    class TextEncoderStream {
+        #stream;
+        constructor() {
+            let pending = "";
+            this.#stream = new TransformStream({
+                transform(chunk, controller) {
+                    // A UTF-16 pair can straddle writes. Keep its first code
+                    // unit until the next chunk or the end of the stream.
+                    let text = pending + `${chunk}`;
+                    const last = text.charCodeAt(text.length - 1);
+                    pending = "";
+                    if (last >= 0xd800 && last <= 0xdbff) {
+                        pending = text.slice(-1);
+                        text = text.slice(0, -1);
+                    }
+                    if (text) controller.enqueue(encodeText(text));
+                },
+                flush(controller) {
+                    if (pending) controller.enqueue(encodeText(pending));
+                }
+            });
+        }
+        get encoding() { return "utf-8"; }
+        get readable() { return this.#stream.readable; }
+        get writable() { return this.#stream.writable; }
+    }
     // Keep the original stream untouched until the entire transfer list
     // has been validated. The receiving end pulls one cloned chunk at a time.
     if (globalThis.cloneHooks) {
@@ -444,7 +471,7 @@
         };
     }
     Object.assign(globalThis, {ReadableStream, WritableStream, ReadableStreamDefaultReader, WritableStreamDefaultWriter,
-        TransformStream, TransformStreamDefaultController});
+        TransformStream, TransformStreamDefaultController, TextEncoderStream});
     async function drain(stream, signal) {
         const reader = stream.getReader(), chunks = [];
         const stop = () => reader.cancel(signal.reason).catch(() => {});

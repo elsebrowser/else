@@ -316,7 +316,7 @@
     const exposed = ["trustedTypes", "TrustedHTML", "TrustedScript", "TrustedScriptURL", "TrustedTypePolicy", "TrustedTypePolicyFactory", "console", "Crypto", "crypto", "isSecureContext", "performance", "queueMicrotask", "structuredClone", "reportError",
         "setTimeout", "clearTimeout", "setInterval", "clearInterval", "fetch", "Headers", "Request", "Response", "FormData", "Blob", "File",
         "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "ReadableStream", "WritableStream", "ReadableStreamDefaultReader", "WritableStreamDefaultWriter",
-        "TransformStream", "TransformStreamDefaultController", "atob", "btoa", "Event", "EventTarget", "CustomEvent", "MessageEvent", "ErrorEvent",
+        "TransformStream", "TransformStreamDefaultController", "TextEncoderStream", "atob", "btoa", "Event", "EventTarget", "CustomEvent", "MessageEvent", "ErrorEvent",
         "ProgressEvent", "XMLHttpRequestUpload", "XMLHttpRequestEventTarget", "DOMException", "AbortController", "AbortSignal", "XMLHttpRequest", "MessagePort", "MessageChannel", "Worker",
         "Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList",
         "CSS", "CSSStyleValue", "CSSKeywordValue", "CSSUnparsedValue", "CSSVariableReferenceValue",

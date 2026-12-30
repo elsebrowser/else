@@ -132,7 +132,7 @@
         AudioContext OfflineAudioContext RTCPeerConnection PerformanceObserver performance
         IntersectionObserver ResizeObserver MutationObserver requestIdleCallback requestAnimationFrame
         isSecureContext crossOriginIsolated SharedArrayBuffer BroadcastChannel structuredClone
-        AbortController CompressionStream DecompressionStream ReadableStream TransformStream`.split(/\s+/));
+        AbortController CompressionStream DecompressionStream ReadableStream TransformStream TextEncoderStream`.split(/\s+/));
     // Never fabricate absent globals. Observe misses by delegating to the
     // original prototype, including Else's named element and frame lookup.
     const parent = create(getPrototypeOf(globalThis));

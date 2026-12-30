@@ -281,3 +281,34 @@ func TestIndexedDBNameLists(t *testing.T) {
 		t.Fatal(logged, reported)
 	}
 }
+
+// A page creates a stream before its later scripts deliver the startup data.
+func TestTextEncoderStream(t *testing.T) {
+	logged, reported, _ := workerPage(t, `
+ const encoder = new TextEncoderStream();
+ if (encoder.encoding !== "utf-8" || Object.prototype.toString.call(encoder) !== "[object TextEncoderStream]") throw Error("interface");
+ let source;
+ const data = new ReadableStream({start(c) { source = c; }}).pipeThrough(encoder);
+ source.enqueue("A\uD83D");
+ source.enqueue("");
+ source.enqueue("\uDC99B");
+ source.enqueue(7);
+ source.enqueue("\uD800");
+ source.close();
+ (async () => {
+   const chunks = [];
+   for await (const bytes of data) {
+     if (!(bytes instanceof Uint8Array)) throw Error("chunk type");
+     chunks.push([...bytes].join(","));
+   }
+   console.log(chunks.join("|"));
+ })();`, nil)
+	expectLog(t, logged, reported, "65|240,159,146,153,66|55|239,191,189")
+}
+
+func TestTextEncoderStreamWorker(t *testing.T) {
+	logged, reported, _ := workerPage(t, pageLog+`
+ const w = blobWorker("const t = new TextEncoderStream(); new Response(t.readable).text().then(s=>postMessage(s)); const writer=t.writable.getWriter(); writer.write('hello'); writer.close();");
+ w.onmessage = e => { log(e.data); w.terminate(); };`, nil)
+	expectLog(t, logged, reported, "hello")
+}
