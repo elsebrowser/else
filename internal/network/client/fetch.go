@@ -85,7 +85,7 @@ func (r *Resources) SendWithCredentials(ctx context.Context, method string, u *u
 		// Foreign resources remain cookie-free under Else's origin isolation.
 		// Include still requires explicit credentialed CORS approval.
 		if foreign && (!r.accepts(req, resp.Header, Fetch) || credentials == "include" &&
-			(resp.Header.Get("Access-Control-Allow-Origin") != originKey(r.origin) || resp.Header.Get("Access-Control-Allow-Credentials") != "true")) {
+			(resp.Header.Get("Access-Control-Allow-Origin") != originKey(r.origin) || !slices.Equal(resp.Header.Values("Access-Control-Allow-Credentials"), []string{"true"}))) {
 			resp.Body.Close()
 			return nil
 		}

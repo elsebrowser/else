@@ -80,22 +80,6 @@ func (c *Client) doTracked(h *http.Client, req *http.Request, kind string, top *
 	return traced.Do(req)
 }
 
-// net/http limits the wire headers. Also bound the field lists passed to
-// consumers, including replayed responses and merged cache metadata. Charge
-// every occurrence of a name, even for an empty value.
-func checkFields(h http.Header) error {
-	left := MaxResponseHeaderBytes
-	for name, values := range h {
-		for _, value := range values {
-			left -= int64(len(name)) + int64(len(value)) + 4 // ": " and CRLF
-			if left < 0 {
-				return fmt.Errorf("server response headers exceeded %d bytes", MaxResponseHeaderBytes)
-			}
-		}
-	}
-	return nil
-}
-
 type wholeTransport struct{ http.RoundTripper }
 
 func (t wholeTransport) RoundTrip(req *http.Request) (*http.Response, error) {

@@ -163,7 +163,7 @@ const acceptedEncodings = "gzip, deflate, br"
 // Inspect the entire list. Header.Get alone can hide another coding.
 func identityEncoding(h http.Header) bool {
 	values := h.Values("Content-Encoding")
-	return len(values) == 0 || len(values) == 1 && (values[0] == "" || strings.EqualFold(strings.TrimSpace(values[0]), "identity"))
+	return len(values) == 0 || len(values) == 1 && (values[0] == "" || strings.EqualFold(strings.Trim(values[0], " \t"), "identity"))
 }
 
 type decodedTransport struct{ http.RoundTripper }
@@ -190,8 +190,13 @@ func countTransfer(next http.RoundTripper, r *http.Request, size *int64, encoded
 	if !asked || len(values) != 1 {
 		return resp, nil
 	}
-	encoding := strings.ToLower(strings.TrimSpace(values[0]))
+	encoding := strings.ToLower(strings.Trim(values[0], " \t"))
 	if encoding == "gzip" || encoding == "deflate" || encoding == "br" {
+		// Check the original fields before transparent decoding removes them.
+		if err := checkFields(resp.Header); err != nil {
+			resp.Body.Close()
+			return nil, err
+		}
 		resp.Header.Del("Content-Encoding")
 		resp.Header.Del("Content-Length")
 		resp.ContentLength, resp.Uncompressed = -1, true
