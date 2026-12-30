@@ -57,6 +57,7 @@ type Check struct {
 }
 
 type Message struct {
+	Search       *content.Search          `json:",omitempty"`
 	AssetFrame   string                   `json:",omitempty"` // get only, key of an admitted isolated frame
 	Navigation   content.NavigationTiming `json:",omitzero"`
 	Hints        memo.Hints               `json:",omitempty"` // initial bind and reply only

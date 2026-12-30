@@ -209,8 +209,8 @@ func Parse(page *document.Page) (*Document, error) {
 			case "image":
 				c.Disabled = true
 			case "button":
-				// The app handles settings buttons directly, without scripts.
-				c.Disabled = c.Disabled || !page.Scripted && (page.URL == nil || page.URL.String() != "about:settings" && page.URL.String() != "about:favourites" && page.URL.String() != "about:history")
+				// The app handles reader tabs and built-in page buttons directly, without scripts.
+				c.Disabled = c.Disabled || !page.Scripted && page.Search == nil && (page.URL == nil || page.URL.String() != "about:settings" && page.URL.String() != "about:favourites" && page.URL.String() != "about:history")
 			default:
 				c.Kind = "text"
 			}

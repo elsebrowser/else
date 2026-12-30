@@ -22,3 +22,18 @@ pre, code { font-family: monospace; font-size: 15px; background-color: #efeee9; 
 pre { padding: 16px; white-space: pre-wrap; }
 img { max-width: 100%; }
 td, th { padding: 6px; border: 1px solid #d8d6cf; }
+
+/* Google Search */
+body.google { max-width: 660px; margin: 40px auto; padding: 0 28px; background-color: #fdfbf8; color: #332f2c; line-height: 1.5; }
+.google h6 { margin: 0; font: bold 13px monospace; letter-spacing: 1.5px; text-transform: uppercase; color: #99432b; }
+.google h1 { margin: 8px 0 26px; font-size: 34px; line-height: 1.2; letter-spacing: -0.6px; color: #99432b; }
+.google .tabs { display: flex; gap: 24px; border-bottom: 1px solid #dfd9d2; margin-bottom: 24px; }
+.google .tabs button { background: transparent; color: #686868; padding: 10px 4px; border: 0; border-bottom: 3px solid transparent; font: 600 16px sans-serif; cursor: pointer; }
+.google .tabs button[aria-selected="true"] { color: #414141; border-bottom-color: #757575; }
+.google h3 { font-size: 21px; margin: 28px 0 2px; }
+.google p { margin: 6px 0; }
+.google a { color: #277ab2; text-decoration: underline; }
+.google h3 a { text-decoration: none; }
+.google h3 a:hover { text-decoration: underline; }
+.google .site, .google .sources { font: 14px sans-serif; color: #635e5a; }
+.google #overview p { margin: 0 0 16px; }

@@ -33,6 +33,7 @@ struct Request: Encodable, Equatable, Sendable {
     var snapshot: Data?
     var previewVideos: Bool?
     var format: String?
+    var readerAI: Bool?
     var scrolled: [Int: Run.Point]?
     var action: String?
     var userActivated: Bool?

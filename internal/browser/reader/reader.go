@@ -56,17 +56,21 @@ func ParseWithCSS(doc content.Document, css *string) (document.Page, error) {
 	if err != nil {
 		return document.Page{}, err
 	}
-	// Set the text node directly so CSS can never introduce HTML elements.
 	if doc.MediaType == "text/markdown" && css != nil {
-		for n := range p.DOM.Descendants() {
-			if n.Data == "style" && n.FirstChild != nil {
-				n.FirstChild.Data = *css
-				break
-			}
-		}
+		setStylesheet(&p, *css)
 	}
 	p.MediaType, p.Source, p.BodyBytes = doc.MediaType, doc.Body, len(doc.Body)
 	return p, nil
+}
+
+// Set the text node directly so CSS can never introduce HTML elements.
+func setStylesheet(p *document.Page, css string) {
+	for n := range p.DOM.Descendants() {
+		if n.Data == "style" && n.FirstChild != nil {
+			n.FirstChild.Data = css
+			return
+		}
+	}
 }
 
 func Plain(original document.Page) (document.Page, error) {

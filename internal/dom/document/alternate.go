@@ -58,7 +58,7 @@ func (p *Page) Formats() []string {
 		return nil
 	}
 	formats := []string{"HTML"}
-	if p.Alternates["MD"] != "" {
+	if p.Search != nil || p.Alternates["MD"] != "" {
 		formats = append(formats, "MD")
 	}
 	formats = append(formats, "TXT")

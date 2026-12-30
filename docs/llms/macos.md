@@ -8,6 +8,8 @@ Use the View menu or press ⌥⌘1 for HTML, ⌥⌘2 for Markdown or ⌥⌘3 for
 
 The macOS toolbar opens HTML pages in **HTML** and offers **TXT** for a locally extracted text view. Click a numbered marker or its entry in the reference list to follow a link. On HTML pages, **MD** and **JSON** appear when the page advertises same-origin alternatives via HTML `<link rel="alternate">` or HTTP `Link` headers with type `text/markdown` or `application/json`. Selecting one fetches that version on demand. Markdown uses the browser’s [reader stylesheet](../../internal/browser/reader/reader.css), and JSON is indented and syntax highlighted. Switching keeps the original URL and history position. Normal navigation and reload return to the default view.
 
+On Google Search (google.com and google.co.uk), **MD** also appears when Else recognises organic results in the loaded page. **Results** shows direct links and available snippets. **AI** appears only when Else can extract an overview. Switching panels uses the local page snapshot without contacting Google or visiting result links. Edit the Google Search rules in Settings → Reading to change the presentation.
+
 ## Native macOS app
 
 Build with Go 1.27.5 or later, Make and a Swift 6 toolchain with the macOS SDK. Export [`MAC_IDENTITY`](macos.md#app-sandbox) for targets that sign the app.

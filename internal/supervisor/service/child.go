@@ -268,7 +268,8 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		}
 	}
 	r = ipc.Request{
-		ReaderCSS: readerCSS, TrustedFontsOnly: c.trustedFontsOnly, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
+		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS,
+		TrustedFontsOnly: c.trustedFontsOnly, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
 		Staged: r.Staged, PreviewVideos: r.PreviewVideos, DisableDomainBlocking: r.DisableDomainBlocking,
 		DisableCrossSiteBlocking: r.DisableCrossSiteBlocking,
 		Format:                   r.Format, Scrolled: r.Scrolled,
@@ -311,6 +312,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			c.remaining = client.MaxResourceBytes
 			c.pixels = 48_000_000
 			m.Media = doc.MediaType
+			m.Search = doc.Search
 			if resources != nil {
 				r.ChallengeHosts = resources.ChallengeHosts
 				resources.Policies = csp.Parse(doc.Policies)

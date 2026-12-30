@@ -32,6 +32,7 @@ type NavigationTiming struct {
 
 // Document holds a supported media type and its bounded response body.
 type Document struct {
+	Search     *Search          `json:"-"` // Only for a locally selected MD view.
 	Navigation NavigationTiming `json:"-"`
 	// Zero excludes this document from in-memory history restoration.
 	HistoryCookies [32]byte    `json:"-"`

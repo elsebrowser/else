@@ -69,6 +69,7 @@ struct Smoke {
         if CommandLine.arguments.count == 4 {
             let fixture = CommandLine.arguments[2], address = CommandLine.arguments[3]
             switch fixture {
+            case "--search-fixture": try await checkSearchReader(executable, archive: address)
             case "--script-assets-fixture": try await checkScriptAssets(executable, archive: address)
             case "--javascript-fixture":
                 let browser = Browser(engine: ProcessEngine(executable: executable))

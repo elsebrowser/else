@@ -23,6 +23,32 @@ extension Smoke {
         text.string = ""
     }
 
+    static func checkSearchReader(_ executable: URL, archive: String) async throws {
+        let engine = ProcessEngine(executable: executable)
+        let browser = Browser(engine: engine)
+        defer { browser.window.close() }
+        guard let data = Data(base64Encoded: archive) else { throw CocoaError(.fileReadCorruptFile) }
+        _ = try await engine.load(Request(snapshot: data, type: "snapshotChunk", url: "", width: 0, scale: 1))
+        _ = try await engine.load(Request(action: "replay", type: "snapshotStart", url: "", width: 0, scale: 1))
+        let url = "https://www.google.com/search?q=reader+test"
+        browser.openAddress(url)
+        try await ready(browser)
+        let formats = browser.window.toolbar!.items.first { $0.label == "Format" }!.view as! NSPopUpButton
+        precondition(formats.itemTitles == ["HTML", "MD", "TXT"])
+        formats.selectItem(withTitle: "MD")
+        formats.sendAction(formats.action, to: formats.target)
+        for (index, ai) in [false, true, false].enumerated() {
+            let view = try await ready(browser)
+            precondition(view.text.string.contains("OverviewOnly") == ai && view.text.string.contains("ResultOnly") != ai)
+            precondition(browser.address.stringValue == url && formats.titleOfSelectedItem == "MD")
+            precondition(browser.button("Back")?.isEnabled == false)
+            if index < 2 {
+                let tab = view.forms.views[ai ? 0 : 1] as! NSButton
+                tab.performClick(nil)
+            }
+        }
+    }
+
     static func checkFormPage(_ executable: URL, address: String) async throws {
         let browser = Browser(engine: ProcessEngine(executable: executable))
         defer { browser.window.close() }

@@ -434,6 +434,15 @@ final class FormViews: NSObject {
     @objc private func activate(_ sender: NSControl) {
         guard page?.holdingPage != true, fields.indices.contains(sender.tag) else { return }
         let f = fields[sender.tag]
+        if let browser = page?.browser, browser.format == "MD", f.kind == "button",
+           f.name == "readerResults" || f.name == "readerAI" {
+            guard !f.disabled, views[f.id] === sender, browser.displayed == browser.generation else { return }
+            guard browser.navigation.readerAI != (f.name == "readerAI") else { return }
+            browser.currentURL = browser.displayedURL
+            browser.address.stringValue = browser.displayedURL
+            browser.navigate("load", format: "MD", readerAI: f.name == "readerAI")
+            return
+        }
         if origin?.absoluteString == "about:favourites" || origin?.absoluteString == "about:history" {
             guard views[f.id] === sender, !f.disabled,
                   let query = fields.first(where: { $0.name == "query" }),

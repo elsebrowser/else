@@ -241,7 +241,11 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 			return err
 		}
 	case "application/json", "text/markdown":
-		page, err = reader.ParseWithCSS(content.Document{URL: u, MediaType: m.Media, Body: body}, m.Request.ReaderCSS)
+		if m.Search != nil {
+			page, err = reader.SearchPage(u, m.Search, m.Request.ReaderAI, m.Request.ReaderCSS)
+		} else {
+			page, err = reader.ParseWithCSS(content.Document{URL: u, MediaType: m.Media, Body: body}, m.Request.ReaderCSS)
+		}
 		if err != nil {
 			return err
 		}
@@ -263,7 +267,7 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 	}
 	e.timing.Parse = time.Since(start)
 	start = time.Now()
-	if builtIn != nil {
+	if builtIn != nil || m.Search != nil {
 		e.prepared, err = graphics.PrepareOffline(context.Background(), &page, pageDisplay(*m.Request))
 	} else {
 		var filter graphics.MediaFilter
@@ -345,6 +349,9 @@ func renderDocument(p rendererpipe.Pipe) error {
 			reply.Hints = e.renderSession.Hints
 			reply.Rules = e.prepared.Page.FormActions
 			reply.Alternates = e.prepared.Page.Alternates
+			if m.Media == "text/html" {
+				reply.Search = reader.GoogleResults(e.prepared.Page.DOM, e.prepared.Page.URL)
+			}
 		} else if m.Type != "render" || len(body) != 0 {
 			return errors.New("unexpected document replacement")
 		}

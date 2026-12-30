@@ -4,6 +4,8 @@ import AppKit
 final class NavigationState {
     fileprivate var displayedFormat: String?
     fileprivate var format: String?
+    fileprivate(set) var readerAI = false
+    fileprivate var displayedReaderAI = false
     fileprivate var pendingForm: Submission?
     fileprivate var userActivated = false
     fileprivate var sessionTab = SessionTab()
@@ -88,6 +90,7 @@ extension Browser {
         navigation.formNavigation = frame.fromForm == true
         if request.initial {
             navigation.displayedFormat = request.format
+            navigation.displayedReaderAI = request.readerAI == true
             updateFormats(frame.formats ?? [])
         }
     }
@@ -201,6 +204,7 @@ extension Browser {
         selectZoom(Int((displayedZoom * 100).rounded()))
         address.stringValue = displayedURL
         navigation.format = navigation.displayedFormat
+        navigation.readerAI = navigation.displayedReaderAI
         restoreFormat()
         navigation.requiresFormContext = navigation.formNavigation
         if tiled, let view = scroll.documentView as? PageView {
@@ -220,7 +224,7 @@ extension Browser {
         navigate("load", form: data)
     }
 
-    func navigate(_ type: String, form: Submission? = nil, restore: SessionTab? = nil, format: String? = nil) {
+    func navigate(_ type: String, form: Submission? = nil, restore: SessionTab? = nil, format: String? = nil, readerAI: Bool = false) {
         suggestions.dismiss()
         commandPanel?.dismiss()
         if type != "reload" {
@@ -230,6 +234,7 @@ extension Browser {
             libraryOffset = 0
         }
         navigation.format = format
+        navigation.readerAI = readerAI
         setFormatsEnabled(false)
         navigation.deferredTab = nil
         navigation.restoringTab = restore
