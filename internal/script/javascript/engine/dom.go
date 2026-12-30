@@ -364,6 +364,11 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 			}
 			defer func() { shown.Attr = slices.Clone(n.Attr) }()
 		}
+		if op == "setText" && d.localText(n, key) {
+			d.unplace()
+			d.highlights = nil
+			break
+		}
 		if op == "insert" && source != d.nodes[1] && d.localInsertion(n, d.node(args[2])) {
 			d.inserted = true
 			d.cascade = nil

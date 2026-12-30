@@ -28,6 +28,21 @@ func (d *dom) compile(sheets sheet.Sheets) {
 	}
 }
 
+// A typing effect can change the geometry each frame without changing
+// which elements match. Keep :empty, automatic direction and ::first-letter
+// on the full path whenever the edit could affect them.
+func (d *dom) localText(n *html.Node, text string) bool {
+	if n.Type == html.TextNode {
+		n = n.Parent
+	}
+	if n == nil || n.FirstChild == nil || n.FirstChild != n.LastChild {
+		return false
+	}
+	old := n.FirstChild
+	return old.Type == html.TextNode && old.Data != "" && text != "" &&
+		d.cascade != nil && d.localInsertion(n, old) && !d.cascade.UsesFirstLetter()
+}
+
 // Limit incremental insertion to ordinary content. Sheet, form and document
 // changes can have effects elsewhere, as can automatic text direction.
 func (d *dom) localInsertion(parent, child *html.Node) bool {

@@ -263,3 +263,58 @@ func TestInsertionRestyle(t *testing.T) {
 		})
 	}
 }
+
+// Typing effects replace a label or edit its text node on each frame.
+func TestTextEditsKeepStyles(t *testing.T) {
+	for _, child := range []bool{false, true} {
+		doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>span:empty {display:none}</style><main><span>A</span></main>`))
+		d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+		span := doc.LastChild.LastChild.FirstChild.FirstChild
+		target := span
+		if child {
+			target = span.FirstChild
+		}
+		if err := d.layout(span); err != nil {
+			t.Fatal(err)
+		}
+		cascade, width := d.cascade, d.boxes[span].Bounds.Dx()
+		var vm ekuma.VM
+		call := vm.FuncOf("dom", d.call)
+		for _, text := range []string{"A label", "A longer label", ""} {
+			if _, err := call.Invoke(t.Context(), "setText", d.id(target), text, ""); err != nil {
+				t.Fatal(err)
+			}
+			if text != "" && (d.cascade != cascade || d.styles == nil || d.boxes != nil) {
+				t.Fatal("expected new geometry with the same styles", child)
+			}
+			if err := d.layout(span); err != nil {
+				t.Fatal(err)
+			}
+			next := d.boxes[span].Bounds.Dx()
+			if text == "" && next != 0 || text != "" && next <= width {
+				t.Fatal(text, width, next)
+			}
+			width = next
+		}
+	}
+}
+
+func TestTextEditsThatAffectStyle(t *testing.T) {
+	for _, page := range []string{
+		`<style>main::first-letter{color:red}</style><main><span>old</span></main>`,
+		`<main dir=auto><span>old</span></main>`,
+		`<main><span><b>old</b></span></main>`,
+		`<main><style>span{color:red}</style></main>`,
+	} {
+		doc, _ := html.Parse(strings.NewReader(page))
+		d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+		target := doc.LastChild.LastChild.FirstChild.FirstChild
+		if err := d.layout(target); err != nil {
+			t.Fatal(err)
+		}
+		var vm ekuma.VM
+		if _, err := vm.FuncOf("dom", d.call).Invoke(t.Context(), "setText", d.id(target), "חדש", ""); err != nil || d.styles != nil {
+			t.Fatal("retained text-dependent styles", page, err)
+		}
+	}
+}

@@ -116,6 +116,14 @@ type Compiled struct {
 	usesDefined *bool
 }
 
+// UsesFirstLetter reports whether replacing a text node could change
+// generated content, including a first letter styled by an ancestor.
+func (c *Compiled) UsesFirstLetter() bool {
+	return c.a.probe == nil || slices.ContainsFunc(c.a.rules, func(r cascade.Rule) bool {
+		return r.Pseudo == "first-letter" || r.Pseudo == "details-content::first-letter"
+	})
+}
+
 // UsesDefined reports whether upgrading custom elements can affect styles.
 // A scope boundary or a conditional rule omitted from the index may also
 // depend on :defined.
