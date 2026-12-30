@@ -11,6 +11,7 @@ private final class NavigationPeer: Engine {
     var sendProgress: LoadProgress?
     var delayed: CheckedContinuation<Void, Never>?
     var target = 0
+    var formats: [String]?
     var redirect: String?
     var fail = false
 
@@ -53,6 +54,7 @@ private final class NavigationPeer: Engine {
             "height":\(2048 * request.scale),"documentWidth":\(request.width),
             "background":[255,255,255,255],"grid":{"columns":2,"rows":4,"tileSize":512}
             """)
+        header.formats = formats
         header.url = redirect ?? request.url
         return .layout(header, try TileLayout(header, request: request, session: 1))
     }
@@ -107,7 +109,49 @@ extension Smoke {
         try await ready(browser)
     }
 
+    static func checkFormatShortcuts() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let peer = NavigationPeer()
+        let app = Application(directory: directory) { peer }
+        let previous = NSApp.mainMenu
+        let windows = NSApp.windowsMenu
+        app.installMenus()
+        let browser = Browser(engine: peer, tiled: true)
+        defer {
+            browser.window.close()
+            NSApp.mainMenu = previous
+            NSApp.windowsMenu = windows
+            try? FileManager.default.removeItem(at: directory)
+        }
+        browser.window.setContentSize(CGSize(width: 680, height: 350))
+        browser.window.contentView!.layoutSubtreeIfNeeded()
+        app.commands.forEach { $0.target = browser }
+        func press(_ key: String, _ code: UInt16) -> Bool {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option],
+                timestamp: 0, windowNumber: browser.window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
+            return NSApp.mainMenu!.performKeyEquivalent(with: event)
+        }
+        let address = "https://example.invalid/article"
+        peer.formats = ["HTML", "MD", "TXT"]
+        browser.openAddress(address)
+        try await ready(browser)
+        for (key, code, format) in [("2", UInt16(19), "MD"), ("3", 20, "TXT"), ("1", 18, "HTML")] {
+            precondition(press(key, code))
+            try await ready(browser)
+            precondition(browser.format == format && browser.displayedURL == address)
+        }
+        let generation = browser.generation
+        browser.updateFormats(["HTML", "TXT"])
+        _ = press("2", 19)
+        _ = press("1", 18)
+        browser.setFormatsEnabled(false)
+        _ = press("3", 20)
+        precondition(browser.generation == generation)
+    }
+
     static func checkNavigationSwap() async throws {
+        try await checkFormatShortcuts()
         try await checkLiveInspectors()
         let peer = NavigationPeer()
         let browser = Browser(engine: peer, tiled: true)

@@ -4,6 +4,8 @@ Remote pages require HTTPS with TLS 1.3 or newer. For local testing, use an expl
 
 Else Browser accepts UTF-8 HTML, Markdown and plain text. Direct links to `text/markdown` documents open in **MD**, as do `.md` files served as `text/plain`. Other plain text is displayed literally.
 
+Use the View menu or press ⌥⌘1 for HTML, ⌥⌘2 for Markdown or ⌥⌘3 for plain text. Only formats available for the current page are enabled.
+
 The macOS toolbar opens HTML pages in **HTML** and offers **TXT** for a locally extracted text view. Click a numbered marker or its entry in the reference list to follow a link. On HTML pages, **MD** and **JSON** appear when the page advertises same-origin alternatives via HTML `<link rel="alternate">` or HTTP `Link` headers with type `text/markdown` or `application/json`. Selecting one fetches that version on demand. Markdown uses the browser’s [reader stylesheet](../../internal/browser/reader/reader.css), and JSON is indented and syntax highlighted. Switching keeps the original URL and history position. Normal navigation and reload return to the default view.
 
 ## Native macOS app

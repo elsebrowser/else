@@ -252,6 +252,12 @@ extension Browser: NSToolbarDelegate {
         if let label = format ?? formats.itemTitles.first { formats.selectItem(withTitle: label) }
     }
 
+    @objc func showFormat(_ item: NSMenuItem) {
+        guard let label = item.representedObject as? String, formats.isEnabled, formats.itemTitles.contains(label) else { return }
+        formats.selectItem(withTitle: label)
+        changeFormat()
+    }
+
     @objc fileprivate func changeFormat() {
         guard let label = formats.titleOfSelectedItem, label != (format ?? formats.itemTitles.first) else { return }
         currentURL = displayedURL
@@ -261,5 +267,13 @@ extension Browser: NSToolbarDelegate {
 
     func button(_ name: String) -> NSButton? {
         window.toolbar?.items.first { $0.label == name }?.view as? NSButton
+    }
+}
+
+extension Browser: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(showFormat(_:)), let label = item.representedObject as? String else { return true }
+        item.state = formats.titleOfSelectedItem == label ? .on : .off
+        return formats.isEnabled && formats.itemTitles.contains(label)
     }
 }

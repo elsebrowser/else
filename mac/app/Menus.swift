@@ -77,7 +77,17 @@ extension Application {
                     alternate.allowsKeyEquivalentWhenHidden = true
                     commands.append(alternate)
                 }
-                if action == "actualSize:" { submenu.addItem(.separator()) }
+                if action == "actualSize:" {
+                    submenu.addItem(.separator())
+                    for (index, format) in ["HTML", "MD", "TXT"].enumerated() {
+                        let view = submenu.addItem(withTitle: "Show " + format, action: #selector(Browser.showFormat(_:)),
+                                                   keyEquivalent: String(index + 1))
+                        view.keyEquivalentModifierMask = [.command, .option]
+                        view.representedObject = format
+                        commands.append(view)
+                    }
+                    submenu.addItem(.separator())
+                }
                 if name == "Go" || name == "View" { commands.append(item) }
             }
         }
