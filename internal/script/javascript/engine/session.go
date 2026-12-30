@@ -74,7 +74,18 @@ func (s *Session) call(ctx context.Context, name, src string) error {
 // animate ends the animations that are due to end soon. What follows one can
 // start another, though not for ever.
 func (s *Session) animate(ctx context.Context) error {
-	for range maxAnimations {
+	d := s.dom
+	before := d.motion.Now
+	for i := range maxAnimations {
+		// A live page can continue a chain of animation events on the next
+		// frame. Don't spend a full event budget rediscovering them.
+		if d.window.Live && !s.timers.slice.IsZero() && time.Now().After(s.timers.slice) {
+			if i == 0 || d.told || before != d.motion.Now {
+				d.frames = true
+			}
+			return nil
+		}
+		before, d.told = d.motion.Now, false
 		if err := s.call(ctx, "animate.js", "host.findAnimations()"); err != nil {
 			return err
 		}

@@ -39,6 +39,35 @@ func startSession(t *testing.T, page string, scripts ...string) (*Session, *html
 	return s, root
 }
 
+func TestLiveAnimationAfterSlowClick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root, err := html.Parse(strings.NewReader("<button>Start</button>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts := protocol.Inline([]string{`
+const button = document.querySelector("button");
+button.onclick = () => {
+    console.log("work");
+    button.animate({opacity: [0, 1]}, 100).onfinish = () => button.textContent = "Done";
+};`})
+		s, err := StartParallel(t.Context(), scripts, root, protocol.Window{Live: true},
+			func(err error) { t.Error(err) }, func(protocol.Note) { time.Sleep(time.Second) }, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		button := selector.QueryAll(root, "button")[0]
+		turn, err := s.Turn(t.Context(), protocol.Event{Clicked: true}, button)
+		if err != nil || turn.Wake <= 0 || button.FirstChild.Data != "Start" {
+			t.Fatalf("slow turn: %+v, %v", turn, err)
+		}
+		turn, err = s.Turn(t.Context(), protocol.Event{Tick: true, Target: -1}, nil)
+		if err != nil || button.FirstChild.Data != "Done" {
+			t.Fatalf("deferred animation: %+v, %v", turn, err)
+		}
+	})
+}
+
 func TestSlowFirstPaint(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, live := range []bool{false, true} {
