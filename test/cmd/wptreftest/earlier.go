@@ -193,11 +193,8 @@ func stale(name string, files map[string]bool) bool {
 	return files[name] || files[sourceOf(name)]
 }
 
-// passes reads the results in dir and returns the tests whose latest result
-// is a pass. Results for another revision of WPT, which is checked out in wpt,
-// stand for the tests that are the same in this one. A test that has since
-// failed in a newer file is left out, so it runs again.
-func passes(dir, wpt, wptRev string, names []string) (map[string]result, error) {
+// Read in the same order for cache reuse and pruning, newest first.
+func resultFiles(dir string) ([]string, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*_*.txt"))
 	if err != nil {
 		return nil, err
@@ -205,11 +202,25 @@ func passes(dir, wpt, wptRev string, names []string) (map[string]result, error) 
 	files = slices.DeleteFunc(files, func(file string) bool { return strings.HasSuffix(file, timesSuffix) })
 	changed := map[string]time.Time{}
 	for _, file := range files {
-		if info, err := os.Stat(file); err == nil {
-			changed[file] = info.ModTime()
+		info, err := os.Stat(file)
+		if err != nil {
+			return nil, err
 		}
+		changed[file] = info.ModTime()
 	}
-	slices.SortFunc(files, func(a, b string) int { return changed[a].Compare(changed[b]) })
+	slices.SortStableFunc(files, func(a, b string) int { return changed[b].Compare(changed[a]) })
+	return files, nil
+}
+
+// passes reads the results in dir and returns the tests whose latest result
+// is a pass. Results for another revision of WPT, which is checked out in wpt,
+// stand for the tests that are the same in this one. A test that has since
+// failed in a newer file is left out, so it runs again.
+func passes(dir, wpt, wptRev string, names []string) (map[string]result, error) {
+	files, err := resultFiles(dir)
+	if err != nil {
+		return nil, err
+	}
 	type difference struct {
 		files map[string]bool
 		known bool
@@ -223,7 +234,7 @@ func passes(dir, wpt, wptRev string, names []string) (map[string]result, error) 
 	for _, name := range names {
 		pending[name] = true
 	}
-	for _, file := range slices.Backward(files) {
+	for _, file := range files {
 		if len(pending) == 0 {
 			break
 		}

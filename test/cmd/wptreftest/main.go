@@ -218,6 +218,11 @@ func run() error {
 		return err
 	}
 	fmt.Println("\nResults:", file)
+	if *out == directory {
+		if err := pruneResults(directory, file); err != nil {
+			fmt.Fprintln(os.Stderr, "Could not prune WPT results:", err)
+		}
+	}
 	return nil
 }
 

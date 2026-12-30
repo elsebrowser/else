@@ -88,6 +88,8 @@ what changed between two runs. Uncommitted changes to tracked files add
 `-dirty` to the name, and repeated runs overwrite that file. `-images` saves
 the test and reference PNGs for each failure under `testdata/wpt/images/`.
 
+After saving results in the default directory, the runner keeps the five newest tables and any older table that still holds the latest result for a test. It removes redundant tables and their timing files together. Regression baselines, saved checks and custom output directories are left alone.
+
 - Pages are compared at 800 × 600 CSS pixels and 1× scale, with the
   differences allowed by the test's `fuzzy` annotation.
 - Any `match` reference may pass. Every `mismatch` reference must differ.
