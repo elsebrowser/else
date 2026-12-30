@@ -352,6 +352,26 @@ window.addEventListener("scroll",()=>out.textContent+="at "+window.scrollY+" top
 	}
 }
 
+// A button handler sees the latest native textarea edit, even when both
+// arrive on the same frame.
+func TestSessionTextareaThenClick(t *testing.T) {
+	s, root := startSession(t, `<!doctype html><textarea></textarea><button>Go</button><p></p>`, `
+const field = document.querySelector("textarea");
+let typed = "";
+field.oninput = () => typed = field.value;
+document.querySelector("button").onclick = () => document.querySelector("p").textContent = typed;
+`)
+	value := "sample query"
+	event := protocol.Event{Target: -1, Uses: []protocol.Use{{Value: &value}, {Clicked: true}}}
+	if _, err := s.Turn(t.Context(), event, nil, selector.QueryAll(root, "textarea")[0], selector.QueryAll(root, "button")[0]); err != nil {
+		t.Fatal(err)
+	}
+	p := selector.QueryAll(root, "p")[0]
+	if p.FirstChild == nil || p.FirstChild.Data != value {
+		t.Fatal("button missed the textarea input")
+	}
+}
+
 // The page hears of what the reader does with controls that the browser shows
 // as its own, and can stop a form from being sent.
 func TestSessionControls(t *testing.T) {

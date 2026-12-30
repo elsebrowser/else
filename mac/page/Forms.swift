@@ -274,6 +274,7 @@ final class FormViews: NSObject {
                 text.isAutomaticSpellingCorrectionEnabled = false
             }
             text.string = f.value
+            text.delegate = self
             text.isEditable = !f.disabled && !f.readOnly
             text.setAccessibilityLabel(f.label.isEmpty ? f.name : f.label)
             view = scroll
@@ -569,7 +570,13 @@ final class FormViews: NSObject {
     }
 }
 
-extension FormViews: NSTextFieldDelegate {
+extension FormViews: NSTextFieldDelegate, NSTextViewDelegate {
+    func textDidChange(_ notification: Notification) {
+        guard let text = notification.object as? NSTextView, let area = text.enclosingScrollView as? PageTextArea,
+              let id = views.first(where: { $0.value === area })?.key else { return }
+        page?.browser?.controlTyped(id, text.string)
+    }
+
     func controlTextDidChange(_ obj: Notification) {
         guard let input = obj.object as? NSTextField, fields.indices.contains(input.tag), views[input.tag] === input else { return }
         page?.browser?.controlTyped(input.tag, input.stringValue)

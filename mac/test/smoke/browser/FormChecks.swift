@@ -285,6 +285,7 @@ extension Smoke {
         let area = form.views[5] as! NSScrollView
         checkTextAreaScroll(area)
         let text = area.documentView as! NSTextView
+        precondition(text.delegate === form, "Textarea edits must reach page scripts")
         text.string = "edited"
         controls[0]["textStyle"] = ["size":18, "inset":0, "rgb":0, "native":true]
         controls[5]["textStyle"] = ["size":18, "inset":6, "top":12, "rgb":0x123456]
