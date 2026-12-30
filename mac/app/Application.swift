@@ -105,12 +105,19 @@ final class Application: NSObject, NSApplicationDelegate {
         return browser
     }
 
-    @objc func newWindow(_ sender: Any) { makeBrowser().show(tabOf: nil) }
-    @objc func newPrivateWindow(_ sender: Any) { makeBrowser(isPrivate: true).show(tabOf: nil) }
+    private func makeNewTab(isPrivate: Bool = false) -> Browser {
+        let hasOpenTab = !browsers.isEmpty
+        let tab = makeBrowser(isPrivate: isPrivate)
+        if hasOpenTab { tab.address.stringValue = "about:favourites" }
+        return tab
+    }
+
+    @objc func newWindow(_ sender: Any) { makeNewTab().show(tabOf: nil) }
+    @objc func newPrivateWindow(_ sender: Any) { makeNewTab(isPrivate: true).show(tabOf: nil) }
 
     @objc func newTab(_ sender: Any) {
         let parent = (sender as? Browser) ?? currentBrowser ?? browsers.first
-        let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
+        let tab = makeNewTab(isPrivate: parent?.isPrivate ?? false)
         tab.show(tabOf: parent?.window)
         tab.focus(sender)
     }

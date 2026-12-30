@@ -4,8 +4,11 @@ extension Smoke {
     static func checkNewTabFocus(_ executable: URL) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let app = Application(directory: directory) { ProcessEngine(executable: executable) }
-        let parent = app.makeBrowser()
+        app.newWindow(self)
+        let parent = app.browsers.first!
         defer { parent.window.close() }
+        try await ready(parent)
+        precondition(parent.displayedURL == "about:welcome")
         parent.newWindowForTab(nil)
         let tab = app.browsers.last!
         defer { tab.window.close() }
@@ -17,6 +20,7 @@ extension Smoke {
         }
         checkSelection()
         try await ready(tab)
+        precondition(tab.displayedURL == "about:favourites")
         checkSelection()
         tab.openAddress("about:commands")
         let help = try await ready(tab)
