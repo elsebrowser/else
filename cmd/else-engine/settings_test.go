@@ -13,7 +13,7 @@ import (
 
 func TestSettingsPage(t *testing.T) {
 	tab := newTab(t)
-	r := request{Type: "load", Generation: 1, URL: "about:settings", Width: 390, Scale: 1, Native: true, Settings: &ipc.Settings{RememberHistory: true}}
+	r := request{Type: "load", Generation: 1, URL: "about:settings", Width: 390, Scale: 1, Native: true, WebStyles: map[string]string{"": "body {display:none!important}"}, Settings: &ipc.Settings{RememberHistory: true, StyleMode: "markdown"}}
 	check := func() {
 		t.Helper()
 		f, _, err := tab.render(r)
@@ -48,14 +48,27 @@ func TestSettingsPage(t *testing.T) {
 		}
 		checked := map[string]bool{"saveSessions": state.SaveSessions, "restore": state.Restore, "rememberHistory": state.RememberHistory, "blocking": !r.DisableDomainBlocking, "crossSiteBlocking": !r.DisableCrossSiteBlocking, "trustedFontsOnly": r.TrustedFontsOnly, "traceAPIs": state.TraceAPIs}
 		disabled := map[string]bool{"restore": !state.SaveSessions, "forgetSession": !state.CanForget, "clearHistory": !state.CanClearHistory}
-		names := []string{"saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "cookies", "clearCache", "clearData", "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking", "userAgent", "applyAgent", "resetAgent", "traceAPIs", "readerCSS", "applyReaderCSS", "resetReaderCSS"}
+		names := []string{"saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "cookies", "clearCache", "clearData", "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking", "userAgent", "applyAgent", "resetAgent", "traceAPIs", "styleAll", "styleSite", "styleMarkdown"}
+		switch state.StyleMode {
+		case "site":
+			if len(state.StyleSites) > 0 {
+				names = append(names, "savedStyles", "styleEdit", "styleNew")
+			}
+			names = append(names, "styleAddress", "styleGoogle")
+		case "all":
+			names = append(names, "styleLinks")
+		}
+		names = append(names, "styleCSS", "styleSave", "styleReset")
 		if len(f.Controls) != len(names) {
 			t.Fatalf("controls: %+v", f.Controls)
 		}
 		for i, c := range f.Controls {
-			if c.Name == "readerCSS" {
-				if state.ReaderCSS == nil && !strings.Contains(c.Value, "max-width: 720px") || state.ReaderCSS != nil && c.Value != *state.ReaderCSS {
-					t.Errorf("reader stylesheet: %q", c.Value)
+			if c.Name == "styleAddress" && c.Value != state.StyleSite {
+				t.Errorf("site: %q", c.Value)
+			}
+			if c.Name == "styleCSS" {
+				if state.StyleCSS == nil && state.StyleMode == "markdown" && !strings.Contains(c.Value, "max-width: 720px") || state.StyleCSS != nil && c.Value != *state.StyleCSS {
+					t.Errorf("stylesheet: %q", c.Value)
 				}
 			}
 			if c.Name == "denyRules" {
@@ -108,7 +121,7 @@ func TestSettingsPage(t *testing.T) {
 	r.DisableDomainBlocking = true
 	r.DisableCrossSiteBlocking = true
 	r.TrustedFontsOnly = true
-	r.Settings = &ipc.Settings{ReaderCSS: new("body { color: green } /* </textarea><button> */"), ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
+	r.Settings = &ipc.Settings{StyleMode: "markdown", StyleCSS: new("body { color: green } /* </textarea><button> */"), ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
 	check()
 	r.Generation++
 	r.Type = "load"
@@ -128,6 +141,14 @@ func TestSettingsPage(t *testing.T) {
 	check()
 	r.Generation++
 	r.Settings.LibraryStats.Blocked = 0
+	check()
+	r.Generation++
+	r.Settings.StyleMode = "all"
+	check()
+	r.Generation++
+	r.Settings.StyleMode = "site"
+	r.Settings.StyleSite = "www.google.com/search"
+	r.Settings.StyleSites = []string{"example.org", r.Settings.StyleSite}
 	check()
 }
 

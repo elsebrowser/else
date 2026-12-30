@@ -251,6 +251,7 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 			page, err = html.ParseAt(body, u)
 		} else {
 			page, err = l.parseHTML(m, body, u)
+			page.UserCSS = m.Request.UserCSS
 		}
 		if err != nil {
 			return err

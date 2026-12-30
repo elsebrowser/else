@@ -150,7 +150,7 @@ func rollback(previous []Declaration, d Declaration, keyword string) []Declarati
 		if keyword == "revert-rule" {
 			return o.Rule == d.Rule
 		}
-		return o.Layer == d.Layer && o.Important == d.Important && (o.Sheet == nil) == (d.Sheet == nil)
+		return userSheet(o.Sheet) == userSheet(d.Sheet) && o.Layer == d.Layer && o.Important == d.Important && (o.Sheet == nil) == (d.Sheet == nil)
 	})
 }
 

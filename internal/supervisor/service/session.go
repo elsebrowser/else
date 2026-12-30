@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -101,6 +102,9 @@ func (t *tab) revisit(ctx context.Context, page *document.Page) bool {
 func (t *tab) resume(ctx context.Context, page *document.Page, history bool) bool {
 	r := t.request
 	if !r.Native || t.saved == nil || t.saved.trustedFontsOnly != r.TrustedFontsOnly {
+		return false
+	}
+	if page.MediaType == "text/html" && !slices.Equal(t.saved.userCSS, userStyles(r, page.URL)) {
 		return false
 	}
 	if history {

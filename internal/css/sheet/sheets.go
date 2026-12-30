@@ -19,6 +19,7 @@ import (
 // Each import gets a distinct source key for relative font and image URLs.
 type Sheet struct {
 	*content.Document
+	UserCSS []string // Only on the document node, in global, host and path order.
 	Imports []*html.Node
 	Cache   *parser.SheetCache
 }

@@ -57,6 +57,7 @@ type child struct {
 	hints            memo.Hints
 	documentHash     [32]byte
 	view             ipc.View
+	userCSS          []string
 	trustedFontsOnly bool // fixed for the lifetime of this document
 	// nil before scripting or after a failed launch. An empty map means
 	// scripts ran on a document with no declared subresources.
@@ -237,6 +238,26 @@ type frame struct {
 
 var errProtocol = errors.New("invalid renderer response")
 
+// Resolve against the final document URL. Never give a page renderer the
+// list of other sites the user has customised.
+func userStyles(r ipc.Request, u *url.URL) []string {
+	if len(r.WebStyles) == 0 || u == nil || (u.Scheme != "https" && !weburl.LocalHTTP(u)) || (r.Format != "" && r.Format != "HTML") {
+		return nil
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	path := u.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+	var styles []string
+	for _, key := range []string{"", host, host + path} {
+		if css := r.WebStyles[key]; css != "" {
+			styles = append(styles, css)
+		}
+	}
+	return styles
+}
+
 func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, resources *client.Resources) (frame, rendererpipe.Message, error) {
 	c.serial++
 	serial := c.serial
@@ -252,9 +273,14 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	// Never forward navigation state, cookie choices or submitted fields.
 	action := r.Action
 	var readerCSS *string
+	var userCSS []string
 	var settings *ipc.Settings
 	var history, favourites *ipc.LibraryPage
 	if serial == 1 && doc != nil && doc.URL != nil {
+		if doc.MediaType == "text/html" {
+			userCSS = userStyles(r, doc.URL)
+			c.userCSS = userCSS
+		}
 		if (doc.MediaType == "text/markdown" || r.Format == "MD") && doc.URL.Scheme != "about" && r.Format != "TXT" {
 			readerCSS = r.ReaderCSS
 		}
@@ -268,7 +294,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		}
 	}
 	r = ipc.Request{
-		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS,
+		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS, UserCSS: userCSS,
 		TrustedFontsOnly: c.trustedFontsOnly, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
 		Staged: r.Staged, PreviewVideos: r.PreviewVideos, DisableDomainBlocking: r.DisableDomainBlocking,
 		DisableCrossSiteBlocking: r.DisableCrossSiteBlocking,

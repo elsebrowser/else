@@ -41,6 +41,7 @@ extension Browser {
             favourites: displayed != generation && (traversal || currentURL == "about:favourites") ? libraryPage(history: false) : nil,
             settings: displayed != generation && (traversal || currentURL == "about:settings") ? pageSettings : nil,
             readerCSS: displayed != generation && (traversal || currentURL != "about:settings") ? owner?.readerCSS : nil,
+            webStyles: displayed != generation && (traversal || !currentURL.hasPrefix("about:")) ? owner?.webStyles : nil,
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,

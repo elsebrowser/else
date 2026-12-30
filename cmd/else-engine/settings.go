@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"html/template"
+	"slices"
 	"strings"
 	"sync"
 
@@ -40,8 +41,11 @@ func settingsPage(r *request) ([]byte, error) {
 	if r.Settings != nil {
 		state = *r.Settings
 	}
-	if state.ReaderCSS == nil {
-		state.ReaderCSS = new(reader.DefaultCSS())
+	if state.StyleCSS == nil {
+		state.StyleCSS = new(string)
+		if state.StyleMode == "markdown" {
+			state.StyleCSS = new(reader.DefaultCSS())
+		}
 	}
 	rules := policy.AdditionalRules()
 	if state.DenyRules != nil {
@@ -50,11 +54,12 @@ func settingsPage(r *request) ([]byte, error) {
 	var page bytes.Buffer
 	err := settingsTemplate().Execute(&page, struct {
 		ipc.Settings
+		SavedSite         bool
 		TrustedFontsOnly  bool
 		Blocking          bool
 		CrossSiteBlocking bool
 		Hosts             string
 		Rules             string
-	}{state, r.TrustedFontsOnly, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
+	}{state, slices.Contains(state.StyleSites, state.StyleSite), r.TrustedFontsOnly, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
 	return page.Bytes(), err
 }

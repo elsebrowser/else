@@ -5,8 +5,7 @@ extension Application {
         Request.Settings(saveSessions: sessions.enabled, restore: sessions.automatic,
                          canForget: sessions.enabled || sessions.store.hasFile,
                          rememberHistory: rememberHistory, canClearHistory: !history.entries.isEmpty,
-                         userAgent: userAgentOverride, challengeHosts: challengeHosts, denyRules: denyRules, traceAPIs: traceAPIs,
-                         readerCSS: readerCSS)
+                         userAgent: userAgentOverride, challengeHosts: challengeHosts, denyRules: denyRules, traceAPIs: traceAPIs)
     }
 
     func refreshSettings() {
@@ -18,6 +17,7 @@ extension Browser {
     var pageSettings: Request.Settings? {
         guard let owner else { return nil }
         var settings = owner.settings
+        styleEditor.populate(&settings, from: owner)
         if !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
         settings.cookies = cookieList?.page(allowed: owner.allowCookies)
         return settings
@@ -54,25 +54,6 @@ extension Browser {
         displayedSettings?.userAgent = owner.userAgentOverride
         owner.refreshSettings()
         status.stringValue = value.isEmpty ? "Using Else’s default User-Agent" : "User-Agent saved. Reload the page."
-    }
-
-    func applyReaderCSS(_ editor: NSTextView, reset: Bool) {
-        guard displayed == generation, displayedURL == "about:settings", let owner else { return }
-        // History requests can carry two copies within a 4 MiB message.
-        if !reset {
-            guard let encoded = try? JSONEncoder().encode(editor.string), encoded.count <= 1 << 20 else {
-                status.stringValue = "Stylesheet too large to save. Reduce it to 1 MiB or less when encoded."
-                return
-            }
-        }
-        owner.readerCSS = reset ? nil : editor.string
-        if reset {
-            navigate("reload", restore: sessionTab)
-        } else {
-            displayedSettings?.readerCSS = editor.string
-            status.stringValue = "Stylesheet saved. Reopen the Markdown view to see changes."
-        }
-        owner.refreshSettings()
     }
 
     func applyRules(deny: NSTextView, allow: NSTextView, reset: Bool) {

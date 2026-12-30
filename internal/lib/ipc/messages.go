@@ -87,6 +87,8 @@ type Request struct {
 	LogResponses             bool                `json:"logResponses,omitempty"`
 	TraceAPIs                bool                `json:"traceAPIs,omitempty"`
 	DisableJavaScript        bool                `json:"disableJavaScript,omitempty"`
+	WebStyles                map[string]string   `json:"webStyles,omitempty"` // scope to CSS, empty key for all websites
+	UserCSS                  []string            `json:"userCSS,omitempty"`   // only the matches sent to a renderer
 	ReaderCSS                *string             `json:"readerCSS,omitempty"`
 	TrustedFontsOnly         bool                `json:"trustedFontsOnly,omitempty"`
 	DisableDomainBlocking    bool                `json:"disableDomainBlocking,omitempty"`

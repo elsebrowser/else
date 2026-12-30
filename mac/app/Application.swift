@@ -10,6 +10,11 @@ final class Application: NSObject, NSApplicationDelegate {
         get { defaults.string(forKey: "UserAgentOverride") }
         set { defaults.set(newValue, forKey: "UserAgentOverride") }
     }
+    // The empty key holds global CSS. Other keys are exact hosts or host/path pairs.
+    var webStyles: [String: String] {
+        get { defaults.dictionary(forKey: "WebStyles") as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: "WebStyles") }
+    }
     var readerCSS: String? {
         get { defaults.string(forKey: "ReaderCSS") }
         set { defaults.set(newValue, forKey: "ReaderCSS") }

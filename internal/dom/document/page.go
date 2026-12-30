@@ -18,6 +18,7 @@ type Page struct {
 	Search               *content.Search
 	Upgrade              weburl.Upgrade
 	Alternates           map[string]string // Same-origin representations keyed by toolbar format.
+	UserCSS              []string          // Browser styles, kept outside the script-visible DOM.
 	ScriptSheets         map[string]*content.Document
 	ScriptRequests       int
 	ScriptBytes          int64

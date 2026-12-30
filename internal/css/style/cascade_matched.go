@@ -87,6 +87,9 @@ func MatchedCSS(root, node *html.Node, sheets sheet.Sheets, width int) string {
 			out.WriteString("element.style {\n")
 		} else {
 			location := locations[g.Sheet]
+			if g.Sheet == root {
+				location = "User stylesheet"
+			}
 			if sheet := sheets[g.Sheet]; location == "" && sheet != nil && sheet.URL != nil {
 				location = sheet.URL.String()
 			}

@@ -76,18 +76,28 @@ func OrderScopes(groups []Rule) {
 	})
 }
 
+func userSheet(n *html.Node) bool { return n != nil && n.Type == html.DocumentNode }
+
 // Normal rules outside layers outrank layered rules. Important rules
 // reverse layer priority. Inline styles win in either importance tier.
 // Keep specificity and document order intact within each layer.
 // Before any of that, a tree's rules outrank those of the shadow trees
 // inside it, unless they are important.
 func OrderLayers(groups []Rule, important, descending bool) {
-	if !slices.ContainsFunc(groups, func(r Rule) bool { return r.Layer != 0 || r.Depth != 0 }) {
+	if !slices.ContainsFunc(groups, func(r Rule) bool { return r.Layer != 0 || r.Depth != 0 || userSheet(r.Sheet) }) {
 		return
 	}
 	slices.SortStableFunc(groups, func(x, y Rule) int {
 		if descending {
 			x, y = y, x
+		}
+		// Normal author declarations win over user defaults. Important
+		// user declarations outrank even important inline styles.
+		if userSheet(x.Sheet) != userSheet(y.Sheet) {
+			if userSheet(x.Sheet) == important {
+				return 1
+			}
+			return -1
 		}
 		if order := cmp.Compare(y.Depth, x.Depth); order != 0 {
 			if important {

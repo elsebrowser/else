@@ -140,6 +140,9 @@ func (b *decodeBudget) prepare(ctx context.Context, resources Loader, p *documen
 		}
 		return resources.Load(loading, u, resource.Sheet)
 	}, nil, p.Upgrade)
+	if top && p.DOM != nil && len(p.UserCSS) > 0 {
+		sheets[p.DOM] = &sheet.Sheet{Document: &content.Document{URL: p.URL}, UserCSS: p.UserCSS}
+	}
 	page := &layout.Prepared{TrustedFontsOnly: d.TrustedFontsOnly, Width: width, ViewportHeight: d.Height, Page: p, Sheets: sheets}
 	if top {
 		page.Motion = d.Motion // A frame stays still.

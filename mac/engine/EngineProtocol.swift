@@ -57,7 +57,10 @@ struct Request: Encodable, Equatable, Sendable {
         var challengeHosts: [String]?
         var denyRules: [String]?
         var traceAPIs: Bool
-        var readerCSS: String?
+        var styleMode: String = "all"
+        var styleCSS: String?
+        var styleSite: String?
+        var styleSites: [String]?
         var libraryStats: LibraryStats?
         var cookies: CookiePage?
     }
@@ -79,6 +82,7 @@ struct Request: Encodable, Equatable, Sendable {
     var favourites: LibraryPage?
     var settings: Settings?
     var readerCSS: String?
+    var webStyles: [String: String]?
     var trustedFontsOnly: Bool?
     var disableDomainBlocking: Bool?
     var disableCrossSiteBlocking: Bool?

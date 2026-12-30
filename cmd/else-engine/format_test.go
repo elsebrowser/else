@@ -45,6 +45,7 @@ func TestPageFormats(t *testing.T) {
 		r.Format = format
 		return e.exchange(r).header
 	}
+	r.WebStyles = map[string]string{"": "a { display: none !important }"}
 	var next string
 	for _, format := range []string{"", "MD", "TXT", "JSON", "HTML"} {
 		h := load(format)
@@ -76,6 +77,7 @@ func TestPageFormats(t *testing.T) {
 	if requests.Load() != 3 {
 		t.Fatal(requests.Load())
 	}
+	r.WebStyles = nil
 	r.Action, r.URL = "follow", next
 	if h := load(""); !h.Back || !slices.Equal(h.Formats, []string{"HTML", "MD", "TXT"}) {
 		t.Fatal(h)
@@ -150,4 +152,48 @@ func TestDirectMarkdown(t *testing.T) {
 	if h := load("back", ""); h.URL != second.URL || !h.Forward {
 		t.Fatal(h)
 	}
+}
+
+func TestUserStylesheets(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			http.Redirect(w, r, "/search?q=walks", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<style>#story { display:block }</style>
+<a id="global" href="/global">Global</a>
+<a id="host" href="/host">Host</a>
+<a id="tads" style="display:block!important" href="/paid">Paid</a>
+<a id="story" href="/story">Story</a>`)
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	r := request{Type: "layout", RequestID: 1, Native: true, Width: 480, Scale: 1, Initial: true, DisableDomainBlocking: true,
+		WebStyles: map[string]string{
+			"":                 "#global {display:none!important} #story {display:none}",
+			"127.0.0.1":        "#host, #story {display:none!important}",
+			"127.0.0.1/search": "#tads {display:none!important} #story {display:block!important}",
+			"other.test":       "a {display:none!important}",
+		}}
+	check := func(path string, want ...string) {
+		t.Helper()
+		r.URL = srv.URL + path
+		r.Generation++
+		h := tab.exchange(r).header
+		var got []string
+		for _, link := range h.Links {
+			got = append(got, strings.TrimPrefix(link.Text, srv.URL))
+		}
+		if h.Type != "layout" || !slices.Equal(got, want) {
+			t.Fatalf("%s: %s %s links %v, want %v", path, h.Type, h.Text, got, want)
+		}
+	}
+	check("/start", "/story")
+	check("/search/other", "/paid")
+	delete(r.WebStyles, "127.0.0.1")
+	check("/search?q=walks", "/host", "/story")
+	check("/other", "/host", "/paid", "/story")
+	r.WebStyles = nil
+	check("/search?q=walks", "/global", "/host", "/paid", "/story")
 }

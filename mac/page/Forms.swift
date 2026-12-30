@@ -244,7 +244,7 @@ final class FormViews: NSObject {
             text.textContainer?.widthTracksTextView = true
             scroll.documentView = text
             text.isRichText = false
-            if origin?.absoluteString == "about:settings" && f.name == "readerCSS" {
+            if origin?.absoluteString == "about:settings" && f.name == "styleCSS" {
                 text.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
                 text.isAutomaticQuoteSubstitutionEnabled = false
                 text.isAutomaticDashSubstitutionEnabled = false
@@ -457,9 +457,11 @@ final class FormViews: NSObject {
                       let scroll = views[field.id] as? NSScrollView else { return nil }
                 return scroll.documentView as? NSTextView
             }
-            if f.name == "applyReaderCSS" || f.name == "resetReaderCSS" {
-                guard let css = editor("readerCSS") else { return }
-                page?.browser?.applyReaderCSS(css, reset: f.name == "resetReaderCSS")
+            if f.name.hasPrefix("style") {
+                guard let css = editor("styleCSS") else { return }
+                let address = fields.first { $0.name == "styleAddress" }.flatMap { views[$0.id] as? NSTextField }
+                let saved = fields.first { $0.name == "savedStyles" }.flatMap { views[$0.id] as? NSPopUpButton }
+                page?.browser?.editStyles(f.name, css: css, address: address, selected: saved?.titleOfSelectedItem)
             } else if ["userAgent", "applyAgent", "resetAgent"].contains(f.name) {
                 guard let agent = fields.first(where: { $0.name == "userAgent" }),
                       let input = views[agent.id] as? NSTextField else { return }

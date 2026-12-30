@@ -541,6 +541,13 @@ func (c *Compiled) ReadSnapshot(n *html.Node, name string, fonts Fonts, images m
 }
 
 func (a *resolver) collectSheets(root *html.Node, sheets sheet.Sheets) {
+	// Parse each scope independently so an unfinished rule cannot swallow
+	// the next stylesheet. The document node identifies the user origin.
+	if user := sheets[root]; user != nil {
+		for _, css := range user.UserCSS {
+			a.sheet(root, root, css, a.tree(root), nil)
+		}
+	}
 	selection := sheet.Selection{Dark: a.dark}
 	var adopted []*html.Node
 	for n := range root.Descendants() {

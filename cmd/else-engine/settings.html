@@ -20,6 +20,8 @@ input[type=search], input[type=text] { display:block; width:100%; box-sizing:bor
 .cookie p { margin:3px 0 }
 .cookie small { color:#456966 }
 button { font:14px sans-serif; color:#174a4b; background:#e3efea; border:0; border-radius:7px; padding:8px 12px; margin:6px 4px 0 0 }
+button.active { background:#174a4b; color:white }
+select { max-width:100%; font:15px sans-serif }
 button:disabled { color:#717973; background:#efefea }
 h4 { margin:16px 0 4px }
 textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace }
@@ -143,11 +145,36 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 <h2>READING</h2>
 <section>
 <article>
-<h3>Markdown stylesheet</h3>
-<p>Edit the CSS for Markdown documents and MD views. Save your changes, then reload the document or switch back to MD.</p>
-<textarea name="readerCSS" rows="14" aria-label="Markdown stylesheet">{{.ReaderCSS}}</textarea>
-<button type="button" name="applyReaderCSS">Save stylesheet</button>
-<button type="button" name="resetReaderCSS">Restore default</button>
+<h3>User stylesheets</h3>
+<p>Change how pages look with CSS. Manage blocked requests in Domain blocking.</p>
+<button type="button" name="styleAll" {{if eq .StyleMode "all"}}class="active"{{end}}>All websites</button>
+<button type="button" name="styleSite" {{if eq .StyleMode "site"}}class="active"{{end}}>Specific website</button>
+<button type="button" name="styleMarkdown" {{if eq .StyleMode "markdown"}}class="active"{{end}}>Markdown</button>
+</article>
+<article>
+{{if eq .StyleMode "site"}}
+{{if .StyleSites}}
+<select name="savedStyles" aria-label="Saved websites">{{range .StyleSites}}<option {{if eq . $.StyleSite}}selected{{end}}>{{.}}</option>{{end}}</select>
+<button type="button" name="styleEdit">Edit</button>
+<button type="button" name="styleNew">Add a site</button>
+{{end}}
+<h4>Website or page</h4>
+<input type="text" name="styleAddress" aria-label="Website or page" placeholder="example.com or example.com/news" value="{{.StyleSite}}">
+<p>Use an exact host and optional path. Queries and fragments are ignored. Site CSS follows global CSS.</p>
+<button type="button" name="styleGoogle">Try cleaner Google results</button>
+<h4>Site CSS</h4>
+{{else if eq .StyleMode "markdown"}}
+<h4>Markdown stylesheet</h4>
+<p>Edit the CSS for Markdown documents and MD views, including search results. Reload the document or switch back to MD after saving.</p>
+{{else}}
+<h4>Global CSS</h4>
+<p>Applies to web pages in regular and private tabs. Markdown and built-in pages keep their own styles.</p>
+<button type="button" name="styleLinks">Try underlined links</button>
+{{end}}
+<textarea name="styleCSS" rows="14" aria-label="User stylesheet">{{.StyleCSS}}</textarea>
+<button type="button" name="styleSave">Save stylesheet</button>
+<button type="button" name="styleReset">{{if eq .StyleMode "site"}}{{if .SavedSite}}Remove site{{else}}Clear{{end}}{{else}}Restore default{{end}}</button>
+{{if ne .StyleMode "markdown"}}<p>Reload open pages to see changes. Use !important to override the page’s styles.</p>{{end}}
 </article>
 </section>
 {{end}}

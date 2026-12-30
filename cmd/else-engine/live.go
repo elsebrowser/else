@@ -485,6 +485,7 @@ func (e *engine) replace(r request, root *xhtml.Node, same map[*xhtml.Node]*xhtm
 	}
 	page.Source, page.MediaType, page.BodyBytes = old.Page.Source, old.Page.MediaType, old.Page.BodyBytes
 	page.FormActions, page.FromForm = old.Page.FormActions, old.Page.FromForm
+	page.UserCSS = old.Page.UserCSS
 	page.MetaPolicies = old.Page.MetaPolicies
 	page.SetResponsePolicies(old.Page.ResponsePolicies)
 	shown.Top, shown.Initial = r.Top, false
