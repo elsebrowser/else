@@ -490,12 +490,8 @@ func TestLastHasMatchInBatch(t *testing.T) {
 		if _, err := call.Invoke(t.Context(), "removeAttr", d.id(n), "class", ""); err != nil {
 			t.Fatal(err)
 		}
-		want := n
-		if n == card.LastChild {
-			want = card
-		}
-		if len(d.restyled) == 0 || d.restyled[len(d.restyled)-1] != want {
-			t.Fatal("wrong scope after removing match", n == card.LastChild)
+		if len(d.restyled) != 1 || d.restyled[0] != card {
+			t.Fatal("expected one pending restyle of the card")
 		}
 	}
 	if err := d.layout(card); err != nil {

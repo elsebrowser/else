@@ -335,8 +335,6 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 			root, height = up, h
 		}
 	}
-	var after *html.Node
-	budget := 4096 // optional searches for another match, shared across this edit
 	include := func(key string) bool {
 		reach := a.editReach(key)
 		if reach.out {
@@ -351,19 +349,6 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 		if reach.anchors.Siblings {
 			widen(n.Parent, 1)
 		}
-		// An empty value can also mean removal. In that case rely only
-		// on other matches. Never write speculative attributes to the DOM.
-		if after == nil && to != "" {
-			next := *n
-			next.Attr = slices.Clone(n.Attr)
-			i := slices.IndexFunc(next.Attr, func(attr html.Attribute) bool { return attr.Key == name && attr.Namespace == "" })
-			if i < 0 {
-				next.Attr = append(next.Attr, html.Attribute{Key: name, Val: to})
-			} else {
-				next.Attr[i].Val = to
-			}
-			after = &next
-		}
 		// Read live keys, since earlier edits may still be waiting for a pass.
 		// Other predicates can only narrow the set of possible anchors.
 		level := 0
@@ -376,7 +361,7 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 				continue
 			}
 			check := func(k string) {
-				if hit, sideways := reach.anchors.Affected(k, up, n, after, &budget); sideways {
+				if hit, sideways := reach.anchors.Affected(k, up == n.Parent); sideways {
 					widen(up.Parent, level+1)
 				} else if hit {
 					widen(up, level)

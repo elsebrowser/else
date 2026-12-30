@@ -181,7 +181,7 @@ func TestRestyleHas(t *testing.T) {
 		{"section:has(.error), .error ~ b", "class", "error", "section"},
 		{"section:has(.missing)", "class", "missing", ""},
 		{"section:has(.error), :nth-child(1 of .error)", "class", "error", ""},
-		{"body:has(.error)", "class", "error", "i"},
+		{"body:has(.error)", "class", "error", ""},
 		{"body:has([data-flag])", "data-flag", "yes", ""},
 	} {
 		t.Run(tc.sel, func(t *testing.T) {
@@ -223,20 +223,20 @@ func TestRestyleHas(t *testing.T) {
 }
 
 func TestHasOtherMatch(t *testing.T) {
-	for _, tc := range []struct{ sel, body, want string }{
-		{".box:has(.error)", "<b class=error></b>", "i"},
-		{".box:has(> .error)", "<b class=error></b>", "i"},
-		{".box:has(> .error)", "<span><b class=error></b></span>", "article"},
-		{".box:has(.error), .box:has(i.error)", "<b class=error></b>", "article"},
-		{".box:has(.error)", "<b></b>", "article"},
+	for _, tc := range []struct{ sel, body string }{
+		{".box:has(.error)", "<b class=error></b>"},
+		{".box:has(> .error)", "<b class=error></b>"},
+		{".box:has(> .error)", "<span><b class=error></b></span>"},
+		{".box:has(.error), .box:has(i.error)", "<b class=error></b>"},
+		{".box:has(.error)", "<b></b>"},
 	} {
 		doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>` + tc.sel + `{color:red} i.error{width:20px}</style><article class=box><i class=error></i>` + tc.body + `</article>`))
 		n := doc.LastChild.LastChild.LastChild.FirstChild
 		page := CompileViewport(doc, nil, 800, 600)
 		styles, _ := page.All()
 		root := page.RestyleRoot(n, "class", "error", "")
-		if root == nil || root.Data != tc.want {
-			t.Fatalf("%s %s root %v, want %s", tc.sel, tc.body, root, tc.want)
+		if root != n.Parent {
+			t.Fatalf("%s %s did not select the article", tc.sel, tc.body)
 		}
 		n.Attr = nil
 		if !page.Again(styles, nil, []*html.Node{root}) {
