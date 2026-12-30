@@ -34,7 +34,7 @@ var searchView = template.Must(template.New("search").Funcs(template.FuncMap{
 {{else}}
 {{range .Results}}
 <h3><a href="{{.URL}}">{{.Title}}</a></h3>
-<p class="site">{{if and .Site (ne .Site (host .URL))}}{{.Site}} · {{end}}{{host .URL}}</p>
+<p class="site">{{if and .Site (ne .Site (host .URL))}}{{.Site}} · {{end}}<a href="{{.URL}}">{{host .URL}}</a></p>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 {{end}}
 {{end}}`))

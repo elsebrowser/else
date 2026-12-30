@@ -33,7 +33,8 @@ body.search { max-width: 660px; margin: 40px auto; padding: 0 28px; background-c
 .search h3 { font-size: 21px; margin: 28px 0 2px; }
 .search p { margin: 6px 0; }
 .search a { color: #277ab2; text-decoration: underline; }
-.search h3 a { text-decoration: none; }
-.search h3 a:hover { text-decoration: underline; }
+.search h3 a { color: inherit; }
+.search h3 a, .search .site a { text-decoration: none; }
+.search h3 a:hover, .search .site a:hover { text-decoration: underline; }
 .search .site, .search .sources { font: 14px sans-serif; color: #635e5a; }
 .search #overview p { margin: 0 0 16px; }

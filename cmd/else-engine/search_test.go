@@ -91,8 +91,8 @@ func TestSupervisedSearchReader(t *testing.T) {
 	}
 	load("TXT", false)
 	r.ReaderCSS = new("h3 { display: none }")
-	if h := load("MD", false); len(h.Links) != 0 {
-		t.Fatal("user stylesheet ignored")
+	if h := load("MD", false); len(h.Links) != 1 || h.Links[0].Text != "https://result.example/page?a=1&b=2" {
+		t.Fatal("expected only the domain link after hiding the heading")
 	}
 	load("HTML", false)
 }
