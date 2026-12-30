@@ -87,6 +87,9 @@ func (l *Loader) Load(ctx context.Context, address string, form *document.Page, 
 		return nil, err
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if reuse != nil {
 		if page := reuse(&doc); page != nil {
 			page.FetchTime = time.Since(start)
@@ -119,6 +122,9 @@ const maxRefreshes = 5
 
 // Prepare builds a page from a response, including its header policies.
 func (l *Loader) Prepare(ctx context.Context, doc content.Document, next *Response, fetch time.Duration) (*document.Page, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	fetched := time.Now()
 	prepare := l.Remote
 	if prepare == nil {

@@ -102,3 +102,44 @@ func TestSupersededNavigation(t *testing.T) {
 		t.Fatal("stale completion changed current page or history")
 	}
 }
+
+func TestStaleDocumentAction(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/page" {
+			t.Error("unexpected request")
+		}
+		io.WriteString(w, "page")
+	}))
+	defer server.Close()
+	s := New(client.New())
+	if err := s.Open(t.Context(), server.URL+"/page"); err != nil {
+		t.Fatal(err)
+	}
+	old := s.Page()
+	if err := s.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	current := s.Page()
+	for _, action := range []operation{openPage, submitForm} {
+		if err := s.navigateFrom(t.Context(), old, action, server.URL+"/stale", nil, nil); !errors.Is(err, context.Canceled) || s.Page() != current || s.CanGoBack() {
+			t.Fatal("stale action after same-URL reload", err)
+		}
+	}
+}
+
+func TestClearDuringTraversal(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "page") }))
+	defer srv.Close()
+	c := client.New()
+	s := New(c)
+	for _, path := range []string{"/one", "/two", "/three"} {
+		if err := s.Open(t.Context(), srv.URL+path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := s.Page()
+	c.OnResponse = func(*http.Response) { s.ClearHistory() }
+	if err := s.Back(t.Context()); !errors.Is(err, context.Canceled) || s.Page() != current || s.CanGoBack() || s.CanGoForward() {
+		t.Fatal("traversal restored cleared history", err)
+	}
+}

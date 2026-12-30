@@ -57,10 +57,10 @@ func (s *Session) Submit(ctx context.Context, page *document.Page, controls *for
 		if err != nil {
 			return err
 		}
-		return s.SubmitForm(ctx, form.Action, &client.FormBody{Data: body, ContentType: typ, Length: length, Streamed: data.Stream != nil})
+		return s.navigateFrom(ctx, page, submitForm, form.Action, &client.FormBody{Data: body, ContentType: typ, Length: length, Streamed: data.Stream != nil}, nil)
 	case "get":
 		dest.RawQuery = forms.Encode(data.Fields)
-		return s.SubmitForm(ctx, dest.String(), nil)
+		return s.navigateFrom(ctx, page, submitForm, dest.String(), nil, nil)
 	}
 	return fmt.Errorf("unsupported form method")
 }

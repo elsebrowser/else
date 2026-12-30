@@ -80,21 +80,21 @@ func (s *Session) SubmitForm(ctx context.Context, address string, post *client.F
 
 // Follow opens a link already resolved against its document base.
 func (s *Session) Follow(ctx context.Context, link document.Link) error {
-	if err := s.checkLink(link.URL); err != nil {
+	page := s.Page()
+	if err := checkLink(page, link.URL); err != nil {
 		return err
 	}
-	if page := s.Page(); page != nil {
+	if page != nil {
 		ctx = client.WithNavigation(ctx, client.Navigation{Source: page.URL, Upgrade: page.Upgrade})
 	}
-	return s.Open(ctx, link.URL.String())
+	return s.navigateFrom(ctx, page, openPage, link.URL.String(), nil, nil)
 }
 
-func (s *Session) checkLink(u *url.URL) error {
+func checkLink(current *document.Page, u *url.URL) error {
 	if u == nil || !u.IsAbs() {
 		return errors.New("link has no supported destination")
 	}
 	if client.LocalDestination(u) {
-		current := s.Page()
 		if current == nil || !weburl.SameOrigin(current.URL, u) {
 			return errors.New("link to local network blocked")
 		}

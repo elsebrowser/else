@@ -147,17 +147,19 @@ type restorePage struct {
 // and HTTP freshness checks. Only after that can a matching static page
 // supply its rendering. The new history entry has its own ID and opener.
 func (s *Session) Visit(ctx context.Context, address string, follow bool, saved *Snapshot, ready func(context.Context, *document.Page) bool) error {
+	var source *document.Page
 	if follow {
+		source = s.Page()
 		u, err := url.Parse(address)
 		if err != nil {
 			return errors.New("invalid link")
 		}
-		if err := s.checkLink(u); err != nil {
+		if err := checkLink(source, u); err != nil {
 			return err
 		}
 		address = u.String()
 	}
-	return s.navigate(ctx, openPage, address, nil, &restorePage{saved: saved, ready: ready})
+	return s.navigateFrom(ctx, source, openPage, address, nil, &restorePage{saved: saved, ready: ready})
 }
 
 func (s *Session) revisit(ctx context.Context, reuse *restorePage, doc *content.Document) *document.Page {
@@ -201,7 +203,17 @@ func (s *Session) traverse(ctx context.Context, target *entry, restore *restoreP
 }
 
 func (s *Session) navigate(ctx context.Context, action operation, address string, post *client.FormBody, restore *restorePage) error {
+	return s.navigateFrom(ctx, nil, action, address, post, restore)
+}
+
+// Recheck the document that authorized a link or form while taking ownership
+// of the navigation. An obsolete action must not cancel a newer one.
+func (s *Session) navigateFrom(ctx context.Context, source *document.Page, action operation, address string, post *client.FormBody, restore *restorePage) error {
 	s.mu.Lock()
+	if source != nil && source != s.page {
+		s.mu.Unlock()
+		return context.Canceled
+	}
 	if err := ctx.Err(); err != nil {
 		s.mu.Unlock()
 		return err
@@ -311,6 +323,10 @@ func (s *Session) ClearHistory() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cursor >= 0 {
+		// An in-flight traversal holds an index into the old list.
+		if s.cancel != nil && len(s.history) > 1 {
+			s.cancel()
+		}
 		s.history = []entry{s.history[s.cursor]}
 		s.cursor = 0
 	}
