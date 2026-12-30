@@ -1,0 +1,9 @@
+/testdata/*
+!/testdata/README.md
+/log/
+/docs/internal/
+/bin/
+/.build/
+/tmp/
+.DS_Store
+.claude/

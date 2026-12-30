@@ -1,0 +1,236 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+
+	"github.com/elsebrowser/else/internal/lib/content"
+	"github.com/elsebrowser/else/internal/supervisor/service"
+)
+
+func TestStaticRevisit(t *testing.T) {
+	for _, mode := range []string{"fresh", "cached", "follow", "changed", "policy", "stale-css", "validated-css", "changed-css", "failed-css", "no-store-css", "no-store", "form", "resize", "reload", "clear", "filter", "cross-site", "query", "script-setting", "font-setting"} {
+		t.Run(mode, func(t *testing.T) {
+			var docs, sheets atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				switch r.URL.Path {
+				case "/away":
+					io.WriteString(w, "<title>Away</title><p style='height:2000px'>away")
+				case "/style":
+					n := sheets.Add(1)
+					w.Header().Set("Content-Type", "text/css")
+					w.Header().Set("Cache-Control", "max-age=0")
+					switch mode {
+					case "validated-css":
+						w.Header().Set("ETag", `"v1"`)
+						if n == 2 {
+							if r.Header.Get("If-None-Match") != `"v1"` {
+								t.Error("missing stylesheet validator")
+							}
+							w.WriteHeader(http.StatusNotModified)
+							return
+						}
+					case "changed-css":
+						if n == 2 {
+							io.WriteString(w, "p{height:4000px}")
+							return
+						}
+					case "failed-css":
+						if n == 2 {
+							w.WriteHeader(http.StatusNotFound)
+							return
+						}
+					case "no-store-css":
+						w.Header().Set("Cache-Control", "no-store")
+					case "stale-css":
+					default:
+						w.Header().Set("Cache-Control", "max-age=3600")
+					}
+					io.WriteString(w, "p{height:2000px}")
+				default:
+					n := docs.Add(1)
+					w.Header().Set("Cache-Control", "max-age=0")
+					if mode == "cached" {
+						w.Header().Set("Cache-Control", "max-age=600")
+					}
+					if mode == "no-store" && n == 2 {
+						w.Header().Set("Cache-Control", "no-store")
+					}
+					if mode == "policy" && n == 2 {
+						w.Header().Set("Content-Security-Policy", "form-action 'none'")
+					}
+					title := "First"
+					if mode == "changed" && n == 2 {
+						title = "Changed"
+					}
+					fmt.Fprintf(w, "<title>%s</title><link rel=stylesheet href=/style><p>hello</p>", title)
+					if mode == "form" || mode == "stale-css" {
+						io.WriteString(w, `<form action="/search"><input type=search name=q value="initial"><input type=checkbox checked></form>`)
+					}
+				}
+			}))
+			defer srv.Close()
+			var in, out bytes.Buffer
+			enc := json.NewEncoder(&in)
+			r := request{Type: "layout", Width: 480, Viewport: 300, Scale: 1, Native: true, Initial: true, FixedLayers: true, Geometry: binaryGeometry}
+			send := func(action, path string, top int) {
+				r.RequestID++
+				r.Generation++
+				r.Action, r.URL, r.PreviousTop = action, srv.URL+path, top
+				if err := enc.Encode(r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send("load", "/", 0)
+			if mode != "reload" {
+				send("follow", "/away", 345)
+			}
+			if mode == "resize" {
+				r.Width++
+			}
+			if mode == "filter" {
+				r.DisableDomainBlocking = true
+			}
+			if mode == "cross-site" {
+				r.DisableCrossSiteBlocking = true
+			}
+			if mode == "font-setting" {
+				r.TrustedFontsOnly = true
+			}
+			if mode == "script-setting" {
+				r.DisableJavaScript = true
+			}
+			if mode == "clear" {
+				enc.Encode(request{Type: "clearCache"})
+			}
+			action := "load"
+			if mode == "follow" || mode == "reload" {
+				action = mode
+			}
+			dest := "/"
+			if mode == "query" {
+				dest += "?other"
+			}
+			send(action, dest, 123)
+			fast := mode == "fresh" || mode == "follow" || mode == "cached" || mode == "form" || mode == "stale-css" || mode == "validated-css"
+			if fast {
+				send("back", "", 12)
+				send("back", "", 23)
+			}
+			err := service.Serve(t.Context(), &in, &out, fixturePeer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rd := bufio.NewReader(&out)
+			var last int64
+			frame := func(title string, top int) event {
+				t.Helper()
+				h, _ := readFrame(t, rd)
+				if h.Type != "layout" || h.Title != title || h.Target != top || h.LayoutID <= last || h.Timing == nil || h.ReuseDocumentFrom != 0 {
+					t.Fatalf("got %q %q %s top %d id %d after %d", h.Type, h.Title, h.Text, h.Target, h.LayoutID, last)
+				}
+				last = h.LayoutID
+				return h
+			}
+			frame("First", 0)
+			if mode != "reload" {
+				frame("Away", 0)
+			}
+			if mode == "clear" {
+				readFrame(t, rd)
+			}
+			title := "First"
+			if mode == "changed" {
+				title = "Changed"
+			}
+			h := frame(title, 0)
+			if mode == "form" || mode == "stale-css" {
+				if len(h.Forms) != 1 || h.Forms[0].Action != srv.URL+"/search" || len(h.Controls) != 2 ||
+					h.Controls[0].Value != "initial" || !h.Controls[1].Checked {
+					t.Fatalf("missing form defaults: %+v %+v", h.Forms, h.Controls)
+				}
+			}
+			if mode == "changed-css" && h.DocumentHeight < 4000 || mode == "failed-css" && h.DocumentHeight >= 2000 {
+				t.Fatalf("stale CSS, height %d", h.DocumentHeight)
+			}
+			if (h.Timing.Prepare == 0 && h.Timing.Parse == 0 && h.Timing.Layout == 0) != fast || h.Timing.Fetch == 0 {
+				t.Fatalf("wanted reuse %v, got %+v", fast, h.Timing)
+			}
+			if fast {
+				frame("Away", 123)
+				frame("First", 345)
+			}
+			wantSheets := int32(1)
+			switch mode {
+			case "stale-css", "validated-css", "changed-css", "failed-css", "no-store-css", "clear", "reload":
+				wantSheets = 2
+			}
+			// The second Back rebuilds the older visit from its saved HTML.
+			if mode == "stale-css" || mode == "validated-css" {
+				wantSheets++
+			}
+			wantDocs := int32(2)
+			if mode == "cached" {
+				wantDocs = 1
+			}
+			if docs.Load() != wantDocs || sheets.Load() != wantSheets {
+				t.Fatalf("%d documents, %d stylesheets", docs.Load(), sheets.Load())
+			}
+		})
+	}
+}
+
+func TestDecodedRevisit(t *testing.T) {
+	prev := content.NativeImages
+	decoder := new(fixtureImages)
+	content.NativeImages = decoder
+	defer func() { content.NativeImages = prev }()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/img" {
+			hits.Add(1)
+			w.Header().Set("Content-Type", "image/avif")
+			w.Header().Set("Cache-Control", "max-age=600")
+			io.WriteString(w, "fixture")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, "<title>%s</title><img src=/img>", r.URL.Path)
+	}))
+	defer srv.Close()
+	var in, out bytes.Buffer
+	enc := json.NewEncoder(&in)
+	for n := 1; n <= 5; n++ {
+		if n == 3 {
+			enc.Encode(request{Type: "trim"})
+		}
+		if n == 5 {
+			enc.Encode(request{Type: "clearCache"})
+		}
+		enc.Encode(request{Type: "layout", RequestID: int64(n), Generation: n, URL: fmt.Sprintf("%s/%d", srv.URL, n), Native: true, Initial: true, Width: 500, Viewport: 300, Scale: 1})
+	}
+	err := service.Serve(t.Context(), &in, &out, fixturePeer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd := bufio.NewReader(&out)
+	for n := 1; n <= 5; n++ {
+		if n == 5 {
+			readFrame(t, rd)
+		}
+		if h, _ := readFrame(t, rd); h.Type != "layout" || h.Title != fmt.Sprintf("/%d", n) {
+			t.Fatalf("step %d: %s %s", n, h.Type, h.Text)
+		}
+	}
+	if hits.Load() != 2 || decoder.calls != 3 {
+		t.Fatalf("fetches %d, decodes %d", hits.Load(), decoder.calls)
+	}
+}

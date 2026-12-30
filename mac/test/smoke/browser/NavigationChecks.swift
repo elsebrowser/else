@@ -1,0 +1,200 @@
+import AppKit
+
+// Two columns, painted serially, so a stalled second tile exposes any partial swap.
+@MainActor
+private final class NavigationPeer: Engine {
+    let processID: pid_t? = nil
+    nonisolated func stopLoading() {}
+    nonisolated func close() {}
+    var pause = false
+    var pauseLayout = false
+    var sendProgress: LoadProgress?
+    var delayed: CheckedContinuation<Void, Never>?
+    var target = 0
+    var redirect: String?
+    var fail = false
+
+    func load(_ request: Request, progress: LoadProgress?) async throws -> Page {
+        func frame(_ fields: String) throws -> Frame {
+            let json = """
+            {"url":"","title":"","back":false,"forward":false,"documentHeight":2048,
+             "top":0,"target":\(target),"scale":\(request.scale),\(fields)}
+            """
+            return try JSONDecoder().decode(Frame.self, from: Data(json.utf8))
+        }
+        if let tile = request.tile {
+            if pause && tile.column == 1 {
+                pause = false
+                await withCheckedContinuation { delayed = $0 }
+            }
+            func box(_ rect: Run.Box) -> String {
+                """
+                {"Min":{"X":\(rect.Min.X),"Y":\(rect.Min.Y)},"Max":{"X":\(rect.Max.X),"Y":\(rect.Max.Y)}}
+                """
+            }
+            let w = tile.pixels.Max.X - tile.pixels.Min.X
+            let h = tile.pixels.Max.Y - tile.pixels.Min.Y
+            let pixels = Data(repeating: 255, count: w * h * 4)
+            return .rgba(pixels, try frame("""
+                "type":"tile","layoutID":\(tile.layoutID),"width":\(w),"height":\(h),"bytes":\(pixels.count),
+                "tile":{"column":\(tile.column),"row":\(tile.row),"tileSize":512,"opaque":true,
+                "css":\(box(tile.css)),"pixels":\(box(tile.pixels))}
+                """))
+        }
+        guard request.type == "layout" else { throw StaleLayout() }
+        if pauseLayout {
+            pauseLayout = false
+            sendProgress = progress
+            await withCheckedContinuation { delayed = $0 }
+        }
+        if fail { throw CocoaError(.fileReadCorruptFile) }
+        var header = try frame("""
+            "type":"layout","layoutID":\(request.generation),"zoom":1,"width":\(request.pixelWidth),
+            "height":\(2048 * request.scale),"documentWidth":\(request.width),
+            "background":[255,255,255,255],"grid":{"columns":2,"rows":4,"tileSize":512}
+            """)
+        header.url = redirect ?? request.url
+        return .layout(header, try TileLayout(header, request: request, session: 1))
+    }
+}
+
+extension Smoke {
+    static func checkLiveInspectors() async throws {
+        let peer = NavigationPeer()
+        let browser = Browser(engine: peer, tiled: true)
+        defer { browser.window.close() }
+        browser.window.setContentSize(CGSize(width: 680, height: 700))
+        browser.toggleDeveloperPanel(self)
+        let panel = browser.panel!
+        panel.sampleWhileVisible(true)
+        defer { panel.sampleWhileVisible(false) }
+        let header = panel.subviews.compactMap { $0 as? NSStackView }.first!
+        let tabs = header.arrangedSubviews.compactMap { $0 as? NSSegmentedControl }.first!
+        func select(_ title: String) {
+            tabs.selectedSegment = (0..<tabs.segmentCount).first { tabs.label(forSegment: $0) == title }!
+            tabs.sendAction(tabs.action, to: tabs.target)
+        }
+        func waitFor(_ ready: () -> Bool) async throws {
+            let deadline = SuspendingClock.now + .seconds(3)
+            while !ready() && SuspendingClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            precondition(ready())
+        }
+        peer.pauseLayout = true
+        browser.openAddress("https://example.invalid/one")
+        try await waitFor { peer.delayed != nil }
+        let send = peer.sendProgress!
+        // The first message arrives before the user selects either panel.
+        send(.consoleLine(SourceView(text: "early\n", spans: [])))
+        select("Network")
+        let panes = panel.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSScrollView }
+        let table = panes.compactMap { $0.documentView as? NSTableView }.first!
+        let text = panes.compactMap { $0.documentView as? NSTextView }.first!
+        precondition(table.numberOfRows == 0)
+        send(.exchange(Exchange(url: "https://example.invalid/one", kind: "Document", error: "",
+                                status: 200, bytes: 12, start: 0, duration: 1)))
+        try await waitFor { table.numberOfRows == 1 }
+        select("Console")
+        precondition(text.string == "early\n")
+        send(.consoleLine(SourceView(text: "later\n", spans: [])))
+        try await waitFor { text.string == "early\nlater\n" }
+        select("Network")
+        precondition(table.numberOfRows == 1 && browser.loading)
+        browser.openAddress("https://example.invalid/two")
+        send(.consoleLine(SourceView(text: "stale", spans: [])))
+        precondition(table.numberOfRows == 0 && browser.loadingConsole.isEmpty)
+        select("Performance")
+        peer.delayed!.resume()
+        try await ready(browser)
+    }
+
+    static func checkNavigationSwap() async throws {
+        try await checkLiveInspectors()
+        let peer = NavigationPeer()
+        let browser = Browser(engine: peer, tiled: true)
+        defer { browser.window.close() }
+        browser.window.setContentSize(CGSize(width: 680, height: 350))
+        browser.window.contentView!.layoutSubtreeIfNeeded()
+        let origin = "https://news.example.invalid"
+        browser.openAddress(origin + "/news")
+        let view = try await ready(browser)
+        view.scroll(CGPoint(x: 0, y: 1050))
+        try await ready(browser)
+        let old = view.tiles!
+        let point = NSPoint(x: browser.scroll.frame.midX, y: browser.scroll.frame.midY)
+        func stall(_ path: String) async throws -> CheckedContinuation<Void, Never> {
+            peer.pause = true
+            peer.delayed = nil
+            browser.follow(origin + path)
+            let deadline = SuspendingClock.now + .seconds(3)
+            while peer.delayed == nil && SuspendingClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            guard let delayed = peer.delayed else { fatalError("No second tile") }
+            CATransaction.flush()
+            return delayed
+        }
+        let obsolete = try await stall("/item")
+        precondition(!view.isHidden && view.tiles === old && old.missing == nil)
+        precondition(view.visibleRect.minY == 1050 && browser.scroll.hitTest(point) == nil)
+        precondition(browser.loadBar.active && browser.window.firstResponder !== view)
+        peer.target = 550
+        let current = try await stall("/comments")
+        obsolete.resume()
+        precondition(view.tiles === old && browser.displayedURL == origin + "/news")
+        precondition(browser.address.stringValue == origin + "/comments")
+        current.resume()
+        try await ready(browser)
+        precondition(view.tiles !== old && old.superview == nil && !view.isHidden)
+        precondition(view.visibleRect.minY == 550 && browser.displayedURL == origin + "/comments")
+        precondition(browser.scroll.hitTest(point) != nil && !browser.loadBar.active)
+        precondition(browser.metrics.navigation != nil)
+        let fade = Browser.navigationTransition()
+        precondition(Browser.reducedMotion ? fade == nil : fade?.type == .fade && fade?.duration == 0.08)
+
+        browser.follow(origin + "/more")
+        precondition(browser.address.stringValue == origin + "/more")
+        browser.stop(self)
+        try await ready(browser)
+        precondition(!view.isHidden && browser.scroll.hitTest(point) != nil)
+        precondition(browser.displayedURL == origin + "/comments")
+        precondition(browser.address.stringValue == browser.displayedURL)
+        // Stop after the layout reply must not reactivate the previous document.
+        peer.target = 0
+        let committed = try await stall("/newest")
+        browser.stop(self)
+        committed.resume()
+        try await ready(browser)
+        precondition(browser.displayedURL == origin + "/newest" && view.visibleRect.minY == 0)
+        precondition(!view.isHidden && !browser.loadBar.active && browser.scroll.hitTest(point) != nil)
+
+        let editing = try await stall("/editing")
+        browser.address.stringValue = "unfinished"
+        editing.resume()
+        try await ready(browser)
+        precondition(browser.address.stringValue == "unfinished")
+
+        peer.redirect = "https://other.invalid/"
+        let redirected = try await stall("/redirect")
+        precondition(browser.displayedURL == origin + "/editing" && view.tiles?.missing == nil)
+        precondition(browser.address.stringValue == origin + "/redirect")
+        redirected.resume()
+        try await ready(browser)
+        precondition(browser.displayedURL == peer.redirect && browser.address.stringValue == peer.redirect)
+        peer.redirect = nil
+        browser.openAddress("https://other.invalid:444/")
+        precondition(view.isHidden && browser.scroll.holdingPage)
+        precondition(browser.address.stringValue == "https://other.invalid:444/")
+        try await ready(browser)
+        precondition(browser.address.stringValue == "https://other.invalid:444/")
+        peer.fail = true
+        browser.follow("https://other.invalid/missing")
+        precondition(view.isHidden && browser.scroll.holdingPage)
+        precondition(browser.address.stringValue == "https://other.invalid/missing")
+        let deadline = SuspendingClock.now + .seconds(3)
+        while browser.loading && SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(!browser.scroll.holdingPage && browser.scroll.documentView === browser.page)
+        precondition(browser.address.stringValue == "https://other.invalid/missing")
+    }
+}

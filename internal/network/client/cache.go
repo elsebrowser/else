@@ -1,0 +1,356 @@
+package client
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+	"weak"
+
+	"github.com/elsebrowser/else/internal/network/cache"
+)
+
+// The response headers and encoded body are immutable after publication.
+type cacheKey struct {
+	partition, kind, address, accept, variant string
+	// Zero denotes an explicitly public response. Even an empty Cookie
+	// header has a nonzero digest, keeping anonymous variants separate.
+	cookies [sha256.Size]byte
+}
+
+func (k cacheKey) public() cacheKey {
+	k.cookies = [sha256.Size]byte{}
+	return k
+}
+
+type cacheEntry struct {
+	ref     *cacheRef
+	decoded decodedImage
+	header  http.Header
+	body    []byte
+	until   time.Time
+	used    uint64
+	size    int
+	encoded int64 // original transfer body size for scripts
+}
+
+type httpCache struct {
+	mu           sync.Mutex
+	entries      map[cacheKey]*cacheEntry
+	budget, used int
+	decodedBytes int
+	tick         uint64
+}
+
+func (c *Client) SetCache(enabled, reload bool) {
+	c.reload = reload
+	if !enabled {
+		if c.cache != nil {
+			c.cache.clear()
+		}
+		c.cache = nil
+	} else if c.cache == nil {
+		c.cache = &httpCache{entries: make(map[cacheKey]*cacheEntry), budget: 16 << 20}
+	}
+}
+
+func (c *httpCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.entries)
+	c.used, c.decodedBytes = 0, 0
+}
+
+func (c *httpCache) drop(k cacheKey) {
+	if e := c.entries[k]; e != nil {
+		c.used -= e.size
+		c.decodedBytes -= e.decoded.bytes
+		delete(c.entries, k)
+	}
+}
+
+func (c *httpCache) put(k cacheKey, h http.Header, data []byte, until time.Time, encoded int64) *cacheRef {
+	// Only the live response (including a 304) can update the cookie jar.
+	// Header.Clone shares one backing array, so clear the values as well.
+	h = h.Clone()
+	for _, name := range []string{"Set-Cookie", "Set-Cookie2"} {
+		clear(h.Values(name))
+		h.Del(name)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Never leave overlapping public and cookie-specific versions.
+	if k == k.public() {
+		for other := range c.entries {
+			if other.public() == k {
+				c.drop(other)
+			}
+		}
+	} else {
+		c.drop(k.public())
+		c.drop(k)
+	}
+	size := len(k.cookies) + len(data) + len(k.address) + len(k.partition) + len(k.kind) + len(k.accept) + len(k.variant)
+	for name, values := range h {
+		size += len(name)
+		for _, v := range values {
+			size += len(v)
+		}
+	}
+	if size > c.budget {
+		return nil
+	}
+	for c.used+size > c.budget || len(c.entries) >= 256 {
+		var oldest cacheKey
+		var min uint64
+		for key, e := range c.entries {
+			if min == 0 || e.used < min {
+				min, oldest = e.used, key
+			}
+		}
+		c.drop(oldest)
+	}
+	c.tick++
+	ref := &cacheRef{cache: weak.Make(c), key: k}
+	c.entries[k] = &cacheEntry{ref: ref, header: h, body: data, until: until, encoded: encoded, used: c.tick, size: size}
+	c.used += size
+	return ref
+}
+
+func (k *cacheKey) cachePolicy(h http.Header, now time.Time) (time.Time, bool) {
+	until, shared, ok := cache.Policy(h, now)
+	if shared {
+		*k = k.public()
+	}
+	return until, ok
+}
+
+// A history entry retains the rendered page even when HTTP freshness
+// expires. Never retain a no-store document or cross a cookie change.
+func historyCookies(resp *http.Response) [sha256.Size]byte {
+	if resp.Request == nil || strings.Contains(strings.ToLower(strings.Join(resp.Header.Values("Cache-Control"), ",")), "no-store") {
+		return [sha256.Size]byte{}
+	}
+	return sha256.Sum256([]byte(resp.Request.Header.Get("Cookie")))
+}
+
+func (c *Client) HistoryCookiesMatch(u *url.URL, saved [sha256.Size]byte) bool {
+	return c.cookiesMatch(u, saved, c.previous != nil && originKey(c.previous) != originKey(u))
+}
+
+func (c *Client) cookiesMatch(u *url.URL, saved [sha256.Size]byte, crossed bool) bool {
+	req := &http.Request{URL: u, Method: http.MethodGet, Header: make(http.Header)}
+	if c.cookies != nil {
+		c.cookieMu.Lock()
+		if c.loadCookies != nil && c.loadCookies(u) != nil {
+			c.cookieMu.Unlock()
+			return false
+		}
+		req, _ = c.cookies.withCookies(req, crossed)
+		c.cookieMu.Unlock()
+	}
+	return sha256.Sum256([]byte(req.Header.Get("Cookie"))) == saved
+}
+
+type cacheTransport struct {
+	http.RoundTripper
+	cache     *httpCache
+	top, kind string
+	record    func(*cacheRef)
+	reload    bool
+	diskDir   string
+	script    *scriptTransfer
+}
+
+type cachedBody struct {
+	io.ReadCloser
+	revalidated bool
+}
+
+func (e *cacheEntry) response(req *http.Request, h http.Header, checked bool) *http.Response {
+	return &http.Response{StatusCode: 200, Status: "200 OK", Request: req, Header: h.Clone(),
+		ContentLength: int64(len(e.body)), Body: &cachedBody{io.NopCloser(bytes.NewReader(e.body)), checked}}
+}
+
+// Key the small supported set even before Vary is known. Keep absence,
+// empty values and repeated fields distinct. Other Vary fields bypass storage.
+func requestVariant(h http.Header) string {
+	var b strings.Builder
+	for _, name := range []string{"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", "Accept-Encoding"} {
+		for _, value := range h.Values(name) {
+			b.WriteString(name)
+			b.WriteByte(0)
+			b.WriteString(value)
+			b.WriteByte(0)
+		}
+	}
+	return b.String()
+}
+
+func (t cacheTransport) reuse(e *cacheEntry, req *http.Request, h http.Header, validated bool) *http.Response {
+	if t.script != nil {
+		t.script.cached = true
+		t.script.revalidated = validated
+		t.script.encoded = e.encoded
+	}
+	return e.response(req, h, validated)
+}
+
+func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c := t.cache
+	if req.Method != http.MethodGet {
+		// A submission may change related URLs in the same tab.
+		c.clear()
+		return t.RoundTripper.RoundTrip(req)
+	}
+	if req.URL.User != nil || req.Header.Get("Authorization") != "" ||
+		req.Header.Get("Range") != "" || req.Header.Get("Cache-Control") != "" {
+		return t.RoundTripper.RoundTrip(req)
+	}
+	address := *req.URL
+	address.Fragment, address.RawFragment = "", ""
+	partition := t.top
+	if t.kind == "Document" {
+		partition = originKey(req.URL)
+	}
+	key := cacheKey{
+		partition: partition, kind: t.kind, address: address.String(), accept: req.Header.Get("Accept"),
+		variant: requestVariant(req.Header),
+		cookies: sha256.Sum256([]byte(strings.Join(req.Header.Values("Cookie"), "\n"))),
+	}
+	file := t.file(req, key)
+	c.mu.Lock()
+	old := c.entries[key]
+	if old == nil {
+		old = c.entries[key.public()]
+	}
+	if old == nil && file != "" {
+		c.mu.Unlock()
+		old = file.read()
+		c.mu.Lock()
+	}
+	outbound := req
+	if old != nil {
+		if !t.reload && time.Now().Before(old.until) {
+			c.tick++
+			old.used = c.tick
+			c.mu.Unlock()
+			if t.record != nil {
+				t.record(old.ref)
+			}
+			return t.reuse(old, req, old.header, false), nil
+		}
+		outbound = req.Clone(req.Context())
+		tag, modified := old.header.Get("ETag"), old.header.Get("Last-Modified")
+		if tag != "" {
+			outbound.Header.Set("If-None-Match", tag)
+		}
+		if modified != "" {
+			outbound.Header.Set("If-Modified-Since", modified)
+		}
+		if tag == "" && modified == "" {
+			old = nil
+		}
+	}
+	c.mu.Unlock()
+	if t.reload {
+		if outbound == req {
+			outbound = req.Clone(req.Context())
+		}
+		outbound.Header.Set("Cache-Control", "no-cache")
+	}
+	start := time.Now()
+	var resp *http.Response
+	var err error
+	if t.script != nil {
+		resp, err = countTransfer(t.RoundTripper, outbound, &t.script.encoded)
+	} else {
+		resp, err = t.RoundTripper.RoundTrip(outbound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.drop(key)
+	c.drop(key.public())
+	c.mu.Unlock()
+	if file != "" {
+		os.Remove(string(file))
+	}
+	if resp.StatusCode == http.StatusNotModified && old != nil {
+		resp.Body.Close()
+		h := old.header.Clone()
+		h.Del("Age")
+		h.Del("Date")
+		for _, name := range []string{"Cache-Control", "Expires", "Last-Modified", "Date", "Age", "ETag", "Vary", "Set-Cookie", "Set-Cookie2", "Content-Type", "X-Content-Type-Options", "Content-Security-Policy", "Access-Control-Allow-Origin", "Cross-Origin-Resource-Policy"} {
+			if vs := resp.Header.Values(name); len(vs) > 0 {
+				h[http.CanonicalHeaderKey(name)] = vs
+			}
+		}
+		if until, ok := key.cachePolicy(h, start); ok && t.script.check(old.body) {
+			file.write(h, old.body, until, old.encoded)
+			ref := c.put(key, h, old.body, until, old.encoded)
+			// The validator confirmed the same bytes. Only carry pixels
+			// forward within the same public or cookie-specific variant.
+			if ref != nil && old.ref != nil && old.ref.key == key && old.decoded.img != nil {
+				ref.Store(old.decoded.width, old.decoded.img)
+			}
+			if t.record != nil {
+				t.record(ref)
+			}
+		}
+		return t.reuse(old, req, h, true), nil
+	}
+	if resp.StatusCode == http.StatusOK && !isChallenge(resp) && resp.ContentLength <= int64(c.budget) {
+		if until, ok := key.cachePolicy(resp.Header, start); ok {
+			resp.Body = &captureBody{file: file, script: t.script, ReadCloser: resp.Body, cache: c, key: key, record: t.record, header: resp.Header.Clone(), until: until}
+		}
+	}
+	return resp, nil
+}
+
+// Capture only what the caller actually reads. Truncated responses
+// and downloads closed before EOF never enter the cache.
+type captureBody struct {
+	file   diskFile
+	script *scriptTransfer
+	io.ReadCloser
+	cache  *httpCache
+	record func(*cacheRef)
+	key    cacheKey
+	header http.Header
+	until  time.Time
+	data   []byte
+}
+
+func (b *captureBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if b.cache != nil {
+		if len(b.data)+n > b.cache.budget {
+			b.cache = nil
+			b.data = nil
+			return n, err
+		}
+		b.data = append(b.data, p[:n]...)
+		if err == io.EOF && b.script.check(b.data) {
+			var encoded int64
+			if b.script != nil {
+				encoded = b.script.encoded
+			}
+			b.file.write(b.header, b.data, b.until, encoded)
+			ref := b.cache.put(b.key, b.header, bytes.Clone(b.data), b.until, encoded)
+			if b.record != nil {
+				b.record(ref)
+			}
+		}
+		if err != nil {
+			b.cache = nil
+		}
+	}
+	return n, err
+}

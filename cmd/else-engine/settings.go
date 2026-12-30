@@ -1,0 +1,56 @@
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"fmt"
+	"html/template"
+	"strings"
+	"sync"
+
+	"github.com/elsebrowser/else/internal/lib/ipc"
+	"github.com/elsebrowser/else/internal/lib/policy"
+	"github.com/elsebrowser/else/internal/lib/weburl"
+)
+
+//go:embed settings.html
+var settingsHTML string
+
+var settingsTemplate = sync.OnceValue(func() *template.Template {
+	return template.Must(template.New("settings").Funcs(template.FuncMap{"downloadSize": downloadSize}).Parse(settingsHTML))
+})
+
+func downloadSize(n int64) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d B", n)
+	}
+	size := float64(n) / 1000
+	for _, unit := range []string{"KB", "MB", "GB", "TB"} {
+		if size < 1000 || unit == "TB" {
+			return fmt.Sprintf("%.1f %s", size, unit)
+		}
+		size /= 1000
+	}
+	return ""
+}
+
+func settingsPage(r *request) ([]byte, error) {
+	state := ipc.Settings{RememberHistory: true}
+	if r.Settings != nil {
+		state = *r.Settings
+	}
+	rules := policy.AdditionalRules()
+	if state.DenyRules != nil {
+		rules = strings.Join(state.DenyRules, "\n")
+	}
+	var page bytes.Buffer
+	err := settingsTemplate().Execute(&page, struct {
+		ipc.Settings
+		TrustedFontsOnly  bool
+		Blocking          bool
+		CrossSiteBlocking bool
+		Hosts             string
+		Rules             string
+	}{state, r.TrustedFontsOnly, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
+	return page.Bytes(), err
+}

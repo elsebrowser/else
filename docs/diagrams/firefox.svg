@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="224" viewBox="0 0 760 224" role="img" aria-labelledby="title desc">
+<title id="title">Firefox page pipeline</title><desc id="desc">Gecko serialises drawing instructions for WebRender. Fission separates sites.</desc>
+<rect width="760" height="224" rx="14" fill="#f6f8fb"/>
+<g font-family="Helvetica Neue,Arial,sans-serif" text-anchor="middle">
+<text x="380" y="29" font-size="20" font-weight="700" fill="#122b45">Firefox</text>
+<text x="112" y="56" font-size="11" font-weight="700" fill="#2261a0">NETWORK</text>
+<text x="380" y="56" font-size="11" font-weight="700" fill="#086957">PAGE</text>
+<text x="648" y="56" font-size="11" font-weight="700" fill="#774294">GRAPHICS</text>
+<rect x="18" y="81" width="188" height="78" rx="9" fill="#e4efff" stroke="#9ebfe4"/>
+<rect x="554" y="81" width="188" height="78" rx="9" fill="#f2eafa" stroke="#cdb1df"/>
+<text x="112" y="116" font-size="16" font-weight="700" fill="#162e49">Necko</text>
+<text x="112" y="138" font-size="13" font-weight="400" fill="#34465e">Parent and socket roles</text>
+<text x="648" y="116" font-size="16" font-weight="700" fill="#162e49">WebRender</text>
+<text x="648" y="138" font-size="13" font-weight="400" fill="#34465e">Scene rendering</text>
+<path d="M212 120h38m-7 -6 7 6 -7 6" fill="none" stroke="#60778e" stroke-width="2" stroke-linecap="round"/>
+<path d="M508 120h38m-7 -6 7 6 -7 6" fill="none" stroke="#60778e" stroke-width="2" stroke-linecap="round"/>
+<rect x="258" y="70" width="244" height="100" rx="9" fill="#dcf4ed" stroke="#80c4b0"/>
+<text x="380" y="94" font-size="13" font-weight="500" fill="#146353">Content process</text>
+<text x="380" y="122" font-size="16" font-weight="700" fill="#114f43">Gecko + SpiderMonkey</text>
+<text x="380" y="146" font-size="14" font-weight="400" fill="#34465e">DOM and layout</text>
+<text x="380" y="207" font-size="14" font-weight="400" fill="#34465e">Gecko serialises drawing instructions for WebRender. Fission separates sites.</text>
+</g></svg>

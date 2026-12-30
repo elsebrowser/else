@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Settings</title>
+<style>
+body { margin:0; background:#faf7ef; color:#153d40; font:16px/1.5 sans-serif }
+main { max-width:660px; margin:0 auto; padding:32px 20px 56px }
+h1 { font: bold 46px/1.1 serif; margin:0 }
+h2 { font: bold 14px monospace; letter-spacing:1px; color:#a34028; margin:28px 0 10px }
+section { background:#fffefa; border:1px solid #dedfd4; border-radius:14px; padding:0 20px }
+article { padding:18px 0 }
+article + article { border-top:1px solid #dedfd4 }
+h3 { font-size:18px; margin:0 0 8px }
+p { margin:6px 0; color:#456966; font-size:15px }
+label { display:flex; align-items:center; gap:8px; margin:8px 0 }
+input[type=checkbox] { margin:0; flex-shrink:0 }
+input[type=search], input[type=text] { display:block; width:100%; box-sizing:border-box; font:16px sans-serif; padding:8px; border:1px solid #b2c4bd; border-radius:6px }
+.cookie { overflow-wrap:anywhere }
+.cookie h3 { margin:0 }
+.cookie p { margin:3px 0 }
+.cookie small { color:#456966 }
+button { font:14px sans-serif; color:#174a4b; background:#e3efea; border:0; border-radius:7px; padding:8px 12px; margin:6px 4px 0 0 }
+button:disabled { color:#717973; background:#efefea }
+h4 { margin:16px 0 4px }
+textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace }
+</style>
+<body>
+<main>
+{{with .Cookies}}
+<h1>Cookies</h1>
+<button type="button" name="general">All settings</button>
+<h2>COOKIE STORAGE</h2>
+<section>
+<article>
+<label><input type="checkbox" name="allowCookies" {{if .Allowed}}checked{{end}}> Allow cookies</label>
+<p>Saved cookies are encrypted on this device. Session cookies expire when their tab closes. Turning off cookies clears both.</p>
+<button type="button" name="clearCookies" {{if not .Allowed}}disabled{{end}}>Clear cookies</button>
+</article>
+{{if .Allowed}}
+<article>
+<h3>Find a cookie</h3>
+<input type="search" name="cookieQuery" aria-label="Filter by website or name" placeholder="Website or cookie name" value="{{.Query}}">
+<button type="button" name="filterCookies">Search</button>
+<button type="button" name="resetCookies">Show all</button>
+<button type="button" name="refreshCookies">Refresh</button>
+<p>{{.Status}}</p>
+{{if .Issue}}<p>{{.Issue}}</p>{{end}}
+{{if or .Previous .Next}}
+<button type="button" name="previousCookies" {{if not .Previous}}disabled{{end}}>Previous</button>
+<button type="button" name="nextCookies" {{if not .Next}}disabled{{end}}>Next</button>
+{{end}}
+</article>
+{{range .Rows}}
+<article class="cookie">
+<h3>{{.Site}}</h3>
+<p><strong>{{.Name}}</strong> · {{.Storage}}</p>
+<small>{{if .Domain}}Domain {{.Domain}}{{else}}Host only{{end}} · Path {{.Path}} · Secure{{if .HTTPOnly}} · HttpOnly{{end}}{{if .Strict}} · SameSite Strict{{end}}</small>
+<div><button type="button" name="removeCookie-{{.ID}}">Remove</button></div>
+</article>
+{{end}}
+{{end}}
+</section>
+{{else}}
+<h1>Settings</h1>
+<h2>GENERAL</h2>
+<section>
+<article>
+<h3>Windows and tabs</h3>
+<label><input type="checkbox" name="saveSessions" {{if .SaveSessions}}checked{{end}}> Save window sessions</label>
+<label><input type="checkbox" name="restore" {{if .Restore}}checked{{end}} {{if not .SaveSessions}}disabled{{end}}> Restore on launch</label>
+<p>Save window positions, tab order and reading positions. Website zoom is remembered separately.</p>
+<button type="button" name="forgetSession" {{if not .CanForget}}disabled{{end}}>Forget saved session…</button>
+</article>
+<article>
+<h3>History</h3>
+<label><input type="checkbox" name="rememberHistory" {{if .RememberHistory}}checked{{end}}> Remember history</label>
+<p>Keep up to 250 recent pages, including query strings that may contain private information. History skips form results and addresses with fragments. Saved sessions also skip addresses with queries.</p>
+<button type="button" name="clearHistory" {{if not .CanClearHistory}}disabled{{end}}>Clear history…</button>
+</article>
+<article>
+<h3>Browsing data</h3>
+<p>Clearing browsing data leaves open pages and favourites in place.</p>
+<button type="button" name="cookies">Manage cookies</button>
+<button type="button" name="clearCache">Clear HTTP cache</button>
+<button type="button" name="clearData">Clear browsing data…</button>
+</article>
+</section>
+<h2>SECURITY</h2>
+<section>
+{{with .LibraryStats}}
+<article>
+<h3>JavaScript cache</h3>
+<strong>{{downloadSize .SavedBytes}} saved (estimated)</strong> · Requests avoided {{.Reused}}
+<p>Downloads {{.Downloaded}} · Revalidated {{.Revalidated}}</p>
+{{if or .Verified .Blocked}}
+<p>Release hashes verified {{.Verified}} · Hash mismatches blocked {{.Blocked}}</p>
+{{end}}
+<p>Savings use the original download size. Revalidated scripts still require a server request. Totals cover regular tabs since you last cleared browsing data.</p>
+</article>
+{{end}}
+<article>
+<h3>Domain blocking</h3>
+<label><input type="checkbox" name="blocking" {{if .Blocking}}checked{{end}}> Block advertising and tracking domains</label>
+<p>Else uses a bundled copy of EasyList and the rules below. Changes apply on the next page load. You can still visit these sites directly.</p>
+</article>
+<article>
+<h3>Additional rules</h3>
+<p>Enter one rule per line. Changes apply to all sites, including private tabs, after reload.</p>
+<h4>Deny list</h4>
+<p>With domain blocking enabled, block resources from these hosts and their subdomains. Add a path to limit a rule. An asterisk matches one path segment. Removing a rule leaves EasyList in effect.</p>
+<textarea name="denyRules" rows="8" aria-label="Deny list">{{.Rules}}</textarea>
+<h4>Allow list for challenge domains</h4>
+<p>Allow classic scripts and isolated frames from these exact HTTPS hosts. Listed frames may also load classic scripts, stylesheets, images and fonts from listed hosts without cookies. Scripts run with the privileges of the page or frame that loads them. Domain blocking and the page’s security policy still apply.</p>
+<textarea name="challengeHosts" rows="4" aria-label="Challenge domains">{{.Hosts}}</textarea>
+<button type="button" name="applyRules">Apply both lists</button>
+<button type="button" name="resetRules">Reset both to defaults</button>
+</article>
+<article>
+<h3>Fonts</h3>
+<label><input type="checkbox" name="trustedFontsOnly" {{if .TrustedFontsOnly}}checked{{end}}> Use trusted fonts only</label>
+<p>Use only fonts included with Else or macOS. Some icons may disappear and page layouts may change. Reload open pages to apply this change.</p>
+</article>
+<article>
+<h3>Cross-site requests</h3>
+<label><input type="checkbox" name="crossSiteBlocking" {{if .CrossSiteBlocking}}checked{{end}}> Block cross-site scripts and fetch</label>
+<p>Turn off to allow classic scripts from other sites to run with the page’s privileges and to allow cross-site reads with CORS approval. Domain blocking, page security policies and frame restrictions still apply. Reload pages to apply this change, including in private tabs.</p>
+</article>
+</section>
+<h2>DEVELOPER</h2>
+<section>
+<article>
+<h3>User-Agent override</h3>
+<input type="text" name="userAgent" aria-label="User-Agent override" placeholder="Use Else’s default User-Agent" value="{{.UserAgent}}">
+<button type="button" name="applyAgent">Apply</button>
+<button type="button" name="resetAgent">Reset</button>
+<p>Reload to use this value for HTTP requests and navigator.userAgent on all sites, including private tabs. A distinctive string can make you easier to identify.</p>
+</article>
+<article>
+<label><input type="checkbox" name="traceAPIs" {{if .TraceAPIs}}checked{{end}}> Trace browser API access in Console</label>
+<p>Reload to trace selected API checks, calls, return types and synchronous exceptions. Arguments and return values stay private. In development builds with local logging enabled, regular tabs also save redacted HTML and script excerpts in log/responses. Tracing can affect script behaviour.</p>
+</article>
+</section>
+{{end}}
+</main>
+</body>
+</html>

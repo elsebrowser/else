@@ -1,0 +1,9 @@
+! Generic and single-domain element hiding rules (EasyList syntax).
+##.ad-slot
+###ad-slot
+##.ad-unit
+##.ad-wrapper
+##.ad-container
+##.ad-placeholder
+##ins.adsbygoogle
+##div[data-ad-slot]

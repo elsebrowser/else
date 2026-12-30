@@ -1,0 +1,24 @@
+body {
+  margin: 32px auto;
+  padding: 0 24px;
+  max-width: 720px;
+  font-family: serif;
+  font-size: 18px;
+  line-height: 1.6;
+  color: #292824;
+  background-color: #fcfbf8;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: sans-serif;
+  line-height: 1.25;
+  color: #243632;
+  margin: 1.5em 0 0.5em;
+}
+h1 { font-size: 36px; margin-top: 0; }
+h2 { font-size: 26px; }
+a { color: #126459; }
+blockquote { border-left: 3px solid #88a399; margin: 1em 0; padding-left: 18px; color: #505d56; }
+pre, code { font-family: monospace; font-size: 15px; background-color: #efeee9; }
+pre { padding: 16px; white-space: pre-wrap; }
+img { max-width: 100%; }
+td, th { padding: 6px; border: 1px solid #d8d6cf; }

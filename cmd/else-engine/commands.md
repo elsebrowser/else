@@ -1,0 +1,69 @@
+# Else commands
+
+Press **⌘L** and type `!` to see the commands. Keep typing to narrow the list,
+or use the arrow keys to choose one. Press **Return** to run it, **Tab** to
+complete its name or **Escape** to dismiss the suggestions.
+
+## !help
+
+Show the command list above the current page. Click a command to run it.
+Press **Escape** or click the close button to dismiss a result.
+Type `about:commands` to open this full guide offline.
+
+## !cookies
+
+Open the Cookies section of Settings in a new tab. Search by site or cookie
+name and remove individual cookies. Cookie values stay hidden.
+
+## !count
+
+Run `!count` to count the entire rendered page, including text below the
+visible area. Select a passage first to count just that selection.
+
+The result stays at the top of the page until you close it, run another
+command or navigate away. It shows paragraphs, words, letters, all characters
+and estimated reading time at 200 words per minute.
+
+Each nonempty text block counts as a paragraph, including headings and list
+items. Wrapping onto another line doesn’t add a paragraph. Letters exclude
+spaces, digits and punctuation.
+
+## !favourites
+
+Open `about:favourites` in the current tab. Search by title or address.
+Click a site to open it or choose **Remove** to take it off the list.
+
+Click the star beside the address or press **⌘D** to add or remove a favourite.
+
+## !history
+
+Search saved browsing history by title or address. Click a page to revisit it
+or choose **Remove** to forget that entry. Private visits are never recorded.
+
+## !images
+
+Browse thumbnails and dimensions of images already loaded on the page. Click
+a thumbnail to open its web address. Scroll the page to load lazy images,
+then run the command again.
+
+## !links
+
+Browse the links on the current page. Each address appears once. Select a
+link and choose **Open** to follow it.
+
+Try `!links github.com` to show only addresses containing `github.com`.
+Clear the filter to see all links again.
+
+## !remind
+
+Try `!remind 2h Read this` or `!remind 15m`. Use **m** for minutes, **h** for
+hours or **d** for days. Click the macOS notification to reopen the page.
+Use `!remind` to see or cancel pending reminders.
+
+macOS stores the full address with the local notification. Else asks before
+saving a private page or an address containing a query or fragment.
+
+## !settings
+
+Open `about:settings` in a new tab to manage history, session restoration,
+cookies and domain blocking. You can also press **⌘,**.

@@ -1,0 +1,124 @@
+package engine
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/elsebrowser/else/internal/lib/content"
+	"github.com/elsebrowser/else/internal/script/protocol"
+)
+
+func TestBrowserInterfaceTags(t *testing.T) {
+	const js = `
+ const objects = [crypto, performance, new PerformanceObserver(()=>{}),new TextEncoder(),new TextDecoder(),
+ new URL("https://example.org/"),new BroadcastChannel("demo"),new Blob(),new ReadableStream(),
+ new ReadableStream().getReader(),new XMLHttpRequest(),new XMLHttpRequest().upload];
+ const names = ["Crypto","Performance","PerformanceObserver","TextEncoder","TextDecoder","URL","BroadcastChannel",
+ "Blob","ReadableStream","ReadableStreamDefaultReader","XMLHttpRequest","XMLHttpRequestUpload"];
+ for(const [i,obj] of objects.entries()){
+  if(Object.prototype.toString.call(obj)!=="[object "+names[i]+"]"||!(obj instanceof globalThis[names[i]])) throw Error(names[i]);
+  const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(obj),Symbol.toStringTag);
+  if(!d?.configurable||d.enumerable||d.writable)throw Error("tag "+names[i]);
+ }
+ const fake=new Float32Array(1);
+ Object.defineProperty(fake,Symbol.toStringTag,{value:"Uint8Array"});
+ for(const [v,name,code] of [[fake,"TypeMismatchError",17],[new DataView(new ArrayBuffer(8)),"TypeMismatchError",17],
+ [new Uint8Array(65537),"QuotaExceededError",22]]){
+  try{crypto.getRandomValues(v);throw Error("accepted "+name)}
+  catch(e){if(!(e instanceof DOMException)||e.name!==name||e.code!==code)throw e}
+ }
+ const a=new Uint8ClampedArray(65536);
+ if(crypto.getRandomValues(a)!==a)throw Error("identity");
+ console.log("ok");`
+	logged, reported, _ := workerPage(t, js, nil)
+	if !slices.Equal(logged, []string{"ok"}) || len(reported) != 0 {
+		t.Fatal(logged, reported)
+	}
+}
+
+func TestBrowserNavigationTiming(t *testing.T) {
+	const js = `
+ const nav=performance.getEntriesByType("navigation")[0];
+ if(!(nav instanceof PerformanceNavigationTiming)||!(nav instanceof PerformanceResourceTiming)||
+ nav.name!==location.href||nav.type!=="reload"||nav.responseStatus!==403||nav.responseStart!==2||nav.responseEnd!==5||
+ nav.decodedBodySize!==30||nav.loadEventEnd!==0||nav.encodedBodySize!==20||nav.transferSize!==320||nav.nextHopProtocol!=="h2"||
+ nav.connectStart!==1||nav.secureConnectionStart!==1||nav.requestStart!==2||nav.redirectCount!==0)throw Error(JSON.stringify(nav));
+ const old=performance.timing, zero=performance.timeOrigin;
+ if(old.fetchStart!==zero||old.domainLookupStart!==zero||old.connectStart!==zero+1||old.redirectStart!==0||old.loadEventEnd!==0)throw Error(JSON.stringify(old));
+ if(!PerformanceObserver.supportedEntryTypes.includes("navigation"))throw Error("unsupported");
+ const collect=list=>console.log(list.getEntriesByType("navigation").length);
+ new PerformanceObserver(collect).observe({type:"navigation",buffered:true});
+ window.onload=()=>{if(nav.loadEventEnd!==0||nav.domInteractive<5||nav.domComplete<nav.domContentLoadedEventEnd)throw Error("load order")};
+ setTimeout(()=>{
+ if(nav.duration!==nav.loadEventEnd||nav.loadEventEnd<nav.loadEventStart||nav.loadEventStart<nav.domComplete||
+ performance.timing.responseEnd!==performance.timeOrigin+5)throw Error("duration");
+ new PerformanceObserver(collect).observe({type:"navigation",buffered:true});
+ },0);`
+	w := protocol.Window{URL: "https://example.org/demo", Navigation: content.NavigationTiming{Start: time.Now().UnixMilli() - 10, ConnectStart: 1, SecureConnectionStart: 1, ConnectEnd: 2, RequestStart: 2, ResponseStart: 2, ResponseEnd: 5, BodySize: 30, EncodedSize: 20, TransferSize: 320, Secure: true, Protocol: "h2", Status: 403, Type: "reload"}}
+	var logs []string
+	_, err := Start(t.Context(), protocol.Inline([]string{js}), nil, w, func(e error) { t.Error(e) }, func(n protocol.Note) { logs = append(logs, n.Text) }, nil)
+	if err != nil || !slices.Equal(logs, []string{"1", "1"}) {
+		t.Fatal(err, logs)
+	}
+}
+
+func TestBrowserXHRUploadAndTimeout(t *testing.T) {
+	const js = `
+ const x=new XMLHttpRequest(), y=new XMLHttpRequest();
+ if(x.timeout!==0||x.upload!==x.upload||!(x.upload instanceof XMLHttpRequestEventTarget))throw Error("defaults");
+ for(const name of ["loadstart","progress","load","loadend"]) x.upload["on"+name]=e=>console.log(name+" "+e.loaded+"/"+e.total);
+ x.onload=()=>console.log("done");
+ x.open("POST","/upload");x.send("Aé");
+ y.open("POST","/timeout");y.timeout=2;
+ y.upload.ontimeout=()=>console.log("upload timeout");
+ y.ontimeout=()=>console.log("timeout "+y.status);
+ y.send("x");`
+	var logs []string
+	_, err := Start(t.Context(), protocol.Inline([]string{js}), nil, protocol.Window{URL: "https://example.org/", FetchLimit: 4}, func(e error) { t.Error(e) }, func(n protocol.Note) { logs = append(logs, n.Text) }, func(q protocol.FetchRequest) *content.FetchResponse {
+		if q.URL == "/timeout" {
+			if q.TimeoutMS != 2 {
+				t.Error(q)
+			}
+			time.Sleep(5 * time.Millisecond)
+		} else if string(q.Body) != "Aé" {
+			t.Error(q)
+		}
+		return &content.FetchResponse{Status: 200, URL: q.URL}
+	})
+	if err != nil || !slices.Equal(logs, []string{"loadstart 0/3", "progress 3/3", "load 3/3", "loadend 3/3", "done", "upload timeout", "timeout 0"}) {
+		t.Fatal(err, logs)
+	}
+}
+
+func TestBrowserStreamPipes(t *testing.T) {
+	logged, reported, _ := workerPage(t, `
+ (async()=>{
+ const b=new Blob(["Aé"]), [a,c]=b.stream().tee();
+ const out=[];
+ await a.pipeTo(new WritableStream({write(bytes){out.push(...bytes)},close(){out.push("closed")}}));
+ if(a.locked||out.join()!=="65,195,169,closed")throw Error("sink "+out);
+ const r=c.getReader(); (await r.read()).value[0]=90;
+ if(!(await r.read()).done||await b.text()!=="Aé")throw Error("blob changed");
+ let reasons;
+ const [left,right]=new ReadableStream({cancel(r){reasons=r}}).tee();
+ await Promise.all([right.cancel(2),left.cancel(1)]);
+ if(reasons.join()!=="1,2")throw Error("cancel");
+ let error;
+ const failed=new ReadableStream({start(c){c.error("bad")}});
+ const sink=new WritableStream({abort(e){error=e}});
+ try{await failed.pipeTo(sink); throw Error("resolved")}catch(e){if(e!=="bad"||error!==e||sink.locked||failed.locked)throw e}
+ let stopped;
+ const src=new ReadableStream({start(c){c.enqueue(1)},cancel(e){stopped=e}});
+ try{await src.pipeTo(new WritableStream({write(){throw "stop"}}))}catch(e){if(e!=="stop"||stopped!==e)throw e}
+ const controller=new AbortController(), blocked=new ReadableStream(), dest=new WritableStream();
+ const p=blocked.pipeTo(dest,{signal:controller.signal,preventCancel:true});
+ controller.abort("quit");
+ try{await p;throw Error("abort")}catch(e){if(e!=="quit"||blocked.locked||dest.locked)throw e}
+ console.log("ok");
+ })().catch(e=>console.error(String(e)));
+ `, nil)
+	if !slices.Equal(logged, []string{"ok"}) || len(reported) > 0 {
+		t.Fatal(logged, reported)
+	}
+}

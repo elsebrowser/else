@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="742" viewBox="0 0 960 742" role="img" aria-labelledby="title description">
+<title id="title">Else on macOS — process and sandbox boundaries</title>
+<desc id="description">The UI and EngineService occupy separate App Sandbox containers. EngineService starts a network-enabled Go supervisor per tab. WorkerService runs outside App Sandbox and launches the renderer, JavaScript worker and media helper under separate restrictions. The supervisor reads renderer stderr through a fourth pipe. WorkerService never reads or logs those bytes.</desc>
+<defs>
+ <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#305b8e"/></marker>
+ <marker id="control" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a66218"/></marker>
+ <style>
+ text{font-family:"Helvetica Neue",Arial,sans-serif;font-size:17px;fill:#29425c}
+ .title{font-size:23px;font-weight:700;fill:#142e48}
+ .tag{font-size:14px;letter-spacing:1.2px;font-weight:700;fill:#245d96}
+ .amber{fill:#8b4b0e}.green{fill:#086654}
+ .small{font-size:15px}.bold{font-weight:600}
+ .pipe,.launch{fill:none;stroke:#305b8e;stroke-width:2.4;marker-end:url(#arrow);marker-start:url(#arrow)}
+ .launch{stroke:#a66218;stroke-dasharray:6 5;marker-start:url(#control);marker-end:url(#control)}
+ </style>
+</defs>
+<rect width="960" height="742" rx="16" fill="#f6f8fb"/>
+<rect x="22" y="22" width="551" height="118" rx="12" fill="#e5effd" stroke="#91b4de"/>
+<text x="44" y="51" class="tag">APP SANDBOX  ·  UI CONTAINER</text>
+<text x="44" y="85" class="title">Else.app</text>
+<text x="44" y="115">Native UI, Downloads and private browser storage</text>
+<rect x="664" y="22" width="274" height="396" rx="12" fill="#fff3df" stroke="#d6a665"/>
+<text x="684" y="51" class="tag amber">OUTSIDE APP SANDBOX</text>
+<text x="684" y="85" class="title">WorkerService</text>
+<text x="684" y="115">Trusted XPC launcher</text>
+<path d="M684 137H918" stroke="#e4c696"/>
+<text x="684" y="167" class="bold amber">Launch control only</text>
+<text x="684" y="195">The UI passes the launch</text>
+<text x="684" y="218">socket to EngineService.</text>
+<text x="684" y="256">Five fixed modes, up to</text>
+<text x="684" y="279">eight workers per connection.</text>
+<text x="684" y="317">Passes the stderr pipe</text>
+<text x="684" y="340">without reading its contents.</text>
+<text x="684" y="380" class="small amber">Closing a worker’s lease</text>
+<text x="684" y="400" class="small amber">cancels that worker.</text>
+<path class="launch" d="M578 90H659"/>
+<text x="618" y="77" text-anchor="middle" class="small amber bold">XPC</text>
+<path class="pipe" d="M66 145V206"/>
+<text x="87" y="170" class="bold">XPC setup, then per-tab pipes</text>
+<text x="87" y="192" class="small">Navigation and input down · page updates and tiles up</text>
+<rect x="22" y="211" width="551" height="207" rx="12" fill="#e5effd" stroke="#91b4de"/>
+<text x="44" y="240" class="tag">APP SANDBOX  ·  SERVICE CONTAINER</text>
+<text x="44" y="272" class="title">EngineService</text>
+<text x="215" y="271" class="small">starts one supervisor per tab</text>
+<rect x="40" y="290" width="515" height="111" rx="9" fill="#fff" stroke="#aac6e7"/>
+<text x="57" y="319" class="bold">Go supervisor · inherits the service sandbox</text>
+<text x="57" y="349">Network, cookies and per-tab renderer diagnostics</text>
+<text x="57" y="377" class="small">No Downloads entitlement or access to the UI container</text>
+<path class="launch" d="M578 352H659"/>
+<text x="618" y="319" class="small amber bold" text-anchor="middle">Launch</text>
+<text x="618" y="338" class="small amber bold" text-anchor="middle">socket</text>
+<path d="M298 401V469" stroke="#305b8e" stroke-width="2.4" marker-start="url(#arrow)"/>
+<text x="321" y="450" class="bold">Private pipes · renderer stderr goes directly to the supervisor</text>
+<path d="M168 510V469H792V510" fill="none" stroke="#305b8e" stroke-width="2.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path d="M480 469V510" stroke="#305b8e" stroke-width="2.4" marker-end="url(#arrow)"/>
+<circle cx="298" cy="469" r="4" fill="#305b8e"/>
+<circle cx="480" cy="469" r="4" fill="#305b8e"/>
+<g fill="#e0f5ef" stroke="#88cbb7">
+<rect x="22" y="515" width="292" height="171" rx="12"/>
+<rect x="334" y="515" width="292" height="171" rx="12"/>
+<rect x="646" y="515" width="292" height="171" rx="12"/>
+</g>
+<g text-anchor="middle">
+<text x="168" y="544" class="tag green">DOCUMENT SANDBOX</text>
+<text x="480" y="544" class="tag green">SCRIPT SANDBOX</text>
+<text x="792" y="544" class="tag green">MEDIA SANDBOX</text>
+<text x="168" y="578" class="title">Go renderer</text>
+<text x="480" y="578" class="title">Ekuma worker</text>
+<text x="792" y="578" class="title">Media helper</text>
+<text x="168" y="608">HTML, CSS, layout and paint</text>
+<text x="480" y="608">Page scripts and events</text>
+<text x="792" y="608">Image and video decoding</text>
+<text x="168" y="634" class="small">Reads selected system fonts</text>
+<text x="480" y="634" class="small">Requests fetches via supervisor</text>
+<text x="792" y="634" class="small">Receives encoded media</text>
+<text x="168" y="664" class="green bold">Pixel tiles + separate stderr</text>
+<text x="480" y="664" class="green bold">Returns DOM changes</text>
+<text x="792" y="664" class="green bold">Returns decoded pixels</text>
+<text x="480" y="720" class="small">Each lease controls one worker. A disconnected launch channel stops all workers on that connection.</text>
+</g></svg>

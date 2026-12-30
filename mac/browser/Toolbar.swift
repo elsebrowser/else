@@ -1,0 +1,264 @@
+import AppKit
+import CoreText
+
+extension NSFont {
+    // Use the same face for measuring, drawing and editing browser-owned text.
+    // Turn off substitutions in the font descriptor so the field editor keeps
+    // the policy when it creates a new attributed string.
+    static func browserText(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        let features = ["liga", "clig", "dlig", "hlig", "calt", "rlig"].map { tag in
+            [kCTFontOpenTypeFeatureTag as String: tag, kCTFontOpenTypeFeatureValue as String: 0] as [String: Any]
+        }
+        let descriptor = base.fontDescriptor.addingAttributes([.featureSettings: features])
+        return NSFont(descriptor: descriptor, size: size) ?? base
+    }
+}
+
+final class AddressField: NSTextField {
+    // The address in full, and what stands for it while the field is not
+    // being edited. A site's name ends with the part that says whose it is, so
+    // a name too long for the field loses its start and not its end.
+    private var full = ""
+    private var shown = ""
+    var focusChanged: (() -> Void)?
+    private(set) var expanded = false {
+        didSet {
+            if expanded != oldValue { focusChanged?() }
+        }
+    }
+
+    override var stringValue: String {
+        get {
+            let text = super.stringValue
+            return text == shown ? full : text
+        }
+        set {
+            full = newValue
+            show()
+        }
+    }
+
+    private func show() {
+        let width = bounds.width - 16
+        let editing = expanded || currentEditor() != nil
+        shown = editing ? full : Self.fitted(full, width: width, font: font)
+        if !editing, width > 0, let font,
+           shown != full || (full as NSString).size(withAttributes: [.font: font]).width > width {
+            toolTip = full
+        } else {
+            toolTip = nil
+        }
+        if super.stringValue != shown { super.stringValue = shown }
+    }
+
+    static func fitted(_ address: String, width: CGFloat, font: NSFont?) -> String {
+        guard width > 0, let font, let scheme = address.range(of: "://") else { return address }
+        let rest = address[scheme.upperBound...]
+        let host = rest.prefix { !"/?#".contains($0) }
+        let start = String(address[..<scheme.upperBound])
+        func fits(_ text: String) -> Bool { (text as NSString).size(withAttributes: [.font: font]).width <= width }
+        if fits(start + host) { return address }
+        var tail = host.dropFirst()
+        while tail.count > 1, !fits(start + "…" + tail) { tail = tail.dropFirst() }
+        return start + "…" + tail + rest.dropFirst(host.count)
+    }
+
+    private func beginEditing() {
+        if super.stringValue == shown { super.stringValue = full }
+        shown = full
+        toolTip = nil
+        expanded = true
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        beginEditing()
+        if super.becomeFirstResponder() { return true }
+        expanded = false
+        show()
+        return false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // Position the insertion point in the full address, even for a clipped host.
+        if currentEditor() == nil { window?.makeFirstResponder(self) }
+        super.mouseDown(with: event)
+    }
+
+    // Select All (including ⌘L) can install the field editor directly.
+    override func selectText(_ sender: Any?) {
+        beginEditing()
+        super.selectText(sender)
+        if currentEditor() == nil {
+            expanded = false
+            show()
+        }
+    }
+
+    override func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        let text = stringValue
+        expanded = false
+        stringValue = text
+    }
+
+    override func layout() {
+        super.layout()
+        if currentEditor() == nil { show() }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        NSColor.separatorColor.setStroke()
+        let radius = bounds.height / 2
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius).stroke()
+    }
+}
+
+@MainActor
+struct BrowserToolbar {
+    fileprivate let addressWidth: NSLayoutConstraint
+    fileprivate let formats: NSPopUpButton
+
+    init(browser: Browser) {
+        addressWidth = browser.address.widthAnchor.constraint(equalToConstant: 0)
+        let control = NSPopUpButton(frame: .zero, pullsDown: false)
+        control.controlSize = .small
+        control.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        control.target = browser
+        control.action = #selector(Browser.changeFormat)
+        control.toolTip = "Change page format"
+        control.setAccessibilityLabel("Page format")
+        control.isHidden = true
+        formats = control
+    }
+}
+
+extension Browser: NSToolbarDelegate {
+    private var formats: NSPopUpButton { controls.formats }
+
+    private var fieldWidth: CGFloat {
+        // Leave draggable title bar space to the right of the address.
+        let available = window.frame.width - 357 - (formats.isHidden ? 0 : formats.intrinsicContentSize.width)
+        let expanded = max(160, (available * 0.9).rounded())
+        return address.expanded ? expanded : min(300, expanded)
+    }
+
+    func installToolbar() {
+        address.controlSize = .regular
+        address.font = .browserText(13)
+        address.allowsEditingTextAttributes = false
+        address.isBezeled = true
+        address.bezelStyle = .roundedBezel
+        address.alignment = .left
+        address.cell?.sendsActionOnEndEditing = false
+        address.delegate = self
+        address.focusChanged = { [weak self] in self?.resizeAddress(animated: true) }
+        address.target = self
+        address.action = #selector(submit)
+        address.setAccessibilityLabel("Address or search")
+        let toolbar = NSToolbar(identifier: "Navigation")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.sizeMode = .small
+        window.delegate = self
+        resizeAddress()
+        controls.addressWidth.isActive = true
+        window.toolbar = toolbar
+        window.toolbarStyle = .unifiedCompact
+    }
+
+    func resizeAddress(animated: Bool = false) {
+        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.08
+                context.allowsImplicitAnimation = true
+                controls.addressWidth.constant = fieldWidth
+                address.superview?.layoutSubtreeIfNeeded()
+            }
+        } else {
+            controls.addressWidth.constant = fieldWidth
+        }
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [
+            .init("Back"), .init("Forward"), .init("Address"), .init("Favourite"), .flexibleSpace, .init("Format"), .init("Developer"),
+            .init("Reload"), .init("Report Bug"),
+        ]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(
+        _ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
+        willBeInsertedIntoToolbar flag: Bool
+    ) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = id.rawValue
+        item.toolTip = id.rawValue == "Address" ? nil : id.rawValue
+        if id.rawValue == "Address" {
+            item.view = address
+        } else if id.rawValue == "Format" {
+            item.autovalidates = false
+            item.view = formats
+            item.isBordered = false
+        } else {
+            let symbols = [
+                "Developer": "speedometer", "Back": "chevron.left", "Forward": "chevron.right",
+                "Favourite": "star", "Reload": "arrow.clockwise", "Report Bug": "ant",
+            ]
+            let button = NSButton(
+                image: NSImage(systemSymbolName: symbols[id.rawValue]!, accessibilityDescription: id.rawValue)!,
+                target: self,
+                action: [
+                    "Developer": #selector(toggleDeveloperPanel), "Back": #selector(back),
+                    "Forward": #selector(forward), "Reload": #selector(reload),
+                    "Favourite": #selector(toggleFavourite), "Report Bug": #selector(reportBug),
+                ][id.rawValue])
+            button.controlSize = .small
+            button.symbolConfiguration = .init(pointSize: 16, weight: .medium)
+            button.isBordered = false
+            button.widthAnchor.constraint(equalToConstant: 32).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            button.isEnabled = !["Back", "Forward", "Favourite"].contains(id.rawValue)
+            button.toolTip = id.rawValue == "Developer" ? "Toggle Developer Panel (⌥⌘I)" : id.rawValue
+            item.autovalidates = false
+            item.view = button
+        }
+        return item
+    }
+
+    func updateFormats(_ labels: [String]) {
+        formats.isHidden = labels.isEmpty
+        formats.removeAllItems()
+        if !labels.isEmpty {
+            formats.addItems(withTitles: labels)
+            formats.selectItem(withTitle: format ?? labels[0])
+            formats.isEnabled = true
+        }
+        resizeAddress()
+    }
+
+    func setFormatsEnabled(_ enabled: Bool) {
+        formats.isEnabled = enabled
+    }
+
+    func restoreFormat() {
+        formats.isEnabled = true
+        if let label = format ?? formats.itemTitles.first { formats.selectItem(withTitle: label) }
+    }
+
+    @objc fileprivate func changeFormat() {
+        guard let label = formats.titleOfSelectedItem, label != (format ?? formats.itemTitles.first) else { return }
+        currentURL = displayedURL
+        address.stringValue = displayedURL
+        navigate("load", format: label)
+    }
+
+    func button(_ name: String) -> NSButton? {
+        window.toolbar?.items.first { $0.label == name }?.view as? NSButton
+    }
+}

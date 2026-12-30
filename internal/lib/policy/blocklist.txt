@@ -1,0 +1,11 @@
+adservice.google.com
+doubleclick.net
+googleadservices.com
+googlesyndication.com
+googletagservices.com
+clarity.ms
+google-analytics.com
+googletagmanager.com
+px.ads.linkedin.com
+facebook.com/tr
+connect.facebook.net/*/fbevents.js

@@ -1,0 +1,263 @@
+import AppKit
+import UserNotifications
+
+extension Smoke {
+    static func checkLibrary() throws {
+        try checkBugReports()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let saved = SavedPages("Bookmarks", directory: dir)
+        let page = SavedPages.Entry(title: "Café", address: "https://example.invalid/one#two")
+        try saved.toggle(page)
+        let reopened = SavedPages("Bookmarks", directory: dir)
+        precondition(reopened.entries == [page])
+        let file = dir.appendingPathComponent("Bookmarks.json")
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        precondition(attributes[.posixPermissions] as? Int == 0o600)
+        try reopened.toggle(page)
+        try reopened.toggle(.init(title:"Local",address:"about:welcome"))
+        precondition(SavedPages("Bookmarks", directory: dir).entries.isEmpty)
+        let history = SavedPages("History", directory: dir)
+        let first = SavedPages.Entry(title: "One", address: "https://example.invalid/one")
+        let second = SavedPages.Entry(title: "Two", address: "https://example.invalid/two")
+        try history.record(first)
+        try history.record(second)
+        try history.record(first)
+        for url in ["https://example.invalid/?id=1#private", "https://example.invalid/#token",
+                    "https://user:pass@example.invalid/", "about:welcome", "file:///local"] {
+            try history.record(.init(title: "Private", address: url))
+        }
+        let recent = SavedPages("History", directory: dir)
+        precondition(recent.entries == [first, second])
+        try recent.clear()
+        precondition(SavedPages("History", directory: dir).entries.isEmpty)
+        try Data("broken".utf8).write(to: file)
+        do {
+            try SavedPages("Bookmarks", directory: dir).toggle(page)
+            fatalError("Overwrote an unreadable library")
+        } catch is DecodingError {}
+    }
+}
+
+private struct SuggestionEngine: Engine {
+    let processID: pid_t? = nil
+    func stopLoading() {}
+    func close() {}
+    func load(_ request: Request, progress: LoadProgress?) async throws -> Page { .text(request.url) }
+}
+
+extension Smoke {
+    static func checkReminders() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let address = "https://example.invalid/article?private"
+        for (input, delay) in [("10m", 600), ("2H", 7200), ("1d", 86400)] {
+            let reminder = PageReminder(input + " Read this", address: address, isPrivate: true, now: now)!
+            precondition(reminder.date == now.addingTimeInterval(Double(delay)))
+            let request = reminder.request()
+            let trigger = request.trigger as! UNCalendarNotificationTrigger
+            precondition(!trigger.repeats && trigger.nextTriggerDate() == reminder.date)
+            precondition(request.content.title == "Read this" && !request.content.body.contains("example"))
+            precondition(request.content.userInfo["address"] as? String == address)
+            precondition(request.content.userInfo["private"] as? Bool == true)
+        }
+        for input in ["", "0m", "-1h", "3", "5x", "999999999999999999d"] {
+            precondition(PageReminder(input, address: address, isPrivate: false) == nil)
+        }
+        precondition(PageReminder("1h", address: "about:settings", isPrivate: false) == nil)
+        let browser = Browser(engine: SuggestionEngine())
+        defer { browser.window.close() }
+        browser.displayedURL = address
+        browser.displayed = browser.generation
+        browser.submitAddress("!remind 1h")
+        precondition(browser.commandPanel?.heading.stringValue == "Save this page reminder?")
+        browser.commandPanel?.dismiss()
+    }
+
+    static func checkFavourites() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = Application(directory: directory) { SuggestionEngine() }
+        let browser = app.makeBrowser()
+        let other = app.makeBrowser()
+        defer { browser.window.close(); other.window.close() }
+        let address = "https://example.invalid/article"
+        browser.submitAddress("!favourites")
+        precondition(browser.currentURL == "about:favourites" && browser.commandPanel == nil)
+        precondition(browser.libraryPage(history: false)?.rows.isEmpty == true)
+        let star = browser.button("Favourite")!
+        precondition(!star.isEnabled)
+        for tab in [browser, other] {
+            tab.window.contentView?.layoutSubtreeIfNeeded()
+            tab.displayedURL = address
+            tab.currentURL = address
+            tab.window.title = "Café"
+            tab.displayed = tab.generation
+        }
+        precondition(star.isEnabled && star.toolTip == "Add to Favourites (⌘D)")
+        star.performClick(nil)
+        precondition(browser.commandPanel?.heading.stringValue == "Added to Favourites")
+        let saved = SavedPages.Entry(title: "Café", address: address)
+        precondition(SavedPages("Bookmarks", directory: directory).entries == [saved])
+        precondition(other.button("Favourite")?.toolTip == "Remove from Favourites (⌘D)")
+        browser.generation += 1
+        precondition(!star.isEnabled)
+        browser.generation = browser.displayed
+        precondition(star.isEnabled)
+        let second = SavedPages.Entry(title: "Guide", address: "https://docs.invalid/")
+        try app.bookmarks.toggle(second)
+        browser.submitAddress("!favourites")
+        func presentFavourites() {
+            browser.displayedURL = "about:favourites"
+            browser.displayedLibrary = browser.libraryPage(history: false)
+            browser.displayed = browser.generation
+        }
+        presentFavourites()
+        precondition(browser.displayedLibrary?.rows == [second, saved] && !star.isEnabled)
+        browser.libraryAction("search", query: "CAFE")
+        presentFavourites()
+        precondition(browser.displayedLibrary?.rows == [saved])
+        browser.libraryAction("remove-0", query: "")
+        precondition(other.button("Favourite")?.toolTip == "Add to Favourites (⌘D)")
+        precondition(SavedPages("Bookmarks", directory: directory).entries == [second])
+        presentFavourites()
+        precondition(browser.displayedLibrary?.rows.isEmpty == true)
+        other.toggleFavourite()
+        precondition(browser.displayed != browser.generation)
+        presentFavourites()
+        precondition(browser.displayedLibrary?.rows == [saved])
+        browser.libraryAction("query", query: "docs.invalid")
+        presentFavourites()
+        precondition(browser.displayedLibrary?.rows == [second])
+        browser.follow(second.address)
+        precondition(browser.currentURL == second.address && browser.action == "load")
+        browser.libraryAction("remove-0", query: "")
+        precondition(app.bookmarks.contains(second.address))
+        try app.history.record(second)
+        browser.submitAddress("!history")
+        precondition(browser.currentURL == "about:history")
+        browser.displayedURL = browser.currentURL
+        browser.displayed = browser.generation
+        browser.displayedLibrary = browser.libraryPage(history: true)
+        precondition(browser.displayedLibrary?.rows == [second])
+        browser.libraryAction("remove-0", query: "")
+        precondition(app.history.entries.isEmpty && app.bookmarks.contains(second.address))
+    }
+
+    static func checkAddressSuggestions() throws {
+        let id = UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        let defaults = UserDefaults(suiteName: id)!
+        defer { defaults.removePersistentDomain(forName: id) }
+        let history = SavedPages("History", directory: dir)
+        let first = SavedPages.Entry(title: "First", address: "https://www.example.invalid/first")
+        let second = SavedPages.Entry(title: "Second", address: "https://example.invalid/second")
+        let path = SavedPages.Entry(title: "Guide", address: "https://docs.invalid/example")
+        let title = SavedPages.Entry(title: "An Example Café", address: "https://docs.invalid/home")
+        let article = SavedPages.Entry(title: "Article", address: "https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1003833")
+        let other = SavedPages.Entry(title: "Other", address: "https://journals.plos.org/ploscompbiol/article?id=2")
+        for entry in [first, second, path, title, other, article] { try history.record(entry) }
+        let app = Application(directory: dir, defaults: defaults) { SuggestionEngine() }
+        precondition(app.history.matches(" EXAMPLE ") == [second, first, path, title])
+        precondition(app.history.matches("cafe") == [title])
+        precondition(app.history.matches("plos") == [article, other])
+        precondition(!SessionTab.eligible(article.address))
+        precondition(app.history.matches(" ").isEmpty)
+        let ephemeral = app.makeBrowser(isPrivate: true)
+        defer { ephemeral.window.close() }
+        precondition(ephemeral.isPrivate && app.sessions.capture() == nil)
+        let privateURL = "https://private.invalid/article"
+        var request = Request(type: "load", url: privateURL, width: 800, scale: 1)
+        request.initial = true
+        ephemeral.displayedURL = privateURL
+        ephemeral.displayed = ephemeral.generation
+        let before = app.history.entries
+        ephemeral.present(.success(.text("Private article")), for: request)
+        precondition(app.history.entries == before && app.sessions.capture() == nil)
+        if ephemeral.address.window == nil {
+            ephemeral.window.contentView!.addSubview(ephemeral.address)
+        }
+        ephemeral.focus(self)
+        let privateEditor = ephemeral.address.currentEditor() as! NSTextView
+        privateEditor.string = "exam"
+        ephemeral.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        precondition(ephemeral.suggestions.superview == nil)
+        privateEditor.string = "!cou"
+        ephemeral.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        precondition(ephemeral.suggestions.contentView?.subviews.count == 1)
+        privateEditor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        precondition((ephemeral.commandPanel?.body as? NSTextField)?.stringValue.hasPrefix("1 paragraph · 2 words · 14 letters") == true && app.history.entries == before)
+
+        let browser = app.makeBrowser()
+        precondition(!browser.isPrivate && browser.window.tabbingIdentifier != ephemeral.window.tabbingIdentifier)
+        precondition(app.sessions.capture()?.windows.count == 1)
+        defer { browser.window.close() }
+        browser.window.contentView?.layoutSubtreeIfNeeded()
+        // AppKit can defer attaching the toolbar in a hidden test window.
+        if browser.address.window == nil {
+            browser.window.contentView!.addSubview(browser.address)
+            browser.address.frame = NSRect(x: 90, y: 540, width: 460, height: 24)
+        }
+        precondition(browser.window.makeFirstResponder(browser.address))
+        browser.focus(self)
+        let editor = browser.address.currentEditor() as! NSTextView
+        func type(_ s: String) {
+            editor.insertText(s, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        }
+        type("plos")
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        precondition(editor.string == article.address)
+        type("exam")
+        let list = browser.suggestions
+        precondition(list.superview != nil && list.contentView?.subviews.count == 4)
+        precondition(!browser.loading && browser.currentURL == "about:welcome")
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        precondition(editor.string == first.address && list.superview == nil)
+        type("docs")
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        precondition(editor.string == "docs" && list.superview == nil)
+        app.toggleHistory(self)
+        type("exam")
+        precondition(list.superview == nil)
+        type("!")
+        let names = list.contentView!.subviews.compactMap { ($0 as? NSButton)?.title }
+        precondition(names.first == "!help" && names.count == BrowserCommand.allCases.count)
+        precondition(Array(names.dropFirst()) == names.dropFirst().sorted())
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        precondition(editor.string == "!cookies" && list.superview == nil && !browser.loading)
+        type("!se")
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        precondition(editor.string == "!settings")
+        type("  !LI")
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        precondition(editor.string == "!links")
+        type("!links example")
+        precondition(list.superview == nil)
+        type("!missing")
+        precondition(list.superview == nil)
+        type("!co")
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        precondition(list.superview == nil && editor.string == "!co")
+        type("!cou")
+        (list.contentView!.subviews.first as! NSButton).performClick(nil)
+        precondition(browser.commandPanel?.heading.stringValue == "No page to count" && list.superview == nil)
+        precondition(!browser.loading && browser.currentURL == "about:welcome")
+        browser.focus(self)
+        app.toggleHistory(self)
+        type("docs")
+        precondition(list.superview != nil)
+        type("unmatched")
+        precondition(list.superview == nil)
+        type("exam")
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        precondition(browser.currentURL == second.address && list.superview == nil)
+        browser.focus(self)
+        browser.address.currentEditor()?.string = "docs"
+        browser.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let row = list.contentView!.subviews.first as! NSButton
+        row.performClick(nil)
+        precondition(browser.currentURL == title.address && list.superview == nil)
+    }
+}

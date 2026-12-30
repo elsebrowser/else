@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Typography · {{.URL}}</title>
+<style>
+body{margin:3vw auto;padding:0 3vw;max-width:1180px;background:#f5f6fa;color:#192139;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:minmax(240px,1fr) 2fr;gap:24px}
+article,aside{background:white;padding:16px;border-radius:12px;min-width:0}
+h1,h2{margin:0;overflow-wrap:anywhere} a,small{color:#3454a3}
+input,select,button{font:inherit;padding:6px;border:0;background:#edf0f7;border-radius:4px;width:100%;box-sizing:border-box;margin-bottom:5px}
+button{text-align:left;cursor:pointer;overflow-wrap:anywhere}button:hover,button[aria-pressed=true]{background:#193c81;color:white}
+#list{max-height:68vh;overflow:auto}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+td,th{padding:5px;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid #eee}
+#crops{overflow:auto;background:#e8ecf3;padding:10px}
+canvas{display:block;image-rendering:pixelated}
+@media(max-width:720px){main{display:block}#list{max-height:180px}}
+</style>
+<a href="index.html">← Comparisons</a> · <a href="{{.JSON}}">Raw JSON</a>
+<h1>Typography · {{.URL}}</h1>
+<p id="summary"></p>
+<main>
+<aside>
+<input id="search" placeholder="Filter by word or font" aria-label="Filter">
+<select id="sort" aria-label="Order by"><option>Total changed pixels</option><option>Recoverable pixels</option><option>Remaining pixels</option><option>Width error</option><option>Baseline error</option><option>Reading order</option></select>
+<div id="list"></div>
+</aside>
+<article>
+<h2 id="word"></h2>
+<label><input style="width:auto" id="align" type="checkbox"> Apply best shift to Else crop</label>
+<div id="crops"></div>
+<p id="score"></p>
+<table id="metrics"></table>
+</article>
+</main>
+<p>Chrome reports fonts for the parent element and an estimated baseline. Else reports the primary face and line box. Geometry uses CSS pixels. A mismatch means any RGB channel differs by more than {{tolerance}} of 255. Each pixel in overlapping Chrome word boxes is counted once. Shifting each crop independently can hide some differences. Remaining pixels include spacing, shapes, antialiasing and nearby content.</p>
+<script>
+const r={{.}}, s=r.Stats, $=id=>document.getElementById(id);
+const pct=(a,b)=>b?(100*a/b).toFixed(2)+'%':'—';
+$('summary').textContent=s.Matched+' matches from '+s.Left+' Else and '+s.Right+' Chrome samples · '+pct(s.Same,s.Known)+' same face among '+s.Known+' known single faces · '+pct(s.Changed,s.Pixels)+' mismatched pixels inside word boxes, '+pct(s.Remaining,s.Pixels)+' after alignment · '+pct(s.Changed-s.Remaining,s.Changed)+' of '+s.Changed+' changed pixels recoverable · '+s.Drift.toFixed(3)+'% Chrome drift ('+s.DriftPixels+' pixels in matched boxes)';
+const left=p=>r.Else[p.Left], right=p=>r.Chrome[p.Right];
+let selected;
+function show(p){
+ selected=p;
+ for(const el of $('list').children)el.setAttribute('aria-pressed',el.pair===p);
+ $('metrics').replaceChildren();$('crops').replaceChildren();
+ $('word').textContent=p?left(p).Text:'No matching words';
+ $('score').textContent='';
+ if(!p)return;
+ const a=left(p),b=right(p),box=p.Box;
+ for(const [label,file,shift] of [['Chrome',r.ChromePNG,false],['Else',r.ElsePNG,$('align').checked]]){
+ const c=document.createElement('canvas'),img=new Image();
+ c.width=box.Max.X-box.Min.X+8;c.height=box.Max.Y-box.Min.Y+8;
+ c.style.width=c.width*5+'px';
+ img.onload=()=>c.getContext('2d').drawImage(img,4-box.Min.X-(shift?p.DX:0),4-box.Min.Y-(shift?p.DY:0));
+ img.src=file;
+ $('crops').append(label+' · 5×',c);
+ }
+ $('score').textContent=p.Changed+' of '+p.Pixels+' pixels differ. Sampling Else at offset ('+p.DX+', '+p.DY+') device pixels leaves '+p.Remaining+'.';
+ const row=(...cells)=>{const tr=$('metrics').insertRow();for(const text of cells)tr.insertCell().textContent=text};
+ row('Metric','Else','Chrome');
+ for(const key of ['Element','Family','Face','CSSFamily','Weight','FaceWeight','Size','LineHeight','LetterSpacing','X','Y','Width','Height','Baseline']){
+ const value=w=>typeof w[key]==='number'?(!w[key]&&['LineHeight','FaceWeight'].includes(key)?'—':+w[key].toFixed(3)):w[key]||'—';
+ row(key,value(a),value(b));
+ }
+}
+function filter(){
+ const q=$('search').value.toLowerCase();
+ const rank=p=>[p.Changed,p.Changed-p.Remaining,p.Remaining,Math.abs(left(p).Width-right(p).Width),Math.abs(left(p).Baseline-right(p).Baseline),-p.Right][$('sort').selectedIndex];
+ const pairs=r.Pairs.filter(p=>[left(p),right(p)].some(w=>[w.Text,w.Face,w.Family].join(' ').toLowerCase().includes(q))).sort((a,b)=>rank(b)-rank(a));
+ $('list').replaceChildren();
+ for(const p of pairs){
+ const el=document.createElement('button');el.pair=p;
+ el.textContent=left(p).Text+' · '+p.Changed+' → '+p.Remaining;
+ el.onclick=()=>show(p);$('list').append(el);
+ }
+ show(pairs[0]);
+}
+$('search').oninput=filter;$('sort').onchange=filter;$('align').onchange=()=>show(selected);filter();
+</script>

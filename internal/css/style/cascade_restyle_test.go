@@ -1,0 +1,163 @@
+package style
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/elsebrowser/else/internal/dom/shadow"
+	"github.com/elsebrowser/else/internal/dom/state"
+
+	"golang.org/x/net/html"
+)
+
+// TestAgain checks that edits which are styled again on their own leave the
+// same styles as the whole page would have.
+func TestAgain(t *testing.T) {
+	const css = `
+		div { color: red } .on { color: blue; font-size: 2em } .on b { width: 3em } b { width: 1px }
+		[data-fit] b { height: 5px } .next + p { color: green } div:has(.inner) { color: teal }
+		li { display: list-item }
+		div:is(.missing, [data-present]) + p { width: 8px }
+		p:nth-child(1 of [data-pick], p) { color: red }
+		.late:is(.x + .late) { top: 1px } b:where([data-near] *) { left: 1px }`
+	const body = `<s class="on inner late x"></s><main><div id=a><b id=b>x<i id=i>y</i></b></div><p id=p>z</p><ul><li>1</ul></main>`
+	for _, test := range []struct {
+		id, name, value string
+		inside, again   bool
+	}{
+		{"a", "style", "width: 9px; font-size: 30px", true, true},
+		{"a", "class", "on", true, true},
+		{"a", "data-pick", "", false, false},
+		{"a", "data-fit", "small", true, true},
+		{"a", "data-near", "", true, true},
+		{"a", "aria-expanded", "true", true, true},
+		{"a", "class", "missing", false, false}, // discarded branch would now match
+		{"a", "class", "next", false, false},    // styles a sibling
+		{"i", "class", "inner", false, false},   // and an ancestor
+		{"i", "class", "late", true, true},
+		{"i", "class", "x", false, false},
+		{"a", "dir", "rtl", false, false},
+		{"i", "class", "unknown", true, true},
+		{"b", "style", "display: none", true, true},
+		{"a", "style", "counter-increment: n", true, false},
+	} {
+		root, err := html.Parse(strings.NewReader("<!doctype html><style>" + css + "</style>" + body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := CompileViewport(root, nil, 800, 600)
+		styles, _ := page.All()
+		var n *html.Node
+		for k := range root.Descendants() {
+			if id, _ := state.Attr(k, "id"); id == test.id {
+				n = k
+			}
+		}
+		if got := page.Inside(n, test.name, "", test.value); got != test.inside {
+			t.Errorf("%s %s=%q stays inside: %v", test.id, test.name, test.value, got)
+		}
+		if !test.inside {
+			continue
+		}
+		n.Attr = append(n.Attr, html.Attribute{Key: test.name, Val: test.value})
+		if got := page.Again(styles, nil, []*html.Node{n}); got != test.again {
+			t.Errorf("%s %s=%q styled again: %v", test.id, test.name, test.value, got)
+		}
+		if !test.again {
+			continue
+		}
+		want, _ := CompileViewport(root, nil, 800, 600).All()
+		if len(styles) != len(want) {
+			t.Errorf("%s=%q left %d styles, want %d", test.name, test.value, len(styles), len(want))
+		}
+		for k, c := range want {
+			if !reflect.DeepEqual(styles[k], c) {
+				t.Errorf("%s=%q left %s with other styles", test.name, test.value, k.Data)
+			}
+		}
+	}
+}
+
+// TestAgainInShadowTree checks the same of elements in shadow trees, their
+// hosts, and what is in their slots.
+func TestAgainInShadowTree(t *testing.T) {
+	const body = `<style>x-a { color: red; font-size: 20px } .on { color: blue; font-size: 2em } .on b { width: 3em } div { color: teal }</style>
+		<div id=out><x-a id=host><template shadowrootmode=open>
+			<style>:host { letter-spacing: 2px } .on { color: lime; font-size: 3em } .on slot { font-weight: 700 } ::slotted(.on) { width: 7px } i { height: 1em }</style>
+			<p id=top><i>x</i></p>
+			<div id=around><slot></slot></div>
+			<x-b><template shadowrootmode=open><style>u { width: 1em }</style><u id=deep>y</u></template></x-b>
+		</template><b id=slotted>z<i id=within>w</i></b></x-a></div>`
+	for _, id := range []string{"out", "host", "top", "around", "slotted", "within", "deep"} {
+		for _, attr := range []html.Attribute{{Key: "class", Val: "on"}, {Key: "style", Val: "font-size: 30px; color: navy"}, {Key: "inert"}} {
+			root, err := html.Parse(strings.NewReader("<!doctype html>" + body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			shadow.Compose(root)
+			page := CompileViewport(root, nil, 800, 600)
+			styles, _ := page.All()
+			var n *html.Node
+			for k := range root.Descendants() {
+				if name, _ := state.Attr(k, "id"); name == id {
+					n = k
+				}
+			}
+			if n == nil {
+				t.Fatalf("no %s", id)
+			}
+			inside := page.Inside(n, attr.Key, "", attr.Val)
+			n.Attr = append(n.Attr, attr)
+			if !inside {
+				if attr.Key != "class" {
+					t.Errorf("%s of %s changes other elements", attr.Key, id)
+				}
+				continue
+			}
+			if !page.Again(styles, nil, []*html.Node{n}) {
+				t.Errorf("%s of %s styled the whole page", attr.Key, id)
+				continue
+			}
+			want, _ := CompileViewport(root, nil, 800, 600).All()
+			if len(styles) != len(want) {
+				t.Errorf("%s of %s left %d styles, want %d", attr.Key, id, len(styles), len(want))
+			}
+			for k, c := range want {
+				if !reflect.DeepEqual(styles[k], c) {
+					t.Errorf("%s of %s left %s with other styles", attr.Key, id, k.Data)
+				}
+			}
+		}
+	}
+}
+
+// TestAgainFirstLetter checks that a block that is styled again on its own
+// keeps its first letter.
+func TestAgainFirstLetter(t *testing.T) {
+	root, err := html.Parse(strings.NewReader("<!doctype html><style>p::first-letter { color: green } .on { color: blue } .on::first-letter { color: red }</style><s class=on></s><p id=p><b>word</b></p>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := CompileViewport(root, nil, 800, 600)
+	styles, _ := page.All()
+	var p *html.Node
+	for n := range root.Descendants() {
+		if id, _ := state.Attr(n, "id"); id == "p" {
+			p = n
+		}
+	}
+	for range 2 {
+		p.Attr = append(p.Attr[:1], html.Attribute{Key: "class", Val: "on"})
+		if !page.Again(styles, nil, []*html.Node{p}) {
+			t.Fatal("not styled again")
+		}
+		c, ok := styles.Pseudo(p, "first-letter")
+		if !ok || c.Colour.R != 255 || c.Colour.G != 0 {
+			t.Fatalf("first letter is %v, %v", c.Colour, ok)
+		}
+		if text := p.FirstChild.FirstChild; styles[text].FirstLetter != styles[p].letter {
+			t.Error("the text starts with another first letter")
+		}
+	}
+}

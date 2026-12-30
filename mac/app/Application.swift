@@ -1,0 +1,142 @@
+import AppKit
+import UserNotifications
+
+@MainActor
+final class Application: NSObject, NSApplicationDelegate {
+    let bookmarks: SavedPages
+    let history: SavedPages
+    let sessions: BrowserSessions
+    var userAgentOverride: String? {
+        get { defaults.string(forKey: "UserAgentOverride") }
+        set { defaults.set(newValue, forKey: "UserAgentOverride") }
+    }
+    var trustedFontsOnly: Bool {
+        get { defaults.bool(forKey: "TrustedFontsOnly") }
+        set { defaults.set(newValue, forKey: "TrustedFontsOnly") }
+    }
+    var denyRules: [String]? {
+        get { defaults.stringArray(forKey: "DenyRules") }
+        set { defaults.set(newValue, forKey: "DenyRules") }
+    }
+    var challengeHosts: [String]? {
+        get { defaults.stringArray(forKey: "ChallengeHosts") }
+        set { defaults.set(newValue, forKey: "ChallengeHosts") }
+    }
+    var traceAPIs: Bool {
+        get { defaults.bool(forKey: "TraceAPIs") }
+        set { defaults.set(newValue, forKey: "TraceAPIs") }
+    }
+    let libraryTotals: LibraryTotals
+    let defaults: UserDefaults
+    let cookieStore: CookieStore
+    let makeEngine: @MainActor () -> Engine
+
+    init(directory: URL = URL.applicationSupportDirectory.appendingPathComponent("Else"),
+         defaults: UserDefaults = .standard, cookieStore: CookieStore = .shared,
+         makeEngine: (@MainActor () -> Engine)? = nil) {
+        self.defaults = defaults
+        let totals = LibraryTotals(defaults)
+        libraryTotals = totals
+        bookmarks = SavedPages("Bookmarks", directory: directory)
+        history = SavedPages("History", directory: directory)
+        sessions = BrowserSessions(directory: directory.appendingPathComponent("Sessions"), defaults: defaults)
+        self.cookieStore = cookieStore
+        self.makeEngine = makeEngine ?? { Application.defaultEngine(cookieStore, totals: totals) }
+        super.init()
+        sessions.app = self
+    }
+
+    private static func defaultEngine(_ store: CookieStore?, totals: LibraryTotals? = nil) -> Engine {
+        #if DEMO
+            DemoEngine()
+        #else
+            ProcessEngine(cookieStore: store, libraryTotals: totals)
+        #endif
+    }
+    private var launchEngine: Engine?
+
+    // While AppKit builds the first window, the engine can already start
+    // its services and check the renderer. Restored tabs start on selection.
+    func prepareLaunch() {
+        if let previous = sessions.previous, previous.state != .clean || sessions.automatic { return }
+        let engine = makeEngine()
+        (engine as? ProcessEngine)?.prepare()
+        launchEngine = engine
+    }
+
+    var startup: TimeInterval?
+    var browsers: [Browser] = []
+    var privateZoom: [String: Int] = [:]
+    var commands: [NSMenuItem] = []
+
+    private lazy var pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if Bundle.main.bundleIdentifier != nil {
+            UNUserNotificationCenter.current().delegate = self
+        }
+        pressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for tab in self.browsers {
+                    tab.trimTiles()
+                    tab.engine.trim()
+                }
+            }
+        }
+        pressure.resume()
+        installMenus()
+        NSWindow.allowsAutomaticWindowTabbing = false
+        if !sessions.launch() { newWindow(self) }
+    }
+
+    func makeBrowser(isPrivate: Bool = false) -> Browser {
+        // A private helper never receives the shared archive, even on restart.
+        let engine = isPrivate ? Application.defaultEngine(nil) : (launchEngine ?? makeEngine())
+        if !isPrivate { launchEngine = nil }
+        let browser = Browser(engine: engine, isPrivate: isPrivate)
+        browser.owner = self
+        browsers.append(browser)
+        browser.observeTabs()
+        return browser
+    }
+
+    @objc func newWindow(_ sender: Any) { makeBrowser().show(tabOf: nil) }
+    @objc func newPrivateWindow(_ sender: Any) { makeBrowser(isPrivate: true).show(tabOf: nil) }
+
+    @objc func newTab(_ sender: Any) {
+        let parent = (sender as? Browser) ?? currentBrowser ?? browsers.first
+        let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
+        tab.show(tabOf: parent?.window)
+        tab.focus(sender)
+    }
+
+    @objc func showAbout(_ sender: Any) {
+        let parent = currentBrowser ?? browsers.first
+        let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
+        tab.address.stringValue = "about:else"
+        tab.show(tabOf: parent?.window)
+    }
+
+    @objc func showPreferences(_ sender: Any) {
+        openSettings(from: (sender as? Browser) ?? currentBrowser ?? browsers.first, cookies: false)
+    }
+
+    func openSettings(from parent: Browser?, cookies: Bool) {
+        let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
+        if cookies { tab.loadCookieList(self) }
+        tab.address.stringValue = "about:settings"
+        tab.show(tabOf: parent?.window)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        sessions.finish()
+        return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        sessions.finish()
+        for browser in browsers { browser.engine.close() }
+    }
+}

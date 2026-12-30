@@ -1,0 +1,197 @@
+import AppKit
+import CoreText
+
+@MainActor
+private final class AddressPeer: Engine {
+    nonisolated let processID: pid_t? = nil
+    nonisolated func stopLoading() {}
+    nonisolated func close() {}
+    var loads: [String] = []
+
+    func load(_ request: Request, progress: LoadProgress?) async throws -> Page {
+        if request.type == "images" {
+            let row = PageImages.Row(address: "https://example.invalid/photo", alt: "A photo",
+                                     width: 800, height: 600, pixels: Data(count: 160 * 96 * 4))
+            return .images(PageImages(rows: [row], total: 1))
+        }
+        loads.append(request.url)
+        throw URLError(.notConnectedToInternet)
+    }
+}
+
+extension Smoke {
+    static func checkAddressBar() async throws {
+        for address in [
+            "about:welcome", "https://bad address", "http://localhost:8000", "file:///tmp",
+            "example.com", "example.com:8443/docs", "example.com./a?b#c", "café.example",
+            "localhost", "localhost:8080", "127.0.0.1:8000", "[::1]:8080", "user@example.org", "~/notes",
+        ] {
+            precondition(addressDestination(" " + address + " ") == address, address)
+        }
+        for query in ["golang", "3.14", "999.999.999.999", "example.com reviews", "bad..example", "-bad.example", "C++ & Go #1", "100% café"] {
+            let url = addressDestination(query)!
+            let parts = URLComponents(string: url)!
+            precondition(url.hasPrefix("https://html.duckduckgo.com/html/?q=") && !url.contains("+"), query)
+            precondition(parts.queryItems == [URLQueryItem(name: "q", value: query)], query)
+        }
+
+        // A name too long for the field keeps its end, which says whose it is.
+        let font = NSFont.systemFont(ofSize: 13)
+        let long = "https://accounts.example." + String(repeating: "a", count: 200) + ".other.invalid/sign-in"
+        let fitted = AddressField.fitted(long, width: 400, font: font)
+        precondition(fitted.hasPrefix("https://…") && fitted.hasSuffix(".other.invalid/sign-in") && !fitted.contains("accounts"), fitted)
+        precondition((fitted.dropLast("/sign-in".count) as NSString).size(withAttributes: [.font: font]).width <= 400)
+        for plain in ["https://example.invalid/" + String(repeating: "a", count: 500), "about:welcome", "two words"] {
+            precondition(AddressField.fitted(plain, width: 400, font: font) == plain)
+        }
+
+        precondition(pageTitle("  A\u{202E}b\n\tc\u{0007}  ") == "Ab c")
+        precondition(pageTitle(String(repeating: "long ", count: 500)).count == 200 && pageTitle("\u{2066}") == "")
+
+        let peer = AddressPeer()
+        let browser = Browser(engine: peer)
+        defer { browser.window.close() }
+        let field = browser.address
+        for font in [field.font!, browser.status.font!] {
+            let sample = "https://office.googlelogoligature.invalid/fi"
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: sample, attributes: [.font: font]))
+            precondition(CTLineGetGlyphCount(line) == sample.count)
+        }
+        browser.window.setFrame(CGRect(x: 0, y: 0, width: 1000, height: 600), display: false)
+        browser.resizeAddress()
+        browser.window.contentView?.layoutSubtreeIfNeeded()
+        // A hidden window can leave its toolbar detached.
+        if field.window == nil {
+            browser.window.contentView!.addSubview(field)
+            field.frame = CGRect(x: 0, y: 0, width: 400, height: 24)
+        }
+        let width = field.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }!
+        let compact = width.constant
+        precondition(compact == 300)
+        field.stringValue = "https://a.co/"
+        precondition(field.toolTip == nil)
+        field.stringValue = "https://example.invalid/" + String(repeating: "path/", count: 100)
+        precondition(field.toolTip == field.stringValue)
+        field.stringValue = long
+        precondition(field.toolTip == long && field.stringValue == long)
+        browser.focus(self)
+        precondition(field.currentEditor()?.string == long && field.toolTip == nil)
+        precondition(width.constant > compact)
+        precondition(browser.window.makeFirstResponder(nil))
+        precondition(width.constant == compact && field.toolTip == long)
+        precondition(browser.window.makeFirstResponder(field))
+        precondition(width.constant > compact && field.toolTip == nil)
+        precondition(browser.window.makeFirstResponder(nil))
+        precondition(width.constant == compact)
+        browser.address.stringValue = "   "
+        browser.submit(self)
+        precondition(!browser.loading && peer.loads.isEmpty)
+        let view = PageView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        func run(_ text: String, inert: Bool = false) -> Run {
+            Run(Bounds: .init(Min: .init(X: 0, Y: 0), Max: .init(X: 100, Y: 20)),
+                Text: text, inert: inert, ends: nil)
+        }
+        browser.scroll.documentView = view
+        let wrapped = Run(Bounds: .init(Min: .init(X: 0, Y: 40), Max: .init(X: 100, Y: 60)), Text: "world", ends: nil)
+        let last = Run(Bounds: .init(Min: .init(X: 0, Y: 2000), Max: .init(X: 100, Y: 2020)),
+                       Text: "End!", paragraph: true, ends: nil)
+        view.text = PageText([run("Hello"), wrapped, run("skip", inert: true), last])
+        precondition(view.countableText == "Hello world skip\nEnd!")
+        precondition(view.text.forCounting(selection: NSRange(location: 6, length: view.text.string.length - 6)) == "world\nEnd!")
+        func submit(_ command: String) {
+            field.stringValue = command
+            browser.submit(self)
+            precondition(field.stringValue == browser.currentURL && !browser.loading && peer.loads.isEmpty)
+        }
+        submit("  !COUNT ")
+        browser.window.contentView?.layoutSubtreeIfNeeded()
+        let result = browser.commandPanel!
+        precondition(result.heading.stringValue == "Entire page")
+        let stats = result.body as! NSTextField
+        precondition(stats.stringValue.hasPrefix("2 paragraphs · 4 words · 17 letters"))
+        precondition(result.frame.width > 200 && result.frame.height > 60 && stats.bounds.height > 24)
+        browser.status.stringValue = "Hover preview"
+        precondition(result.superview != nil)
+        precondition(view.find("world"))
+        browser.focus(self)
+        submit("!help")
+        browser.window.contentView?.layoutSubtreeIfNeeded()
+        let help = browser.commandPanel!
+        let commands = (help.body as! CommandHelp).arrangedSubviews.compactMap { $0 as? NSButton }
+        precondition(commands.map { $0.identifier!.rawValue } == BrowserCommand.displayOrder.map(\.name))
+        precondition(commands.allSatisfy { $0.frame.height == 30 && $0.frame.width >= $0.attributedTitle.size().width },
+                     "Help rows \(commands.map { [$0.frame.width, $0.attributedTitle.size().width] })")
+        let left = help.heading.alignmentRect(forFrame: help.heading.frame).minX
+        for row in commands {
+            precondition(row.convert(.zero, to: help.contentView).x == left && row.frame.width == help.body.bounds.width)
+        }
+        precondition(help.frame.height > CGFloat(commands.count * 30) && help.frame.height < CGFloat(commands.count * 30 + 80) && view.hasSelection)
+        commands.first { $0.identifier?.rawValue == "!count" }!.performClick(nil)
+        precondition(result.superview == nil && help.superview == nil && browser.commandPanel?.heading.stringValue == "Selection")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue == "1 paragraph · 1 word · 5 letters\n5 characters · 1 min read")
+        browser.commandPanel!.close.performClick(nil)
+        precondition(browser.commandPanel?.superview == nil)
+        submit("!unknown private text")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue.contains("!help") == true)
+        submit("!count extra")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue == BrowserCommand.count.usage)
+        submit("!links")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue.contains("No page links") == true)
+        precondition(BrowserCommand.statistics("e\u{301} 👩‍💻").contains("3 characters"))
+        precondition(BrowserCommand.statistics("").hasPrefix("0 paragraphs · 0 words · 0 letters"))
+        precondition(BrowserCommand.statistics("e\u{301} 12 👩‍💻\r\n  \n猫").contains("2 letters"))
+        precondition(BrowserCommand.statistics("a\r\n  \nb").hasPrefix("2 paragraphs"))
+        precondition(BrowserCommand.statistics(String(repeating: "word ", count: 201)).hasSuffix("2 min read"))
+        let first = "https://example.invalid/a", second = "https://example.invalid/b"
+        browser.displayed = browser.generation
+        submit("!images")
+        let deadline = SuspendingClock.now + .seconds(3)
+        while !(browser.commandPanel?.body is ImageList) && SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        browser.window.contentView?.layoutSubtreeIfNeeded()
+        let images = browser.commandPanel!.body as! ImageList
+        let row = images.arrangedSubviews.first as! NSStackView
+        let thumbnail = row.arrangedSubviews.first as! NSButton
+        precondition(thumbnail.image != nil && thumbnail.toolTip == "https://example.invalid/photo")
+        precondition(images.frame.width > 300 && row.frame.height >= 48 && peer.loads.isEmpty)
+        view.links = [run(first), run(first), run("ignored", inert: true), run(second)]
+        submit("!links /B")
+        let list = browser.commandPanel!.body as! CommandList
+        precondition(list.selection?.address == second)
+        list.search.stringValue = "absent"
+        list.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        precondition(list.selection == nil && !list.open.isEnabled)
+        list.search.stringValue = ""
+        list.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        precondition(list.rows.map(\.address) == [first, second] && list.selection?.address == first)
+        let editor = list.search.currentEditor() as! NSTextView
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        precondition(peer.loads.isEmpty && view.hasSelection && list.window == nil)
+        submit("!links /b")
+        let filtered = browser.commandPanel!.body as! CommandList
+        filtered.open.performClick(nil)
+        precondition(filtered.window == nil)
+        precondition(browser.action == "follow")
+
+        func waitForFailure() async throws {
+            let deadline = SuspendingClock.now + .seconds(5)
+            while browser.loading && SuspendingClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            precondition(browser.window.title == "Page unavailable")
+        }
+        try await waitForFailure()
+        browser.address.stringValue = "  two words  "
+        browser.submit(self)
+        try await waitForFailure()
+        let search = "https://html.duckduckgo.com/html/?q=two%20words"
+        precondition(browser.address.stringValue == search)
+        browser.address.stringValue = "example.invalid"
+        browser.submit(self)
+        try await waitForFailure()
+        browser.openAddress("intranet")
+        try await waitForFailure()
+        precondition(peer.loads == [second, search, "example.invalid", "intranet"])
+    }
+}

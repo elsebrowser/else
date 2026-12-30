@@ -1,0 +1,265 @@
+package engine
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/elsebrowser/else/internal/script/protocol"
+	"github.com/hajimehoshi/ekuma"
+	"golang.org/x/net/html"
+)
+
+func TestLiveCollectionFiltering(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<main class="a b"><i class="a a"></i><p class="b a"></p><svg><linearGradient/></svg></main>`))
+	err := runInline(t, []string{`
+ const main = document.querySelector("main"), first = main.firstElementChild;
+ const both = main.getElementsByClassName("b\ta a"), all = main.getElementsByTagName("*");
+ if (both.length !== 1 || both[0] !== main.querySelector("p") || all.length !== 4) throw Error("filter");
+ if (main.getElementsByClassName(" ").length || main.getElementsByTagName("P")[0] !== both[0]) throw Error("HTML");
+ if (main.getElementsByTagName("linearGradient").length !== 1 || main.getElementsByTagName("lineargradient").length) throw Error("SVG");
+ first.className = "a\fb";
+ if (both.length !== 2 || both[0] !== first) throw Error("attribute edit");
+ first.remove();
+ if (both.length !== 1 || all.length !== 3 || main.contains(first) || main.contains(null)) throw Error("removal");
+ const host = document.createElement("div"); main.append(host);
+ const shadow = host.attachShadow({mode:"open"});
+ shadow.append(first);
+ if (main.contains(first) || !shadow.contains(first) || first.getRootNode() !== shadow ||
+     first.getRootNode({composed:true}) !== document) throw Error("shadow");
+ `}, doc, protocol.Window{})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRootClientSizeWithoutLayout(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader("<body>test"))
+	d := newDOM(doc, protocol.Window{Width: 390, Height: 844})
+	for key, want := range map[string]int{"clientWidth": 390, "clientHeight": 844, "clientLeft": 0, "clientTop": 0} {
+		got, err := d.measure(doc.FirstChild, key)
+		if err != nil || got != want || d.boxes != nil || d.styles != nil {
+			t.Fatalf("%s = %v, %v", key, got, err)
+		}
+	}
+}
+
+func TestNestedSheetNamespaceRefresh(t *testing.T) {
+	err := runInline(t, []string{`
+ const sheet = new CSSStyleSheet();
+ sheet.replaceSync('@namespace svg url("http://www.w3.org/2000/svg"); @media screen { svg|rect {} }');
+ if (sheet.cssRules[1].cssRules.length !== 1) throw Error("namespace");
+ sheet.replaceSync('@media screen { svg|rect {} }');
+ if (sheet.cssRules[0].cssRules.length !== 0) throw Error("stale namespace");
+ `}, nil, protocol.Window{})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLookupAfterEdits(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<main><p id="same"></p><i id="same"></i></main>`))
+	err := runInline(t, []string{`
+ const main = document.querySelector("main"), p = main.firstElementChild, i = main.lastElementChild;
+ if (document.getElementById("same") !== p || p.className !== "") throw Error("first ID");
+ main.insertBefore(i,p);
+ if (document.getElementById("same") !== i) throw Error("reordered");
+ i.setAttribute("ID","other");
+ if (document.getElementById("same") !== p || document.getElementById("other") !== i) throw Error("renamed");
+ p.className="one";
+ if (p.getAttribute("class") !== "one") throw Error("assigned");
+ p.setAttributeNS(null,"class","two");
+ if (p.className !== "two") throw Error("updated");
+ p.removeAttribute("CLASS");
+ if (p.getAttribute("class") !== null) throw Error("removed");
+ document.createDocumentFragment().append(p);
+ if (document.getElementById("same") !== null) throw Error("detached");
+ main.innerHTML='<b id="same"></b>';
+ if (document.getElementById("other") || document.getElementById("same") !== main.firstElementChild) throw Error("replaced");
+ `}, doc, protocol.Window{})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHiddenMeasurementDoesNotCacheEmptyLayout(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<div style="display:none"><div style="width:42px"></div></div><div style="width:50px"></div>`))
+	d := newDOM(doc, protocol.Window{Width: 390, Height: 844})
+	first := doc.FirstChild.LastChild.FirstChild
+	for _, hidden := range []*html.Node{first, first.FirstChild} {
+		if got, err := d.measure(hidden, "offsetWidth"); err != nil || got != 0 || d.boxes != nil {
+			t.Fatal(got, err)
+		}
+		if d.styles != nil {
+			t.Fatal("styled the whole page to measure something hidden")
+		}
+	}
+	if got, err := d.measure(first.NextSibling, "offsetWidth"); err != nil || got != 50 {
+		t.Fatal(got, err)
+	}
+}
+
+func TestShadowAttributeInvalidation(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>.active{display:block;height:70px}</style><x-card clickable><template shadowrootmode="open"><slot></slot></template></x-card>`))
+	d := newDOM(doc, protocol.Window{Width: 390, Height: 844})
+	host := doc.LastChild.LastChild.FirstChild
+	var vm ekuma.VM
+	ctx := t.Context()
+	if err := vm.Global().Set(ctx, "dom", vm.FuncOf("dom", d.call)); err != nil {
+		t.Fatal(err)
+	}
+	if err := vm.Global().Set(ctx, "card", d.id(host)); err != nil {
+		t.Fatal(err)
+	}
+	edit := func(src string) {
+		t.Helper()
+		if err := evaluate(ctx, &vm, "edit.js", src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.layout(nil); err != nil {
+		t.Fatal(err)
+	}
+	shown := d.copies[host]
+	edit(`dom("removeAttr",card,"missing","")`)
+	if d.boxes == nil {
+		t.Fatal("absent attribute invalidated geometry")
+	}
+	edit(`dom("removeAttr",card,"clickable","")`)
+	if shown == nil || d.copies[host] != shown || d.cascade == nil || d.styles != nil || d.boxes != nil {
+		t.Fatal("expected rematching in the existing composed tree")
+	}
+	edit(`dom("set",card,"class","unused")`)
+	if d.cascade == nil {
+		t.Fatal("a class that no rule has dropped the selector index")
+	}
+	edit(`dom("set",card,"class","active")`)
+	if d.cascade != nil {
+		t.Fatal("class change retained selector index")
+	}
+	if got, err := d.measure(host, "offsetHeight"); err != nil || got != 70 {
+		t.Fatal(got, err)
+	}
+	edit(`dom("set",card,"slot","title")`)
+	if d.tree != nil {
+		t.Fatal("slot change retained composed tree")
+	}
+}
+
+func TestCustomElementDefinitionInvalidation(t *testing.T) {
+	for _, css := range []string{"", "x-box:defined {width:20px}", "main:has(x-box:not(:defined)) {width:40px}"} {
+		doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>` + css + `</style><main><x-box></x-box></main>`))
+		d := newDOM(doc, protocol.Window{Width: 390, Height: 844})
+		box := doc.LastChild.LastChild.FirstChild.FirstChild
+		if err := d.layout(box); err != nil {
+			t.Fatal(err)
+		}
+		var vm ekuma.VM
+		call := vm.FuncOf("dom", d.call)
+		if _, err := call.Invoke(t.Context(), "flag", d.id(box), "defined", "1"); err != nil {
+			t.Fatal(err)
+		}
+		if (d.styles == nil) != (css != "") || (d.boxes == nil) != (css != "") {
+			t.Errorf("wrong invalidation for %q", css)
+		}
+	}
+}
+
+func TestRememberingCheckedStateKeepsLayout(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<style>:default {width:50px}</style><input type=checkbox checked>`))
+	d := newDOM(doc, protocol.Window{Width: 390, Height: 844})
+	input := doc.LastChild.LastChild.FirstChild
+	if err := d.layout(input); err != nil {
+		t.Fatal(err)
+	}
+	var vm ekuma.VM
+	call := vm.FuncOf("dom", d.call)
+	for _, flag := range []string{"default-checked", "dirty-checked"} {
+		if _, err := call.Invoke(t.Context(), "flag", d.id(input), flag, "1"); err != nil || d.boxes == nil {
+			t.Fatal(flag, err)
+		}
+	}
+	if _, err := call.Invoke(t.Context(), "flag", d.id(input), "default-checked", ""); err != nil || d.styles != nil {
+		t.Fatal("changed default retained styles", err)
+	}
+}
+
+func TestUnchangedInputAttributesKeepLayout(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<input type="text" value="same">`))
+	d := newDOM(doc, protocol.Window{Width: 390, Height: 844})
+	input := doc.LastChild.LastChild.FirstChild
+	if err := d.layout(input); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	var vm ekuma.VM
+	set := vm.FuncOf("dom", d.call)
+	if _, err := set.Invoke(ctx, "set", d.id(input), "type", "text"); err != nil || d.boxes == nil || d.styles == nil {
+		t.Fatal("identical type discarded layout", err)
+	}
+	if _, err := set.Invoke(ctx, "set", d.id(input), "value", "same"); err != nil || d.boxes == nil || d.styles == nil {
+		t.Fatal("identical value discarded layout", err)
+	}
+	if _, err := set.Invoke(ctx, "set", d.id(input), "value", "different"); err != nil || d.boxes != nil {
+		t.Fatal("changed value retained layout", err)
+	}
+	if err := d.layout(input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := set.Invoke(ctx, "set", d.id(input), "type", "hidden"); err != nil || d.boxes != nil {
+		t.Fatal("changed type retained layout", err)
+	}
+}
+
+func TestContainerMeasurementAfterResize(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>
+ main {container-type:inline-size;width:200px}
+ div {width:50cqw;height:20px}
+ @container (min-width: 300px) {div {height:40px}}
+ </style><main><div></div></main>`))
+	err := runInline(t, []string{`
+ const box=document.querySelector("div");
+ const main=document.querySelector("main");
+ for (const width of [200,400,240]) {
+   main.style.width=width+"px";
+   if (box.offsetWidth!==width/2 || box.offsetHeight!==(width>=300?40:20))
+     throw Error("container "+width+": "+box.offsetWidth+"x"+box.offsetHeight);
+ }
+ `}, doc, protocol.Window{Width: 800, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInsertionRestyle(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, css string
+		before, after   int
+	}{
+		{"siblings", "<div><span></span></div>", "span:last-child{width:30px} span:first-child:not(:last-child){width:40px}", 30, 40},
+		{"ancestor", "<main><div></div></main><p></p>", "main:is(:has(.added)) + p{width:40px}", 10, 40},
+		{"empty", "<div></div><p></p>", "div:empty + p{width:30px}", 30, 10},
+		{"nested", "<div></div><p></p>", "div:not(:empty) + p{width:40px}", 10, 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>span,p{display:block;width:10px}.added{width:50px}` + tc.css + `</style>` + tc.body))
+			err := runInline(t, []string{fmt.Sprintf(`
+ const parentNode = document.querySelector("div"), target = document.querySelector("p,span");
+ if(target.offsetWidth!==%d) throw Error("initial "+target.offsetWidth);
+ const frag = document.createDocumentFragment(), newNode = document.createElement("span");
+ newNode.className = "added";
+ frag.appendChild(newNode);
+ parentNode.appendChild(frag);
+ parentNode.appendChild(document.createElement("i"));
+ if(target.offsetWidth!==%d || newNode.offsetWidth!==50) throw Error("insert "+target.offsetWidth+" "+newNode.offsetWidth);
+ const rules = document.createElement("style");
+ rules.textContent = ".added {width:60px}";
+ parentNode.appendChild(rules);
+ if(newNode.offsetWidth!==60) throw Error("stylesheet");
+ `, tc.before, tc.after)}, doc, protocol.Window{Width: 390, Height: 844})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

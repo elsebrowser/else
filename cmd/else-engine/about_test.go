@@ -1,0 +1,86 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/elsebrowser/else/internal/css/style/font"
+	"github.com/elsebrowser/else/internal/lib/version"
+)
+
+func TestAboutPage(t *testing.T) {
+	page := bundled("about:else")
+	if !bytes.Contains(page, []byte("Version "+version.Number+"<")) || bytes.Contains(page, []byte("{{")) {
+		t.Fatalf("about page does not show the version: %s", page)
+	}
+	f, _, err := newTab(t).render(request{URL: "about:else", Type: "load", Width: 480, Scale: 1})
+	if err != nil || !strings.Contains(f.Title, "About Else") {
+		t.Fatalf("title %q: %v", f.Title, err)
+	}
+}
+
+func TestCommandsPage(t *testing.T) {
+	tab := newTab(t)
+	r := request{Type: "load", Generation: 1, URL: "about:welcome", Width: 800, Scale: 1, Native: true}
+	if _, _, err := tab.render(r); err != nil {
+		t.Fatal(err)
+	}
+	r.Generation++
+	r.URL = "about:commands"
+	f, _, err := tab.render(r)
+	if err != nil || !f.Back || f.URL != r.URL || f.Title != "Else commands" {
+		t.Fatalf("commands page %q, title %q: %v", f.URL, f.Title, err)
+	}
+	var text strings.Builder
+	for _, run := range f.Runs {
+		text.WriteString(run.Text)
+	}
+	if !strings.Contains(text.String(), "!help") || strings.Contains(text.String(), "##") {
+		t.Fatalf("expected rendered Markdown, got %q", text.String())
+	}
+	r.Generation++
+	r.Type = "back"
+	if previous, _, err := tab.render(r); err != nil || previous.URL != "about:welcome" {
+		t.Fatalf("back from help: %q, %v", previous.URL, err)
+	}
+}
+
+func TestWelcomeSunrise(t *testing.T) {
+	r := request{Type: "layout", URL: "about:welcome", Generation: 1, RequestID: 1, Width: 1312, Viewport: 957, Scale: 1,
+		FixedLayers: true, Native: true, Staged: true, Motion: true}
+	e := bindWelcome(t, r)
+	first, err := e.layoutReply(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.DocumentHeight != r.Viewport {
+		t.Fatalf("welcome height %d, want %d", first.DocumentHeight, r.Viewport)
+	}
+	if len(first.Links) != 1 || first.Links[0].Text != "https://github.com/elsebrowser/else" {
+		t.Fatalf("welcome link: %v", first.Links)
+	}
+	frameAt(t, e, 10, nil)
+	for _, seconds := range []float64{1, 3, 5, 5.3, 9, 10.6} {
+		h := frameAt(t, e, 10+seconds, nil)
+		if h.Motion.Relayout || len(h.Motion.Changed) == 0 {
+			t.Fatalf("expected animation without resizing after %gs: %+v", seconds, h.Motion)
+		}
+	}
+	if h := frameAt(t, e, 28, nil); h.Motion.Wake != nil {
+		t.Fatal("welcome page should stop animating after the breeze")
+	}
+	raleway := font.Key{Family: "raleway"}.SystemFace()
+	var artwork, title bool
+	for _, cmd := range e.list.Commands {
+		if cmd.Image != nil {
+			artwork = true
+		}
+		if strings.Contains(cmd.Text, "Else") && cmd.Style != nil && cmd.Style.WebWeight == 300 {
+			title = len(raleway) > 0 && cmd.Style.Web == raleway[0].Font
+		}
+	}
+	if !artwork || !title {
+		t.Fatalf("missing welcome assets: artwork=%t, Raleway Light title=%t", artwork, title)
+	}
+}

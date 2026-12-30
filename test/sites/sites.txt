@@ -1,0 +1,54 @@
+# Real sites to compare with Chrome, besides the 20 in the main recorded suite.
+# Each line has a short name for the site's folders, then its address.
+# `make sites` records those with no recording yet and takes Chrome's pictures.
+# Sites marked har refuse Else, so they are only recorded from a HAR file that
+# Chrome exported to testdata/imports/HOST.har, and never contacted.
+duckduckgo    https://duckduckgo.com/
+ubuntu        https://ubuntu.com/
+ubuntu-cve    https://ubuntu.com/security/CVE-2026-95299
+react         https://react.dev/
+python-docs   https://docs.python.org/3/library/json.html
+docs-rs       https://docs.rs/serde/latest/serde/
+go-pkg        https://pkg.go.dev/errors
+postgres      https://www.postgresql.org/docs/current/datatype-numeric.html
+typescript    https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
+tailwind      https://tailwindcss.com/docs/flex
+vite          https://vite.dev/guide/
+kubernetes    https://kubernetes.io/docs/concepts/overview/
+git           https://git-scm.com/docs/git-stash
+node          https://nodejs.org/api/path.html
+wiki-he       https://he.wikipedia.org/wiki/%D7%93%D7%A4%D7%93%D7%A4%D7%9F
+wiki-ja       https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A7%E3%83%96%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6
+sqlite        https://sqlite.org/lang_select.html
+debian        https://www.debian.org/
+arxiv         https://arxiv.org/abs/1706.03762
+lobsters      https://lobste.rs/
+github-docs   https://docs.github.com/en/get-started/start-your-journey/hello-world
+smashing      https://www.smashingmagazine.com/
+stripe        https://stripe.com/
+nytimes       https://www.nytimes.com/
+amazon        https://www.amazon.com/  har
+lemonde       https://www.lemonde.fr/
+nhs           https://www.nhs.uk/conditions/asthma/
+usa-gov       https://www.usa.gov/
+europa        https://european-union.europa.eu/index_en
+weather-gov   https://www.weather.gov/
+gutenberg     https://www.gutenberg.org/cache/epub/1952/pg1952-images.html
+npm           https://www.npmjs.com/package/express  har
+rails         https://rubyonrails.org/
+kernel        https://kernel.org/
+web-dev       https://web.dev/learn/css/box-model
+ebay          https://www.ebay.com/  har
+reuters       https://www.reuters.com/  har
+washpost      https://www.washingtonpost.com/  har
+medium        https://karpathy.medium.com/software-2-0-a64152b37c35  har
+verge         https://www.theverge.com/
+spiegel       https://www.spiegel.de/
+yonhap        https://www.yna.co.kr/  har
+plos          https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1003833  har
+ikea          https://www.ikea.com/gb/en/
+steam         https://store.steampowered.com/
+good-food     https://www.bbcgoodfood.com/recipes/classic-lasagne-0
+php           https://www.php.net/manual/en/function.array-map.php
+rfc           https://www.rfc-editor.org/rfc/rfc9110.html
+xkcd          https://xkcd.com/1118/  har

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Else · Visual compatibility</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:3rem 5%;max-width:1040px;background:#f7f8f5;color:#152e36;font:16px/1.5 system-ui,sans-serif}
+header{border-top:5px solid #166856;padding-top:1rem;font-weight:650;color:#166856}
+h1{font:normal clamp(2rem,5vw,3.4rem)/1.1 Georgia,serif;margin:1.4rem 0 .6rem}
+p{max-width:75ch;margin:0 0 1rem}
+section{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),minmax(0,1fr));background:white;border-bottom:1px solid #d9e2de;align-items:center}
+section>*{padding:.85rem 1rem}
+section:first-of-type{background:#163941;color:white;font-size:.9rem}
+a{color:#116551;text-underline-offset:.2em;font-weight:650;font-variant-numeric:tabular-nums}
+a:hover{color:#9a410d}
+small{display:block;color:#53676d;font-size:.8rem;overflow-wrap:anywhere;font-weight:400}
+em{display:block;font-style:normal;font-size:.8rem;color:#924500}
+footer{margin-top:1.4rem;font-size:.91rem}
+@media(max-width:620px){body{padding:1rem 3%;font-size:14px}section>*{padding:.65rem .35rem}small,em{font-size:.72rem}}
+</style>
+{{with .First}}
+<header>Else &nbsp; / &nbsp; {{.Captured.UTC.Format "2 January 2006 · 15:04 UTC"}}</header>
+{{with .Replay}}<p>Offline replay of {{.}} · {{if $.First.Saved}}Saved Chrome screenshots{{else}}Chrome rendered from the same archive{{end}}</p>{{end}}
+{{with .JSExtraTime}}<p>Diagnostic run · JavaScript workers received {{.}} of extra time per page.</p>{{end}}
+<h1>Visual compatibility</h1>
+<p>Each score shows how much of the first screen looks the same in Else and {{if .Saved}}the supplied screenshot{{else}}Chrome{{end}}. Select a score to inspect the screenshots.</p>
+<p>Else JavaScript {{if .Else.Scripted}}on{{else}}off{{end}} · Else ad blocking {{if .AdBlocking}}on{{else}}off{{end}} · {{.Scale}}× scale{{if .Chrome.Version}} · {{.Chrome.Version}}{{end}}</p>
+{{end}}
+<main style="--n:{{len .Views}}">
+<section><strong>Site</strong>{{range .Views}}<strong>{{.Width}} × {{.Height}}</strong>{{end}}</section>
+{{range .Groups}}
+<section><strong>{{.Name}}<small>{{.URL}}</small></strong>
+{{range .Cases}}
+<div><a href="index.html#case-{{.Index}}">{{if .Unscored}}{{.Unscored}}{{else if .Diff}}{{printf "%.2f" .Similarity}}% the same{{else}}Incomplete{{end}}</a>
+{{if and .Diff (not .Saved)}}
+{{if ne .Else.FinalURL .Chrome.FinalURL}}<em>Different destinations</em>{{else if or (not .Else.HTML) (not .Chrome.HTML)}}<em>HTML unavailable</em>{{else if ne .Else.HTML .Chrome.HTML}}<em>Different HTML</em>{{else}}<small>Matching HTML</small>{{end}}
+{{end}}
+{{if .Else.Scripted}}<em>Missing scripts · Else {{.Else.ScriptMisses}} · Chrome {{.Chrome.ScriptMisses}}</em>{{else if .Chrome.Scripted}}<em>Saved Chrome reference with JavaScript enabled</em>{{end}}
+{{with .Typography}}<small><a href="{{.}}">Inspect typography</a></small>{{end}}
+{{range .Chrome.Failures}}<em>{{.}}</em>{{end}}{{if .Else.Failures}}<em>Failed Else requests · {{len .Else.Failures}}</em>{{end}}</div>
+{{end}}</section>
+{{end}}
+</main>
+<footer>
+<p>A pixel counts as the same when each red, green and blue value differs by at most {{tolerance}} out of 255. Backgrounds count too. Even a small shift in a headline can affect many pixels.</p>
+<p>These scores measure visual similarity in a fixed viewport. They don’t test interaction, the rest of the page or web standards compliance. Separate live loads can return different stories, adverts or markup.</p>
+<a href="index.html">Inspect screenshots</a> · <a href="results.json">Raw results</a>
+</footer>
+</html>

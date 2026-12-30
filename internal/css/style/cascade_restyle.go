@@ -1,0 +1,401 @@
+package style
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/elsebrowser/else/internal/css/parser"
+	"github.com/elsebrowser/else/internal/css/sheet"
+	"github.com/elsebrowser/else/internal/dom/state"
+	"github.com/elsebrowser/else/internal/lib/memo"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// Restyle is an element to style again, with what is in it unless it is Alone.
+type Restyle struct {
+	Node  *html.Node
+	Alone bool
+}
+
+// Moving is a compiled page whose elements can be styled again a few at a time.
+// It changes the styles in place.
+type Moving struct {
+	a   *resolver
+	run func(Map, []Restyle) (Map, []FontRule)
+
+	pointer []pointerRule
+}
+
+// CompileMoving is CompileRenderViewport for a page with a clock. It also styles
+// what is inside hidden elements if full is set.
+func CompileMoving(root *html.Node, sheets sheet.Sheets, width, height int, metrics map[*html.Node]ContainerMetrics, motion *Motion, full bool) (func(Fonts) (Map, []FontRule), *Moving) {
+	return new(RenderCache).Compile(root, sheets, width, height, metrics, motion, full)
+}
+
+// RenderCache keeps parsed CSS and selector keys across the initial and
+// measured passes of a viewport. Before fonts are bound it also tracks
+// where the first measurements can affect styles.
+type RenderCache struct {
+	index   *documentIndex
+	Hints   *memo.Hints
+	sheets  parser.SheetCache
+	Initial bool // first render, before fonts are bound or the page is shared
+	probe   *containerProbe
+}
+
+// Index reads only the frozen DOM, so it can run while sheets are fetched.
+// Join it before calling Compile. Later passes build independent buckets.
+func (cache *RenderCache) Index(root *html.Node) {
+	cache.index = indexDocument(root)
+}
+
+func (cache *RenderCache) Compile(root *html.Node, sheets sheet.Sheets, width, height int, metrics map[*html.Node]ContainerMetrics, motion *Motion, full bool) (func(Fonts) (Map, []FontRule), *Moving) {
+	var probe *containerProbe
+	if cache.Initial && !full && metrics == nil {
+		probe = &containerProbe{hints: cache.Hints}
+		cache.probe = probe
+	}
+	index := cache.index
+	cache.index = nil
+	run, moving := compileMoving(root, sheets, width, height, nil, metrics, nil, cascadeOptions{index: index, cache: &cache.sheets, probe: probe, record: metrics != nil, renderOnly: !full, motion: motion})
+	if probe != nil && probe.limited {
+		// Including conditional selectors must not crowd out base rules.
+		cache.probe, probe = nil, nil
+		run, moving = compileMoving(root, sheets, width, height, nil, nil, nil, cascadeOptions{cache: &cache.sheets, renderOnly: true, motion: motion})
+	}
+	moving.a.useSystem = cache.Initial
+	if probe != nil {
+		probe.page = moving
+	}
+	if motion == nil {
+		moving = nil
+	}
+	return run, moving
+}
+
+// Advance styles again what has moved by now, and any other elements given. It
+// returns the styles that those had, unless the whole page has to be styled.
+func (m *Moving) Advance(styles Map, fonts Fonts, others []Restyle) (old Map, ok bool) {
+	return m.again(styles, fonts, append(m.a.motion.due(), others...))
+}
+
+func (m *Moving) again(styles Map, fonts Fonts, list []Restyle) (Map, bool) {
+	if len(list) == 0 {
+		return nil, true
+	}
+	whole := map[*html.Node]bool{}
+	for _, r := range list {
+		whole[r.Node] = whole[r.Node] || !r.Alone
+	}
+	var again []Restyle
+	for n, all := range whole {
+		if _, shown := styles[n]; !shown || slices.ContainsFunc(slices.Collect(n.Ancestors()), func(up *html.Node) bool { return whole[up] }) {
+			continue
+		}
+		// Numbers depend on all that is before them in the page.
+		for k := range n.Descendants() {
+			if all && styles.numbered(k) {
+				return nil, false
+			}
+		}
+		if styles.numbered(n) {
+			return nil, false
+		}
+		again = append(again, Restyle{n, !all})
+	}
+	if len(again) == 0 {
+		return nil, true
+	}
+	each := func(visit func(*html.Node)) {
+		for _, r := range again {
+			visit(r.Node)
+			if !r.Alone {
+				for n := range r.Node.Descendants() {
+					visit(n)
+				}
+			}
+		}
+	}
+	old := Map{}
+	each(func(n *html.Node) { styles.gather(old, n) })
+	a := m.a
+	if a.motion != nil {
+		a.motion.next, a.motion.seen = nil, nil
+	}
+	a.bound = fonts
+	m.run(styles, again)
+	// Nothing is painted inside a fully transparent element, so what is in one
+	// has to be styled as well when that changes.
+	var inside []Restyle
+	able := true
+	for _, r := range again {
+		if !r.Alone || old[r.Node].Invisible == styles[r.Node].Invisible {
+			continue
+		}
+		able = able && old[r.Node].FirstLetter == nil
+		for n := range r.Node.Descendants() {
+			able = able && !styles.numbered(n)
+			if _, ok := old[n]; !ok {
+				styles.gather(old, n)
+			}
+		}
+		for n := range r.Node.ChildNodes() {
+			inside = append(inside, Restyle{Node: n})
+		}
+	}
+	if len(inside) > 0 && able {
+		m.run(styles, inside)
+		again = append(again, inside...)
+	}
+	a.bound = nil
+	if !able {
+		return nil, false
+	}
+	if a.motion != nil {
+		a.motion.commit(false)
+	}
+	done := map[*html.Node]bool{}
+	each(func(n *html.Node) {
+		c, ok := styles[n]
+		was := old[n]
+		if ok = ok && !done[n]; ok && c.letter != nil {
+			made := c.letter
+			if c.letter = styles.adopt(was.letter, made); c.letter != made {
+				styles[n] = c
+				for text := range made.Parent.ChildNodes() {
+					if t := styles[text]; t.FirstLetter == made {
+						t.FirstLetter = c.letter
+						styles[text] = t
+					}
+				}
+			}
+		}
+		if ok && (c.Before != nil || c.After != nil || c.FirstLetter != nil) {
+			c.Before, c.After, c.FirstLetter = styles.adopt(was.Before, c.Before), styles.adopt(was.After, c.After), styles.adopt(was.FirstLetter, c.FirstLetter)
+			styles[n] = c
+		}
+		done[n] = true
+	})
+	if len(fonts) > 0 {
+		changed := Map{}
+		each(func(n *html.Node) { styles.gather(changed, n) })
+		changed.BindFonts(fonts)
+		maps.Copy(styles, changed)
+	}
+	return old, true
+}
+
+// Again styles some elements and what is in them again, in place, after edits
+// that Inside allows. It reports false, with the styles then of no use, if the
+// whole page has to be styled.
+func (c *Compiled) Again(styles Map, fonts Fonts, nodes []*html.Node) bool {
+	var list []Restyle
+	for _, n := range nodes {
+		// The first letter of an element is styled along with that element.
+		for up := range n.Ancestors() {
+			if styles[up].FirstLetter != nil {
+				return false
+			}
+		}
+		list = append(list, Restyle{Node: n})
+	}
+	if _, ok := c.some.again(styles, fonts, list); !ok {
+		return false
+	}
+	for _, n := range nodes {
+		if styles.outward(n) {
+			return false
+		}
+		for k := range n.Descendants() {
+			if styles.outward(k) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// outward is whether an element's style can change that of others outside it.
+func (m Map) outward(n *html.Node) bool {
+	c, ok := m[n]
+	return ok && (c.SizeContainer || c.AnchorContainer || c.StateContainer || c.SelfScrollTimeline || m.numbered(n))
+}
+
+// LocalInsert checks the freshly indexed rules. Positional and sibling
+// selectors among the children are covered by restyling the whole parent.
+// A change to an ancestor or to the parent's siblings would escape it.
+func (c *Compiled) LocalInsert() bool {
+	a := c.a
+	if a.probe == nil || a.scopeRules != nil || a.scopes != nil || a.excluded {
+		return false
+	}
+	for i := range a.rules {
+		if a.rules[i].ReadsChildren() {
+			return false
+		}
+	}
+	return true
+}
+
+// Inside is whether changing an attribute of an element from one value to
+// another can only change the styles of that element and what is in it. It
+// answers for few attributes, as others say more than selectors can see.
+func (c *Compiled) Inside(n *html.Node, name, from, to string) bool {
+	return c.a.inside(n, name, from, to)
+}
+
+// Restyled is what to style again after the style attribute of an element has
+// changed only in some properties. It is false if that could be the whole page.
+func (m *Moving) Restyled(n *html.Node, from, to string, names []string) (Restyle, bool) {
+	alone := !slices.ContainsFunc(names, func(name string) bool { return !m.a.keeps(name) })
+	return Restyle{n, alone}, m.a.inside(n, "style", from, to)
+}
+
+func (a *resolver) inside(n *html.Node, name, from, to string) bool {
+	if a.scopeRules != nil || n.DataAtom == atom.Html || n.DataAtom == atom.Body {
+		return false
+	}
+	if name != "style" && name != "class" && name != "inert" && !strings.HasPrefix(name, "data-") && !strings.HasPrefix(name, "aria-") {
+		return false
+	}
+	// A filtered sheet did not enumerate the missing class names.
+	if name == "class" && a.excluded || !a.confined(name) {
+		return false
+	}
+	if name == "class" {
+		old, now := strings.Fields(from), strings.Fields(to)
+		for _, class := range slices.Concat(old, now) {
+			if slices.Contains(old, class) != slices.Contains(now, class) && (a.missing["."+class] || !a.confined("."+class)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// confined is whether every rule that names an attribute, or a class after a
+// dot, only uses it to match the element that has it and what is in that.
+func (a *resolver) confined(name string) bool {
+	if kept, known := a.kept[name]; known {
+		return kept
+	}
+	kept := true
+	for i := range a.rules {
+		if _, out := a.rules[i].Reach(name); out {
+			kept = false
+			break
+		}
+	}
+	if a.kept == nil {
+		a.kept = map[string]bool{}
+	}
+	a.kept[name] = kept
+	return kept
+}
+
+// made returns the nodes that the styles of an element added.
+func (c *Computed) made() []*html.Node {
+	return slices.DeleteFunc([]*html.Node{c.Before, c.After, c.Marker, c.FirstLetter, c.DetailsContent}, func(n *html.Node) bool { return n == nil })
+}
+
+func (m Map) gather(into Map, n *html.Node) {
+	c, ok := m[n]
+	if !ok {
+		return
+	}
+	into[n] = c
+	for _, n := range c.made() {
+		m.gather(into, n)
+	}
+}
+
+// forget removes the styles of the nodes that an element's styles added.
+func (m Map) forget(n *html.Node) {
+	c := m[n]
+	if c.letter != nil {
+		// Its text is split around another first letter once it is styled again.
+		for text := range c.letter.Parent.ChildNodes() {
+			if m[text].FirstLetter == c.letter {
+				delete(m, text)
+			}
+		}
+		delete(m, c.letter)
+	}
+	for _, n := range c.made() {
+		m.forget(n)
+		delete(m, n)
+	}
+}
+
+// numbered is whether an element's look depends on counters or quotes.
+func (m Map) numbered(n *html.Node) bool {
+	c, ok := m[n]
+	if !ok {
+		return false
+	}
+	if c.counters != [3]string{} || c.Marker != nil {
+		return true
+	}
+	for _, n := range []*html.Node{c.Before, c.After} {
+		if n != nil && (m[n].counters != [3]string{} || strings.Contains(m[n].Content, "counter") || strings.Contains(m[n].Content, "quote")) {
+			return true
+		}
+	}
+	return false
+}
+
+// under calls a function with the cascade as it is when it gets to an element.
+func (a *resolver) under(n *html.Node, styles Map, style func(parent *Computed)) {
+	var above []*html.Node
+	for up := range n.Ancestors() {
+		if up.Type == html.ElementNode {
+			above = append(above, up)
+		}
+	}
+	parent := Computed{Inherited: Initial()}
+	for _, up := range slices.Backward(above) {
+		parent = styles[up]
+		if a.root == nil {
+			a.root = new(Computed)
+			*a.root = parent
+		}
+		// It may have been styled itself just before.
+		a.elementKeys(up, func(key string) {
+			if b := a.index[key]; b != nil && b.Last == up {
+				b.Last = nil
+			}
+		})
+		a.elementKeys(up, func(key string) {
+			if b := a.index[key]; b != nil && b.Last != up {
+				b.Last = up
+				b.Depth++
+				a.path = append(a.path, b)
+			}
+		})
+	}
+	if a.root == nil { // the root element itself
+		root := styles[n]
+		a.root = &root
+	}
+	// Incremental style changes inherit through the same slots as a full walk.
+	if len(above) > 0 {
+		switch up := above[0]; up.DataAtom {
+		case atom.Select:
+			parent.setDisplay("contents")
+		case atom.Details:
+			if summary, _ := state.Details(up); n != summary && parent.DetailsContent != nil {
+				parent = styles[parent.DetailsContent]
+			}
+		}
+	}
+	style(&parent)
+	for _, b := range a.path {
+		b.Depth--
+		b.Last = nil // The next element may be under the same ones.
+	}
+	a.path = a.path[:0]
+	a.root = nil
+}

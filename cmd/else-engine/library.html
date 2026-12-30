@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>{{if .History}}History{{else}}Favourites{{end}}</title>
+<style>
+body { margin:0; background:#faf7ef; color:#153d40; font:16px/1.5 sans-serif }
+main { max-width:660px; margin:0 auto; padding:32px 20px 56px }
+h1 { font:bold 46px/1.1 serif; margin:0 0 24px }
+p { color:#456966 }
+section { background:#fffefa; border:1px solid #dedfd4; border-radius:14px; padding:0 18px; margin:20px 0 }
+article, header { display:flex; gap:12px; align-items:center }
+article { padding:16px 0 }
+article + article { border-top:1px solid #dedfd4 }
+a, input { flex:1; min-width:0; font:16px sans-serif; color:#174a4b }
+a { overflow-wrap:anywhere; font-weight:bold }
+small { display:block; font-weight:normal; color:#456966; margin-top:4px }
+input { padding:8px; border:1px solid #b2c4bd; border-radius:6px }
+button { font:14px sans-serif; color:#174a4b; background:#e3efea; border:0; border-radius:7px; padding:8px 12px }
+article button { color:#a34028; background:#faf7ef }
+</style>
+<main>
+<h1>{{if .History}}History{{else}}Favourites{{end}}</h1>
+{{if .Failed}}
+<p>Couldn’t read {{if .History}}history{{else}}favourites{{end}}.</p>
+{{else if or .Rows .Query}}
+<header>
+<input type="search" name="query" placeholder="Title or address" aria-label="Search {{if .History}}history{{else}}favourites{{end}}" value="{{.Query}}">
+<button type="button" name="search">Search</button>
+{{if .Query}}<button type="button" name="clear">Clear</button>{{end}}
+</header>
+{{if .Rows}}
+<section>
+{{range $i, $site := .Rows}}
+<article>
+<a href="{{.Address}}">{{if .Title}}{{.Title}}<small>{{.Address}}</small>{{else}}{{.Address}}{{end}}</a>
+<button type="button" name="remove-{{$i}}">Remove</button>
+</article>
+{{end}}
+</section>
+{{else}}<p>No matching {{if .History}}history{{else}}favourites{{end}}.</p>{{end}}
+{{if .Previous}}<button type="button" name="previous">Previous</button>{{end}}
+{{if .Next}}<button type="button" name="next">Next</button>{{end}}
+{{else}}
+<p>{{if .History}}No saved history.{{else}}No favourites yet. Use the star beside the address or press ⌘D to save a site.{{end}}</p>
+{{end}}
+</main>
+</html>

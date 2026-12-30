@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Else · Site comparisons</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:24px clamp(14px,4vw,72px);max-width:2700px;background:#f4f5f1;color:#173c3b;font:15px/1.5 system-ui,sans-serif}
+header,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:600 34px Georgia,serif;margin:0}
+p{margin:8px 0}
+a{color:#126b64;text-underline-offset:3px}
+nav{position:sticky;top:0;background:#f4f5f1;z-index:3;padding:14px 0;border-bottom:1px solid #ccd7d1}
+select,button{border:1px solid #bdcbc6;color:inherit;background:white;border-radius:7px;padding:8px 12px;font:inherit;max-width:100%}
+button{cursor:pointer}
+button[aria-pressed=true]{background:#174947;color:white}
+article{padding:26px 0;scroll-margin-top:100px;border-bottom:1px solid #bdcbc6}
+summary{cursor:pointer}li{overflow-wrap:anywhere}h2{font-size:18px;margin:0;overflow-wrap:anywhere}
+small{font:13px ui-monospace,monospace}
+.warn{color:#a34020}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:calc(2 * var(--w) + 14px);margin:auto}
+figure{margin:0;min-width:0}
+figcaption{padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap}
+img{width:100%;height:auto;display:block;outline:1px solid #ced7d2}
+.single{max-width:var(--w);margin:auto}
+.stack{position:relative}
+.stack img+img{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut,50%)) 0 0)}
+.stack:after{content:"";position:absolute;inset:0 auto 0 var(--cut,50%);width:2px;background:#e8374e}
+input{width:50%;accent-color:#174947}
+body:not([data-mode=diff]) .diff,body:not([data-mode=wipe]) .wipe,body:not([data-mode=pair]) .complete .pair{display:none}
+@media(max-width:640px){nav{position:static}.pair{grid-template-columns:1fr}}
+</style>
+<body data-mode="pair">
+{{with (index . 0).Replay}}<p>Offline replay of {{.}} · {{if (index $ 0).Saved}}Saved Chrome screenshots{{else}}Chrome rendered from the same archive{{end}}</p>{{end}}
+{{with (index . 0).JSExtraTime}}<p>Diagnostic run · JavaScript workers received {{.}} of extra time per page.</p>{{end}}
+<header><h1>Else / Chrome</h1><a href="results.json">Results JSON</a></header>
+<p>{{len .}} comparison{{if ne (len .) 1}}s{{end}} · {{(index . 0).Captured.Format "2006-01-02 15:04 UTC"}} {{with (index . 0).Chrome.Version}}· {{.}} {{end}}· {{(index . 0).Scale}}× scale · Else ad blocking {{if (index . 0).AdBlocking}}on{{else}}off{{end}} · {{if (index . 0).Else.Scripted}}JavaScript enabled · Offline replay{{else if (index . 0).Saved}}Else with JavaScript off · Saved Chrome reference{{else}}JavaScript off · Independent page loads{{end}}</p>
+<nav>
+<select aria-label="Jump to comparison" onchange="document.getElementById(this.value).scrollIntoView()">
+{{range $i,$r:=.}}<option value="case-{{$i}}">{{.Width}} × {{.Height}} · {{.URL}}</option>{{end}}
+</select>
+<div class="tools">
+<button value="pair" aria-pressed="true">Side by side</button>
+<button value="wipe" aria-pressed="false">Overlay</button>
+<button value="diff" aria-pressed="false">Difference</button>
+</div>
+</nav>
+{{range $i,$r:=.}}
+<article id="case-{{$i}}" class="{{if .Diff}}complete{{end}}" style="--w:{{.Width}}px">
+<header><h2>{{.URL}}</h2><small>{{.Width}} × {{.Height}} CSS px</small></header>
+{{if .Else.Scripted}}<p>Unavailable scripts · Else {{.Else.ScriptMisses}} · Chrome {{.Chrome.ScriptMisses}} · Else diagnostics {{.Else.ScriptWarnings}}</p>{{else if .Chrome.Scripted}}<p class="warn">Saved Chrome reference with JavaScript enabled · Else ran with JavaScript off</p>{{end}}
+{{with .Else.Media}}<details><summary>Else macOS media diagnostics</summary><pre>{{.}}</pre></details>{{end}}
+{{range .Chrome.Failures}}<p class="warn">{{.}}</p>{{end}}
+{{with .Else.Failures}}<details class="warn"><summary>Failed Else requests ({{len .}})</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+{{with .Else.Blocked}}<p>Requests blocked by Else policy · {{.}}</p>{{end}}
+{{if and .Chrome.FinalURL .Else.FinalURL (ne .Chrome.FinalURL .Else.FinalURL)}}<p class="warn">Different destinations · Else {{.Else.FinalURL}} · Chrome {{.Chrome.FinalURL}}</p>{{end}}
+{{with .Typography}}<p><a href="{{.}}">Typography · inspect word metrics and glyphs</a></p>{{end}}
+{{if .Diff}}
+<p>{{if .Saved}}Saved reference · Document body unknown{{else if or (not .Else.HTML) (not .Chrome.HTML)}}<span class="warn">Document comparison unavailable</span>{{else if ne .Else.HTML .Chrome.HTML}}<span class="warn">Different document bodies · Check content before diagnosing layout</span>{{else}}Matching document bodies{{end}} · {{printf "%.2f" .Similarity}}% the same</p>
+<div class="single wipe">
+<div class="tools">Else<input type="range" aria-label="Overlay split" value="50" oninput="this.closest('.wipe').style.setProperty('--cut',this.value+'%')">Chrome</div>
+<div class="stack"><img loading="lazy" src="{{.Chrome.File}}" alt="Chrome"><img loading="lazy" src="{{.Else.File}}" alt="Else"></div>
+</div>
+<figure class="single diff"><figcaption>Red marks changes over {{tolerance}} levels in any RGB channel. Font differences count too.</figcaption><img loading="lazy" src="{{.Diff}}" alt="Pixel differences"></figure>
+{{else if .Unscored}}<p class="warn">{{.Unscored}}</p>{{else}}<p class="warn">Incomplete capture</p>{{end}}
+<div class="pair">
+<figure><figcaption>Else {{if .Else.File}}<a href="{{.Else.File}}">PNG · {{.Else.Height}} px page</a>{{end}}</figcaption>
+{{if .Else.Error}}<p class="warn">{{.Else.Error}}</p>{{else}}<img loading="lazy" src="{{.Else.File}}" alt="Else viewport">{{end}}</figure>
+<figure><figcaption>Chrome {{if .Chrome.File}}<a href="{{.Chrome.File}}">PNG{{if not .Saved}} · {{.Chrome.Height}} px page{{end}}</a>{{end}}</figcaption>
+{{if .Chrome.Error}}<p class="warn">{{.Chrome.Error}}</p>{{else}}<img loading="lazy" src="{{.Chrome.File}}" alt="Chrome viewport">{{end}}</figure>
+</div>
+</article>
+{{end}}
+<script>
+const buttons = document.querySelectorAll('button');
+for (const button of buttons) button.onclick = () => {
+ const current = [...document.querySelectorAll('article')].find(a => a.getBoundingClientRect().bottom > 120);
+ document.body.dataset.mode = button.value;
+ for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+ if (current) current.scrollIntoView();
+};
+</script>
+</body>
+</html>
