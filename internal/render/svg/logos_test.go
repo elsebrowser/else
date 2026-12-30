@@ -111,9 +111,9 @@ func TestRadialGradientScale(t *testing.T) {
 	}
 }
 func TestRejectRecursiveAndExternalGroupUse(t *testing.T) {
-	for _, href := range []string{"#loop", "https://example.org/img.svg#loop"} {
+	for _, href := range []string{"#loop", "#a", "https://example.org/img.svg#loop"} {
 		budget := 100
-		if Decode([]byte(`<svg width="10" height="10"><defs><g id="loop"><use href="#loop"/></g></defs><use href="`+href+`"/></svg>`), &budget, 100) != nil {
+		if Decode([]byte(`<svg width="10" height="10"><defs><g id="loop"><use href="#loop"/></g><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="`+href+`"/></svg>`), &budget, 100) != nil {
 			t.Fatal(href)
 		}
 	}

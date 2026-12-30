@@ -39,6 +39,8 @@ func movieSize(data []byte, depth int) image.Point {
 			matrix := 40
 			if body[0] == 1 {
 				matrix = 52 // its times are longer
+			} else if body[0] != 0 {
+				return image.Point{}
 			}
 			if len(body) < matrix+44 {
 				return image.Point{}

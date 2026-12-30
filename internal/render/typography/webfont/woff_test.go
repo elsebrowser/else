@@ -65,3 +65,25 @@ func TestWOFF(t *testing.T) {
 		}
 	}
 }
+
+func TestWOFFTableIntegrity(t *testing.T) {
+	data := packWOFF(goregular.TTF)
+	be := binary.BigEndian
+	for i := range int(be.Uint16(data[12:])) {
+		entry := data[44+20*i:]
+		offset, packed, size := be.Uint32(entry[4:]), be.Uint32(entry[8:]), be.Uint32(entry[12:])
+		if packed >= size {
+			continue
+		}
+		bad := bytes.Clone(data)
+		bad[offset+packed-1] ^= 1
+		if expandWOFF(bad, MaxDecodedBytes) != nil {
+			t.Error("accepted a failed table checksum")
+		}
+		if expandWOFF(data, MaxDecodedBytes) == nil {
+			t.Fatal("valid font failed after rejected table")
+		}
+		return
+	}
+	t.Fatal("fixture has no compressed table")
+}

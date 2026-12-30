@@ -1,6 +1,7 @@
 package content
 
 import (
+	"encoding/binary"
 	"image"
 	"testing"
 )
@@ -15,5 +16,35 @@ func TestWebMTrackDimensions(t *testing.T) {
 	}
 	if p := MovieSize(header); p != image.Pt(320, 240) {
 		t.Fatal(p)
+	}
+}
+
+func TestMovieTrackHeader(t *testing.T) {
+	box := func(kind string, body []byte) []byte {
+		b := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))
+		return append(append(b, kind...), body...)
+	}
+	for _, version := range []byte{0, 1, 2} {
+		n := 84
+		if version == 1 {
+			n += 12
+		}
+		track := make([]byte, n)
+		track[0] = version
+		binary.BigEndian.PutUint32(track[n-8:], 320<<16)
+		binary.BigEndian.PutUint32(track[n-4:], 240<<16)
+		data := box("moov", box("trak", box("tkhd", track)))
+		for i := range data {
+			if MovieSize(data[:i]) != (image.Point{}) {
+				t.Fatal("partial track", i)
+			}
+		}
+		want := image.Pt(320, 240)
+		if version == 2 {
+			want = image.Point{}
+		}
+		if got := MovieSize(data); got != want {
+			t.Errorf("version %d: %v", version, got)
+		}
 	}
 }

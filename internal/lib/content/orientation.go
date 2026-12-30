@@ -64,7 +64,8 @@ func rawProfile(kind string, data []byte) []byte {
 		if err != nil {
 			return nil
 		}
-		if text, err = io.ReadAll(io.LimitReader(r, most)); err != nil {
+		defer r.Close()
+		if text, err = io.ReadAll(io.LimitReader(r, most+1)); err != nil || len(text) > most {
 			return nil
 		}
 	case kind != "tEXt" || len(text) > most:
@@ -89,9 +90,11 @@ func orientation(b []byte) int {
 	var order binary.ByteOrder = binary.BigEndian
 	if string(b[:2]) == "II" {
 		order = binary.LittleEndian
+	} else if string(b[:2]) != "MM" {
+		return 1
 	}
 	at := uint64(order.Uint32(b[4:]))
-	if at+2 > uint64(len(b)) {
+	if order.Uint16(b[2:]) != 42 || at < 8 || at+2 > uint64(len(b)) {
 		return 1
 	}
 	list := b[at+2:]
@@ -100,7 +103,7 @@ func orientation(b []byte) int {
 			break
 		}
 		const tag, short = 0x112, 3
-		if order.Uint16(list) == tag && order.Uint16(list[2:]) == short {
+		if order.Uint16(list) == tag && order.Uint16(list[2:]) == short && order.Uint32(list[4:]) == 1 {
 			if v := order.Uint16(list[8:]); v >= 1 && v <= 8 {
 				return int(v)
 			}

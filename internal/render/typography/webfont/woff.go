@@ -53,23 +53,18 @@ func expandWOFF(data []byte, limit int) []byte {
 		be.PutUint32(record[8:], uint32(len(out)))
 		be.PutUint32(record[12:], uint32(size))
 		table := data[offset : offset+packed]
+		start := len(out)
+		out = out[:start+size]
 		if int(packed) < size {
-			r, err := zlib.NewReader(bytes.NewReader(table))
-			if err != nil {
+			if !inflateTable(table, out[start:]) {
 				return nil
 			}
-			table = make([]byte, size)
-			if _, err := io.ReadFull(r, table); err != nil {
-				return nil
-			}
-			if n, _ := r.Read(make([]byte, 1)); n != 0 {
-				return nil
-			}
+		} else {
+			copy(out[start:], table)
 		}
 		if string(entry[:4]) == "head" && size >= 12 {
-			head = len(out)
+			head = start
 		}
-		out = append(out, table...)
 		out = append(out, make([]byte, -size&3)...)
 	}
 	// The sum of the file covers where its tables are, which may have changed.
@@ -82,4 +77,19 @@ func expandWOFF(data []byte, limit int) []byte {
 		be.PutUint32(out[head+8:], 0xb1b0afba-sum)
 	}
 	return out
+}
+
+func inflateTable(packed, dst []byte) bool {
+	r, err := zlib.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return false
+	}
+	defer r.Close()
+	if _, err := io.ReadFull(r, dst); err != nil {
+		return false
+	}
+	// Read through the checksum even if ReadFull got the requested size.
+	var extra [1]byte
+	n, err := r.Read(extra[:])
+	return n == 0 && err == io.EOF
 }

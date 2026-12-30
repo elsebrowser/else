@@ -65,3 +65,23 @@ func TestTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestOrientationMetadataValidity(t *testing.T) {
+	valid := []byte("MM\x00*\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00")
+	for _, at := range []int{0, 3, 17} {
+		bad := bytes.Clone(valid)
+		bad[at] ^= 1
+		if orientation(bad) != 1 {
+			t.Errorf("accepted invalid TIFF field at %d", at)
+		}
+	}
+	const prefix = "Raw profile type exif\x00\x00"
+	var b bytes.Buffer
+	z := zlib.NewWriter(&b)
+	fmt.Fprintf(z, "exif 22 %x", valid)
+	z.Write(bytes.Repeat([]byte(" "), 1<<18))
+	z.Close()
+	if rawProfile("zTXt", append([]byte(prefix), b.Bytes()...)) != nil {
+		t.Error("accepted oversized profile prefix")
+	}
+}

@@ -56,3 +56,13 @@ func FuzzDocumentLimits(f *testing.F) {
 		}
 	})
 }
+
+func TestRecoverAfterRejectedDocument(t *testing.T) {
+	if page, err := Parse([]byte(strings.Repeat("<section>", MaxDepth+1))); err == nil || page.DOM != nil {
+		t.Fatal("published rejected document")
+	}
+	page, err := Parse([]byte("<title>next</title><p>unclosed"))
+	if err != nil || page.DOM == nil || page.Title != "next" {
+		t.Fatal("subsequent parse failed", err)
+	}
+}
