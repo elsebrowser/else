@@ -157,20 +157,8 @@ extension Smoke {
         precondition(result.superview != nil)
         precondition(view.find("world"))
         browser.focus(self)
-        submit("!help")
-        browser.window.contentView?.layoutSubtreeIfNeeded()
-        let help = browser.commandPanel!
-        let commands = (help.body as! CommandHelp).arrangedSubviews.compactMap { $0 as? NSButton }
-        precondition(commands.map { $0.identifier!.rawValue } == BrowserCommand.displayOrder.map(\.name))
-        precondition(commands.allSatisfy { $0.frame.height == 30 && $0.frame.width >= $0.attributedTitle.size().width },
-                     "Help rows \(commands.map { [$0.frame.width, $0.attributedTitle.size().width] })")
-        let left = help.heading.alignmentRect(forFrame: help.heading.frame).minX
-        for row in commands {
-            precondition(row.convert(.zero, to: help.contentView).x == left && row.frame.width == help.body.bounds.width)
-        }
-        precondition(help.frame.height > CGFloat(commands.count * 30) && help.frame.height < CGFloat(commands.count * 30 + 80) && view.hasSelection)
-        commands.first { $0.identifier?.rawValue == "!count" }!.performClick(nil)
-        precondition(result.superview == nil && help.superview == nil && browser.commandPanel?.heading.stringValue == "Selection")
+        submit("!count")
+        precondition(result.superview == nil && browser.commandPanel?.heading.stringValue == "Selection")
         precondition((browser.commandPanel?.body as? NSTextField)?.stringValue == "1 paragraph · 1 word · 5 letters\n5 characters · 1 min read")
         browser.commandPanel!.close.performClick(nil)
         precondition(browser.commandPanel?.superview == nil)
@@ -235,6 +223,8 @@ extension Smoke {
         try await waitForFailure()
         browser.openAddress("intranet")
         try await waitForFailure()
-        precondition(peer.loads == [second, search, "example.invalid", "intranet"])
+        browser.submitAddress("!help")
+        try await waitForFailure()
+        precondition(peer.loads == [second, search, "example.invalid", "intranet", "about:help"])
     }
 }

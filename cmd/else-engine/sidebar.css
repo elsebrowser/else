@@ -1,0 +1,18 @@
+body { display:flex; background:white }
+aside { flex:0 0 224px; background:#f1f2f5; border-right:1px solid #e1e4e9 }
+nav { position:sticky; top:0; padding:40px 16px }
+nav h2 { margin:0 12px 24px }
+nav button { display:block; box-sizing:border-box; width:100%; text-align:left; font-size:16px; background:transparent; color:#444a54; margin:4px 0; padding:11px 14px }
+main { flex:1; min-width:0; max-width:720px; padding:40px 5vw 64px }
+article { padding:22px 0 }
+article:first-child { padding-top:0 }
+article + article { border-top:1px solid #e2e5ea }
+p { font-size:15px }
+@media (max-width:720px) {
+  body { display:block }
+  aside { border:0; border-bottom:1px solid #e1e4e9 }
+  nav { padding:16px }
+  nav h2 { margin:0 0 10px; font-size:26px }
+  nav button { display:inline-block; width:auto; font-size:14px; margin:2px 0; padding:7px 10px }
+  main { padding:24px 18px 44px }
+}

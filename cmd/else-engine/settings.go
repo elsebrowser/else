@@ -15,11 +15,18 @@ import (
 	"github.com/elsebrowser/else/internal/lib/weburl"
 )
 
+//go:embed sidebar.css
+var sidebarCSS string
+
+func sidebarStyles(page string) string {
+	return builtinStyles(strings.Replace(page, "<style>", "<style>"+sidebarCSS, 1))
+}
+
 //go:embed settings.html
 var settingsHTML string
 
 var settingsTemplate = sync.OnceValue(func() *template.Template {
-	return template.Must(template.New("settings").Funcs(template.FuncMap{"downloadSize": downloadSize}).Parse(builtinStyles(settingsHTML)))
+	return template.Must(template.New("settings").Funcs(template.FuncMap{"downloadSize": downloadSize}).Parse(sidebarStyles(settingsHTML)))
 })
 
 func downloadSize(n int64) string {

@@ -84,3 +84,37 @@ func TestWelcomeSunrise(t *testing.T) {
 		t.Fatalf("missing welcome assets: artwork=%t, Raleway Light title=%t", artwork, title)
 	}
 }
+
+func TestHelpManual(t *testing.T) {
+	pages := []string{"about:help", "about:help/tabs", "about:help/reading", "about:help/library", "about:help/privacy", "about:help/commands", "about:help/shortcuts"}
+	phrases := []string{"Open a page", "1,000", "DuckDuckGo", "Reminders", "!cert", "!count", "Zoom out"}
+	for _, width := range []int{390, 1100} {
+		tab := newTab(t)
+		r := request{Type: "load", Width: width, Scale: 1, Native: true, WebStyles: map[string]string{"": "body{display:none!important}"}}
+		for i, page := range pages {
+			r.Generation++
+			r.URL = page
+			f, _, err := tab.render(r)
+			if err != nil || f.URL != page || f.Title != "Else Help" || len(f.Controls) != len(pages) {
+				t.Fatalf("%s at %d: %q, %d controls, %v", page, width, f.Title, len(f.Controls), err)
+			}
+			for j, c := range f.Controls {
+				if c.Name != pages[j] || c.Disabled || !c.PageButton || c.Bounds.Empty() || c.Bounds.Max.X > width {
+					t.Fatalf("%s at %d: unusable button %+v", page, width, c)
+				}
+			}
+			var text strings.Builder
+			for _, run := range f.Runs {
+				text.WriteString(run.Text)
+			}
+			if !strings.Contains(strings.ReplaceAll(text.String(), " ", ""), strings.ReplaceAll(phrases[i], " ", "")) {
+				t.Fatalf("missing %s in %s", phrases[i], page)
+			}
+		}
+		r.Type = "back"
+		r.Generation++
+		if f, _, err := tab.render(r); err != nil || f.URL != pages[len(pages)-2] {
+			t.Fatalf("manual back: %q, %v", f.URL, err)
+		}
+	}
+}

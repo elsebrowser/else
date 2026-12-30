@@ -22,6 +22,13 @@ extension Smoke {
         try await ready(tab)
         precondition(tab.displayedURL == "about:favourites")
         checkSelection()
+        tab.openAddress("about:help")
+        let manual = try await ready(tab)
+        let topics = manual.forms.views.values.compactMap { $0 as? NSButton }
+        precondition(topics.count == 7)
+        (manual.forms.view(named: "about:help/tabs") as! NSButton).performClick(nil)
+        try await ready(tab)
+        precondition(tab.displayedURL == "about:help/tabs")
         tab.openAddress("about:commands")
         let help = try await ready(tab)
         precondition(tab.displayedURL == "about:commands")

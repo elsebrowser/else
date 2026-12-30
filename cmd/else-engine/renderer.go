@@ -216,6 +216,9 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 	}
 	l.challengeHosts = m.Request.ChallengeHosts
 	builtIn := bundled(m.URL)
+	if weburl.IsHelpPage(m.URL) {
+		builtIn, err = helpPage(m.URL)
+	}
 	switch m.URL {
 	case "about:settings":
 		builtIn, err = settingsPage(m.Request)

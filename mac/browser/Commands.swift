@@ -9,7 +9,7 @@ enum BrowserCommand: String, CaseIterable {
 
     var summary: String {
         switch self {
-        case .help: "List commands"
+        case .help: "Open the Else manual"
         case .cert: "Show the page certificate"
         case .cookies: "Manage cookies"
         case .count: "Count paragraphs, words and letters"
@@ -101,7 +101,7 @@ extension Browser {
         window.makeFirstResponder(scroll.documentView)
         address.stringValue = currentURL
         guard let command = BrowserCommand(rawValue: parts[0].dropFirst().lowercased()) else {
-            showResult("Unknown command", "Try !help to see all commands.")
+            showResult("Unknown command", "Try !help to open the manual.")
             return true
         }
         guard filter.isEmpty || command == .links || command == .tabs || command == .remind else {
@@ -120,7 +120,10 @@ extension Browser {
         case .history:
             openAddress("about:history")
         case .help:
-            showPanel("Commands", body: CommandHelp(browser: self))
+            guard let owner else { openAddress("about:help"); break }
+            let tab = owner.makeBrowser(isPrivate: isPrivate)
+            tab.address.stringValue = "about:help"
+            tab.show(tabOf: window)
         case .count:
             guard !scroll.holdingPage, displayedError == nil, view != nil || plain != nil else {
                 showResult("No page to count", "Open a page and try !count again.")

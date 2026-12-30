@@ -54,7 +54,7 @@ Actions and redirects must stay on the page’s origin. The browser also enforce
 
 Press Command-L and type `!` to see local commands. Keep typing to filter the list. Use the arrow keys to select a command, Tab to complete it, or Return to run it. Click a suggestion to run it. Escape dismisses the list. Command suggestions also work in private windows and with history disabled.
 
-- `!help` lists commands in a compact panel. Click a command to run it.
+- `!help` opens the offline [Else manual](../../cmd/else-engine/help.html) in a new tab. Type `about:help` to open it in the current tab. Choose a topic from the sidebar and use Back and Forward to revisit sections.
 - `!cert` shows the current page’s HTTPS certificate. Click the lock on the left inside the address bar to see the same details. Local pages have no lock.
 - `!cookies` opens the Cookies section of Settings in a new tab.
 - `!count` shows paragraphs, words, letters, characters and estimated reading time at the top of the page. It counts the selection or, with no selection, the entire rendered page. Each nonempty text block counts as a paragraph.

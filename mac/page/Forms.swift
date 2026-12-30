@@ -465,6 +465,13 @@ final class FormViews: NSObject {
             browser.navigate("load", format: "MD", readerAI: f.name == "readerAI")
             return
         }
+        if let browser = page?.browser, let url = origin?.absoluteString, isHelpPage(url) {
+            guard browser.displayedURL == url, browser.displayed == browser.generation,
+                  views[f.id] === sender, !f.disabled, f.kind == "button",
+                  isHelpPage(f.name), url != f.name else { return }
+            browser.openAddress(f.name)
+            return
+        }
         if origin?.absoluteString == "about:favourites" || origin?.absoluteString == "about:history" {
             guard views[f.id] === sender, !f.disabled,
                   let query = fields.first(where: { $0.name == "query" }),

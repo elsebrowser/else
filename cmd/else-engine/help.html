@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Else Help</title>
+<style>
+code { font: 14px monospace; color:#174e83; background:#edf4fb; padding:2px 5px; border-radius:4px }
+main p { line-height:1.65 }
+main h3 { margin-bottom:8px }
+.tip { background:#f1f6fc; padding:14px 18px; border-radius:10px; margin-top:18px }
+</style>
+<body>
+<aside><nav>
+<h2>Else Help</h2>
+<button type="button" name="about:help" {{if eq . "about:help"}}class="active"{{end}}>Getting started</button>
+<button type="button" name="about:help/tabs" {{if eq . "about:help/tabs"}}class="active"{{end}}>Tabs &amp; windows</button>
+<button type="button" name="about:help/reading" {{if eq . "about:help/reading"}}class="active"{{end}}>Reading</button>
+<button type="button" name="about:help/library" {{if eq . "about:help/library"}}class="active"{{end}}>Saved pages</button>
+<button type="button" name="about:help/privacy" {{if eq . "about:help/privacy"}}class="active"{{end}}>Privacy &amp; security</button>
+<button type="button" name="about:help/commands" {{if eq . "about:help/commands"}}class="active"{{end}}>Commands</button>
+<button type="button" name="about:help/shortcuts" {{if eq . "about:help/shortcuts"}}class="active"{{end}}>Keyboard shortcuts</button>
+</nav></aside>
+<main>
+{{if eq . "about:help"}}
+<h1>Getting started</h1>
+<section>
+<article>
+<h3>Open a page</h3>
+<p>Press <strong>⌘L</strong> to select the address bar. Enter a website address or a search, then press Return. Use the Back and Forward buttons to revisit pages.</p>
+<p class="tip">Try typing <code>!</code> in the address bar. Use the arrow keys to choose a command, Tab to complete its name or Return to run it. Press Escape to dismiss the list.</p>
+</article>
+<article>
+<h3>Read a simpler page</h3>
+<p>Press <strong>⌘2</strong> on a website to read it as Markdown. Try <strong>⌘3</strong> for plain text or <strong>⌘1</strong> to return to HTML. Choose Reading in this manual to learn how to change the styles.</p>
+</article>
+<article>
+<h3>Find an open tab</h3>
+<p>Press <strong>⇧⌘T</strong> and type a few words from a title or address. Choose a result to switch to that tab, even if it’s in another window.</p>
+</article>
+<article>
+<h3>Make Else yours</h3>
+<p>Press <strong>⌘,</strong> for Settings. You can save your window sessions, edit reading styles and manage cookies and blocking rules. This manual works offline. Type <code>!help</code> to open it again.</p>
+</article>
+</section>
+{{else if eq . "about:help/tabs"}}
+<h1>Tabs &amp; windows</h1>
+<section>
+<article>
+<h3>Switch between open pages</h3>
+<p>Open a tab with <strong>⌘T</strong> or a window with <strong>⌘N</strong>. Press <strong>⇧⌘T</strong> or type <code>!tabs</code> to search across windows, most recently used first. Private tabs have a separate list.</p>
+<p>Try <code>!tabs github</code> to filter by title or address. Click a row or use the arrow keys and Return to switch. Use the × beside a tab to close it. Escape dismisses the list.</p>
+</article>
+<article>
+<h3>What does Unloaded mean?</h3>
+<p>Else has freed the memory used by that page. Select the tab to reload it. Else tries to return you to your reading position. The page may have changed or you may need to sign in again.</p>
+<p>When more than ten tabs are loaded, Else checks every five minutes for tabs hidden for at least an hour. It unloads the oldest first until ten remain or there are no more idle tabs.</p>
+<p>When macOS warns that memory is low, Else can unload three inactive tabs immediately. When memory pressure is critical, it unloads all inactive tabs, even during a load.</p>
+<p class="tip">Save unfinished work before leaving a tab. Unloading discards edits, tab-only cookies and the tab’s Back and Forward history. Else never resubmits a form to restore a tab. If there’s no address to reopen, you’ll see the welcome page.</p>
+</article>
+<article>
+<h3>Return after quitting</h3>
+<p>In Settings → General, enable <strong>Save window sessions</strong>. Choose <strong>Restore on launch</strong> or use History → Reopen Previous Windows. Else loads the selected tab in each window first. The others wait until you select them.</p>
+<p>Sessions can hold up to 1,000 tabs across 50 windows. They include full addresses with query strings and fragments, which may contain searches or access tokens. Private tabs and form results are excluded.</p>
+</article>
+</section>
+{{else if eq . "about:help/reading"}}
+<h1>Reading</h1>
+<section>
+<article>
+<h3>Choose a format</h3>
+<p><strong>HTML · ⌘1</strong> shows the website’s layout. <strong>MD · ⌘2</strong> uses the site’s Markdown version when it advertises one on the same origin. Otherwise Else simplifies the original HTML locally. Text added later by scripts may be missing.</p>
+<p><strong>TXT · ⌘3</strong> gives you plain text with numbered links. MD and TXT stay selected as you browse in that tab where available. Some sites also offer JSON in the format menu.</p>
+</article>
+<article>
+<h3>Search results in Markdown</h3>
+<p>On recognised Google and DuckDuckGo searches, MD puts organic results first. Click a title or the blue domain to visit the page. The AI tab appears only when Else can extract an overview from the search page.</p>
+</article>
+<article>
+<h3>Change the look of a page</h3>
+<p>Open Settings → Reading. Choose Markdown to edit the reader stylesheet. Choose All websites or Specific website to change HTML pages. A site rule can include a path, such as <code>example.org/news</code>.</p>
+<p>Save and reload to apply changes. For Markdown you can also switch away from MD and back. Use Restore default to return to the built-in reader style.</p>
+<p class="tip">For larger text, try <code>body { font-size: 22px; }</code> in the Markdown stylesheet. To enlarge a whole website, use <strong>⌘+</strong>. Else remembers zoom by hostname.</p>
+</article>
+</section>
+{{else if eq . "about:help/library"}}
+<h1>Saved pages</h1>
+<section>
+<article>
+<h3>Favourites</h3>
+<p>Click the star in the address bar or press <strong>⌘D</strong> to add or remove a favourite. Type <code>!favourites</code> to search saved titles and addresses. A favourite saves a link, so opening it still needs a connection.</p>
+</article>
+<article>
+<h3>History</h3>
+<p>Type <code>!history</code> to revisit a page or remove an entry. Turn off Remember history in Settings → General to stop recording visits and showing history suggestions.</p>
+<p>History keeps up to 250 recent pages. It can include searches in the address. It skips private visits, form results and addresses with fragments. Saving window sessions is a separate setting.</p>
+</article>
+<article>
+<h3>Reminders</h3>
+<p>On a page you want to revisit, type <code>!remind 2h Read this</code>. Use m for minutes, h for hours or d for days. Click the notification to reopen the page. Type <code>!remind</code> to list or cancel reminders.</p>
+<p>macOS stores the full address with the notification. Else asks before saving a private page or an address with a query or fragment.</p>
+</article>
+</section>
+{{else if eq . "about:help/privacy"}}
+<h1>Privacy &amp; security</h1>
+<section>
+<article>
+<h3>Private windows</h3>
+<p>Press <strong>⇧⌘N</strong> to open a private window. Look for the purple Private label. Each private tab has its own temporary cookies and cache. Private pages stay out of saved history and window sessions.</p>
+</article>
+<article>
+<h3>Cookies and site data</h3>
+<p>Type <code>!cookies</code> to search cookies by website or name and remove individual entries. Turning off cookies clears saved and tab-only cookies. In Settings → General, use Clear browsing data to remove stored data while keeping favourites.</p>
+</article>
+<article>
+<h3>Requests and fonts</h3>
+<p>In Settings → Security, Domain blocking filters requests for page resources using bundled rules. You can still visit a listed site directly. Enable <strong>Use trusted fonts only</strong> to prevent websites from supplying their own fonts. Reload open pages after changing these options.</p>
+</article>
+<article>
+<h3>Check a connection</h3>
+<p>Click the lock or type <code>!cert</code> to check the site’s certificate, issuer and expiry date. A valid certificate doesn’t tell you whether to trust what a page says.</p>
+</article>
+</section>
+{{else if eq . "about:help/commands"}}
+<h1>Commands</h1>
+<section>
+<article>
+<h3>Find your way around</h3>
+<p><code>!tabs</code> searches open tabs. Add a word to narrow the list.</p>
+<p><code>!favourites</code> searches saved sites. <code>!history</code> searches recent visits.</p>
+<p><code>!remind 30m</code> schedules a reminder. Use <code>!remind</code> alone to manage reminders.</p>
+</article>
+<article>
+<h3>Inspect the current page</h3>
+<p><code>!count</code> counts words, letters, characters and paragraphs and estimates reading time. Select a passage first to count just that text.</p>
+<p><code>!links</code> shows unique links. Try <code>!links example.org</code> to filter them.</p>
+<p><code>!images</code> shows thumbnails and dimensions of images already loaded.</p>
+<p><code>!cert</code> shows the HTTPS certificate.</p>
+</article>
+<article>
+<h3>Manage Else</h3>
+<p><code>!settings</code> opens Settings. <code>!cookies</code> goes straight to Cookies.</p>
+<p><code>!help</code> opens this manual. Enter <code>about:commands</code> for the compact reference.</p>
+</article>
+</section>
+{{else}}
+<h1>Keyboard shortcuts</h1>
+<section>
+<article>
+<h3>Browse</h3>
+<p><strong>⌘L</strong> Select the address bar</p>
+<p><strong>⌘[</strong> Go back &nbsp; · &nbsp; <strong>⌘]</strong> Go forward</p>
+<p><strong>⌘R</strong> Reload &nbsp; · &nbsp; <strong>⌘.</strong> Stop loading</p>
+<p><strong>⌘F</strong> Find text &nbsp; · &nbsp; <strong>⌘G</strong> Find the next match</p>
+</article>
+<article>
+<h3>Tabs and windows</h3>
+<p><strong>⌘T</strong> New tab &nbsp; · &nbsp; <strong>⇧⌘T</strong> Search open tabs</p>
+<p><strong>⌘N</strong> New window &nbsp; · &nbsp; <strong>⇧⌘N</strong> New private window</p>
+<p><strong>⌘W</strong> Close the current tab or window</p>
+</article>
+<article>
+<h3>Read and customise</h3>
+<p><strong>⌘1</strong> HTML &nbsp; · &nbsp; <strong>⌘2</strong> Markdown &nbsp; · &nbsp; <strong>⌘3</strong> Plain text</p>
+<p><strong>⌘+</strong> Zoom in &nbsp; · &nbsp; <strong>⌘−</strong> Zoom out &nbsp; · &nbsp; <strong>⌘0</strong> Reset zoom</p>
+<p><strong>⌘D</strong> Toggle favourite &nbsp; · &nbsp; <strong>⌘,</strong> Settings</p>
+<p><strong>⌥⌘I</strong> Toggle the developer panel</p>
+</article>
+</section>
+{{end}}
+</main>
+</body>
+</html>

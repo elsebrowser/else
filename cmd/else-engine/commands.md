@@ -6,9 +6,7 @@ complete its name or **Escape** to dismiss the suggestions.
 
 ## !help
 
-Show the command list above the current page. Click a command to run it.
-Press **Escape** or click the close button to dismiss a result.
-Type `about:commands` to open this full guide offline.
+Open the offline Else manual in a new tab. Choose a topic in the sidebar. Type `about:commands` for this command reference.
 
 ## !cert
 

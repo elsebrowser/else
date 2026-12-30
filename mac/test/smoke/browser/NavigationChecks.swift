@@ -1,6 +1,6 @@
 import AppKit
 
-// Two columns, painted serially, so a stalled second tile exposes any partial swap.
+// Paint columns serially so a stalled second tile exposes any partial swap.
 @MainActor
 private final class NavigationPeer: Engine {
     let processID: pid_t? = nil
@@ -54,7 +54,7 @@ private final class NavigationPeer: Engine {
         var header = try frame("""
             "type":"layout","layoutID":\(request.generation),"zoom":1,"width":\(request.pixelWidth),
             "height":\(2048 * request.scale),"documentWidth":\(request.width),
-            "background":[255,255,255,255],"grid":{"columns":2,"rows":4,"tileSize":512}
+            "background":[255,255,255,255],"grid":{"columns":\((request.width + 511) / 512),"rows":4,"tileSize":512}
             """)
         header.formats = formats
         header.url = redirect ?? request.url
@@ -156,7 +156,7 @@ extension Smoke {
         precondition(first.deferredTab == nil && first.displayedURL == url && first.generation > 1)
     }
 
-    static func checkOpenTabs() {
+    static func checkOpenTabs() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let app = Application(directory: directory) { NavigationPeer() }
         let previous = NSApp.mainMenu
@@ -204,6 +204,11 @@ extension Smoke {
         precondition(filtered.rows.count == 1 && filtered.selection?.tab === other)
         precondition(filtered.control(filtered.search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         precondition(other.window.isVisible && browser.currentURL == "about:welcome" && browser.generation == 0)
+        other.submitAddress("!help")
+        let manual = app.browsers.last!
+        try await ready(manual)
+        precondition(manual !== other && manual.displayedURL == "about:help")
+        precondition(other.currentURL == "https://example.invalid/guide")
     }
 
     static func checkFormatShortcuts() async throws {
@@ -259,7 +264,7 @@ extension Smoke {
 
     static func checkNavigationSwap() async throws {
         try await checkTabUnloading()
-        checkOpenTabs()
+        try await checkOpenTabs()
         try await checkFormatShortcuts()
         try await checkLiveInspectors()
         let peer = NavigationPeer()

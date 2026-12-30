@@ -1,8 +1,21 @@
 import Foundation
 import Darwin
 
+func isHelpPage(_ address: String) -> Bool {
+    switch address {
+    case "about:help", "about:help/tabs", "about:help/reading", "about:help/library",
+         "about:help/privacy", "about:help/commands", "about:help/shortcuts": true
+    default: false
+    }
+}
+
 // Pages built into the engine, which need no network, cookies or history.
-func isBundledPage(_ address: String) -> Bool { address == "about:welcome" || address == "about:else" || address == "about:commands" || address == "about:settings" || address == "about:favourites" || address == "about:history" }
+func isBundledPage(_ address: String) -> Bool {
+    switch address {
+    case "about:welcome", "about:else", "about:commands", "about:settings", "about:favourites", "about:history": true
+    default: isHelpPage(address)
+    }
+}
 
 struct SessionTab: Codable, Equatable, Sendable {
     static let zoomLevels = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400]

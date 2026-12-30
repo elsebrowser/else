@@ -66,7 +66,7 @@ func (l *Loader) Load(ctx context.Context, address string, form *document.Page, 
 	var err error
 	if l.Remote != nil && address == "about:commands" {
 		doc = content.Document{URL: &url.URL{Scheme: "about", Opaque: "commands"}, MediaType: "text/markdown"}
-	} else if l.Remote != nil && (address == "about:welcome" || address == "about:else" || address == "about:settings" || address == "about:favourites" || address == "about:history") {
+	} else if l.Remote != nil && (weburl.IsHelpPage(address) || address == "about:welcome" || address == "about:else" || address == "about:settings" || address == "about:favourites" || address == "about:history") {
 		doc = content.Document{URL: &url.URL{Scheme: "about", Opaque: strings.TrimPrefix(address, "about:")}, MediaType: "text/html"}
 	} else if next.FromForm {
 		// History stores the final address only. Never replay a POST.
