@@ -2,6 +2,14 @@ import AppKit
 
 extension Smoke {
     static func checkDownloads(_ executable: URL, address: String) async throws {
+        precondition(Download.source("https://café.example:8443") == "xn--caf-dma.example:8443")
+        precondition(Download.source("https://example.org@other.invalid") == nil)
+        precondition(Download.clean("../.résumé.pdf") == "résumé.pdf")
+        precondition(Download.clean("a\u{202E}b\u{2028}c\u{2029}\u{200B}.zip") == "abc.zip")
+        precondition(Download.clean(" .\u{2066}.. ") == "Download")
+        let long = Download.clean(String(repeating: "界", count: 100) + ".zip")
+        precondition(long.utf8.count <= 240 && long.hasSuffix(".zip") && Download.clean(long) == long)
+        precondition(Download.clean("x." + String(repeating: "a", count: 256)) == "Download")
         let directory = Download.directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -34,7 +42,7 @@ extension Smoke {
         browser.follow(address + "/photo.png")
         let declined = try await ready(browser)
         precondition(page === declined && browser.status.stringValue == "Download cancelled")
-        precondition(offers == ["photo.png 42 \(URL(string: address)?.host ?? "")"])
+        precondition(offers == ["photo.png 42 \(address.components(separatedBy: "://").last ?? "")"])
         let unsaved = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         precondition(unsaved.isEmpty)
         agree = true

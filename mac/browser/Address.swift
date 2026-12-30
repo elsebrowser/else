@@ -51,3 +51,11 @@ func pageTitle(_ title: String) -> String {
     let words = String(text).split(whereSeparator: \.isWhitespace)
     return String(words.joined(separator: " ").prefix(200))
 }
+
+// Show international hostnames in ASCII and escape invisible URL characters.
+// The field keeps the original value for navigation and editing.
+func addressDisplay(_ address: String) -> String {
+    guard address.utf8.contains(where: { $0 < 32 || $0 >= 127 }),
+          let url = URL(string: address), url.host != nil else { return address }
+    return url.absoluteString
+}

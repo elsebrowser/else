@@ -42,10 +42,11 @@ final class AddressField: NSTextField {
     private func show() {
         let width = bounds.width - 16
         let editing = expanded || currentEditor() != nil
-        shown = editing ? full : Self.fitted(full, width: width, font: font)
+        let display = editing ? full : addressDisplay(full)
+        shown = editing ? full : Self.fitted(display, width: width, font: font)
         if !editing, width > 0, let font,
-           shown != full || (full as NSString).size(withAttributes: [.font: font]).width > width {
-            toolTip = full
+           shown != display || (display as NSString).size(withAttributes: [.font: font]).width > width {
+            toolTip = display
         } else {
             toolTip = nil
         }

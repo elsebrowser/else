@@ -109,7 +109,7 @@ extension Browser {
                 let took = ProcessInfo.processInfo.systemUptime - started
                 if took > 0.25, request.generation == generation {
                     let duration = Int(took * 1000)
-                    let label = request.initial ? "page of \(URL(string: request.url)?.host() ?? "the app")" : request.type
+                    let label = request.initial ? "page of \(URL(string: request.url)?.host ?? "the app")" : request.type
                     activity.add(request.initial ? .slowNavigation : .slowRender, "\(label): \(duration) ms", durationMs: duration)
                 }
                 if case .success(.download(let message)) = result, request.generation == generation {
@@ -120,6 +120,7 @@ extension Browser {
                     let agreed = await confirmDownload(name, host: host, size: size, form: form != nil)
                     // The user may have gone elsewhere while the prompt was open.
                     guard request == latest else { continue }
+                    guard request.generation == generation else { return }
                     guard agreed else {
                         restoreAfterNavigation("Download cancelled")
                         return

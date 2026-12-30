@@ -35,6 +35,10 @@ extension Smoke {
             precondition(parts.queryItems == [URLQueryItem(name: "q", value: query)], query)
         }
 
+        precondition(addressDisplay("https://café.example:8443/a") == "https://xn--caf-dma.example:8443/a")
+        precondition(addressDisplay("https://example.org/\u{202E}a") == "https://example.org/%E2%80%AEa")
+        precondition(addressDisplay("about:welcome") == "about:welcome")
+
         // A name too long for the field keeps its end, which says whose it is.
         let font = NSFont.systemFont(ofSize: 13)
         let long = "https://accounts.example." + String(repeating: "a", count: 200) + ".other.invalid/sign-in"

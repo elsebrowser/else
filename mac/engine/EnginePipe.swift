@@ -116,7 +116,7 @@ final class ReplyReader: @unchecked Sendable {
         }
         if reply.type == "downloadOffer" {
             guard request.native == true, request.initial, request.tile == nil, request.download != true,
-                  count == 0, let host = URL(string: reply.url)?.host else { throw CocoaError(.fileReadCorruptFile) }
+                  count == 0, let host = Download.source(reply.url) else { throw CocoaError(.fileReadCorruptFile) }
             let size = reply.size.flatMap { (1...Download.limit).contains($0) ? $0 : nil }
             return (id, .success(.downloadOffer(name: Download.clean(reply.title), host: host, size: size)))
         }
