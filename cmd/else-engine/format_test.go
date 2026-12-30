@@ -31,7 +31,7 @@ func TestPageFormats(t *testing.T) {
 			}
 			fmt.Fprint(w, "<p>Not JSON</p>")
 		case "/sub/next":
-			fmt.Fprint(w, `<link rel=index type="text/markdown" href="index"><link rel=alternate type="text/markdown" href="https://other.example/doc"><p>Next</p>`)
+			fmt.Fprint(w, `<link rel=index type="text/markdown" href="index"><link rel=alternate type="text/markdown" href="https://other.example/doc"><main><h1>Next</h1><a href="more">Continue</a></main>`)
 		default:
 			t.Error(r.URL)
 		}
@@ -77,11 +77,21 @@ func TestPageFormats(t *testing.T) {
 		t.Fatal(requests.Load())
 	}
 	r.Action, r.URL = "follow", next
-	if h := load(""); !h.Back || !slices.Equal(h.Formats, []string{"HTML", "TXT"}) {
+	if h := load(""); !h.Back || !slices.Equal(h.Formats, []string{"HTML", "MD", "TXT"}) {
 		t.Fatal(h)
 	}
-	if h := load("MD"); h.Type != "error" || requests.Load() != 4 {
-		t.Fatal("unadvertised request", h)
+	if h := load("MD"); h.Type != "layout" || requests.Load() != 4 || !h.Back || h.URL != next || len(h.Links) != 1 || h.Links[0].Text != srv.URL+"/sub/more" {
+		t.Fatal("local reader", h)
+	}
+	if src := e.exchange(request{Type: "source", Generation: r.Generation}).data; !strings.Contains(string(src), "# Next") {
+		t.Fatalf("missing synthesised heading: %s", src)
+	}
+	r.ReaderCSS = new("a {display:none}")
+	if h := load("MD"); h.Type != "layout" || len(h.Links) != 0 || requests.Load() != 4 {
+		t.Fatal("local reader style", h)
+	}
+	if h := load("HTML"); h.Type != "layout" || len(h.Links) != 1 || requests.Load() != 4 {
+		t.Fatal("restore original", h)
 	}
 }
 

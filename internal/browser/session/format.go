@@ -19,8 +19,12 @@ func (s *Session) Representation(ctx context.Context, format string) (content.Do
 	if format == formats[0] || format == "TXT" {
 		return content.Document{URL: p.URL, MediaType: p.MediaType, Body: p.Source, Policies: p.ResponsePolicies}, nil
 	}
-	if format == "MD" && p.Search != nil {
-		return content.Document{URL: p.URL, MediaType: "text/markdown", Search: p.Search}, nil
+	if format == "MD" && p.MediaType == "text/html" && p.Alternates["MD"] == "" {
+		if p.Search != nil {
+			return content.Document{URL: p.URL, MediaType: "text/markdown", Search: p.Search}, nil
+		}
+		// Convert the retained response in the isolated renderer.
+		return content.Document{URL: p.URL, MediaType: p.MediaType, Body: p.Source, Policies: p.ResponsePolicies}, nil
 	}
 	kind := client.Markdown
 	if format == "JSON" {

@@ -231,6 +231,14 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 	}
 	start := time.Now()
 	page := document.Page{URL: u, BaseURL: u}
+	synthesise := m.Media == "text/html" && m.Request.Format == "MD"
+	if synthesise {
+		body, err = reader.Markdown(body, u)
+		if err != nil {
+			return err
+		}
+		m.Media = "text/markdown"
+	}
 	switch m.Media {
 	case "text/html":
 		if !m.Request.DisableDomainBlocking && builtIn == nil && len(body) > 0 {
@@ -267,7 +275,7 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 	}
 	e.timing.Parse = time.Since(start)
 	start = time.Now()
-	if builtIn != nil || m.Search != nil {
+	if builtIn != nil || m.Search != nil || synthesise {
 		e.prepared, err = graphics.PrepareOffline(context.Background(), &page, pageDisplay(*m.Request))
 	} else {
 		var filter graphics.MediaFilter
@@ -349,8 +357,8 @@ func renderDocument(p rendererpipe.Pipe) error {
 			reply.Hints = e.renderSession.Hints
 			reply.Rules = e.prepared.Page.FormActions
 			reply.Alternates = e.prepared.Page.Alternates
-			if m.Media == "text/html" {
-				reply.Search = reader.GoogleResults(e.prepared.Page.DOM, e.prepared.Page.URL)
+			if m.Media == "text/html" && r.Format != "MD" {
+				reply.Search = reader.SearchResults(e.prepared.Page.DOM, e.prepared.Page.URL)
 			}
 		} else if m.Type != "render" || len(body) != 0 {
 			return errors.New("unexpected document replacement")

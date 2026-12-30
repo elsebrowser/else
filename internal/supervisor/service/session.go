@@ -278,7 +278,7 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	c.hints = msg.Hints
 	t.first = f
 	page := document.Page{Title: f.h.Title, FormActions: msg.Rules, Alternates: msg.Alternates}
-	if doc.MediaType == "text/html" && content.GoogleQuery(doc.URL) != "" {
+	if doc.MediaType == "text/html" && content.SearchProvider(doc.URL) != "" {
 		page.Search = msg.Search
 	}
 	return page, nil

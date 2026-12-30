@@ -92,7 +92,7 @@ extension Smoke {
         precondition(linked.find("Reading mode") && formats.titleOfSelectedItem == "MD")
         browser.openAddress(address + "/")
         let view = try await ready(browser)
-        precondition(formats.itemTitles == ["HTML", "TXT"] && formats.titleOfSelectedItem == "HTML")
+        precondition(formats.itemTitles == ["HTML", "MD", "TXT"] && formats.titleOfSelectedItem == "HTML")
         let username = view.forms.views[4] as! NSTextField
         let password = view.forms.views[5] as! NSSecureTextField
         func checkLoginFields() {

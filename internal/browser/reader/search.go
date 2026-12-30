@@ -19,8 +19,8 @@ var searchView = template.Must(template.New("search").Funcs(template.FuncMap{
 		}
 		return strings.TrimPrefix(u.Hostname(), "www.")
 	},
-}).Parse(`<!doctype html><style> </style><body class="google">
-<h6>Google Search</h6>
+}).Parse(`<!doctype html><style> </style><body class="search">
+<h6>{{.Provider}}</h6>
 <h1>{{.Query}}</h1>
 <div class="tabs" role="tablist">
 <button type="button" name="readerResults" role="tab" aria-selected="{{not .AI}}">Results</button>
@@ -45,9 +45,9 @@ func SearchPage(u *url.URL, search *content.Search, ai bool, css *string) (docum
 	var buf bytes.Buffer
 	err := searchView.Execute(&buf, struct {
 		*content.Search
-		Query string
-		AI    bool
-	}{search, content.GoogleQuery(u), ai && len(search.Overview) > 0})
+		Provider, Query string
+		AI              bool
+	}{search, content.SearchProvider(u), u.Query().Get("q"), ai && len(search.Overview) > 0})
 	if err != nil {
 		return document.Page{}, err
 	}

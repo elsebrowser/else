@@ -93,12 +93,32 @@ func sponsored(n *html.Node) bool {
 	return strings.EqualFold(attr(n, "aria-label"), "Sponsored") || class(n, "uEierd")
 }
 
-// GoogleResults takes a snapshot after initial script execution. No source
+// SearchResults takes a snapshot after initial script execution. No source
 // document elements or external resources are copied into the reader.
-func GoogleResults(root *html.Node, base *url.URL) *content.Search {
-	if root == nil || content.GoogleQuery(base) == "" {
+func SearchResults(root *html.Node, base *url.URL) *content.Search {
+	if root == nil {
 		return nil
 	}
+	var s content.Search
+	switch content.SearchProvider(base) {
+	case "Google Search":
+		googleResults(&s, root, base)
+	case "DuckDuckGo":
+		duckResults(&s, root, base)
+	default:
+		return nil
+	}
+	if len(s.Results) == 0 {
+		return nil
+	}
+	// Leave space in the 4 MiB renderer header for CSS and metadata.
+	if data, err := json.Marshal(&s); err != nil || len(data) > 1<<20 {
+		return nil
+	}
+	return &s
+}
+
+func googleResults(s *content.Search, root *html.Node, base *url.URL) {
 	var results, overview *html.Node
 	for n := range root.Descendants() {
 		switch attr(n, "id") {
@@ -114,9 +134,8 @@ func GoogleResults(root *html.Node, base *url.URL) *content.Search {
 		}
 	}
 	if results == nil {
-		return nil
+		return
 	}
-	var s content.Search
 	seen := map[string]bool{}
 	// A result card can have several linked headings (e.g. sitelinks).
 	// Read its snippet only once and only for the primary link.
@@ -161,19 +180,9 @@ func GoogleResults(root *html.Node, base *url.URL) *content.Search {
 		seen[item.URL] = true
 		s.Results = append(s.Results, item)
 	}
-	if len(s.Results) == 0 {
-		return nil
+	if overview != nil && len(s.Results) > 0 {
+		extractOverview(s, overview, base)
 	}
-	if overview != nil {
-		extractOverview(&s, overview, base)
-	}
-	// The snapshot shares the renderer's 4 MiB bind header with the user
-	// stylesheet and other metadata. An oversized snapshot must not prevent
-	// the original HTML page from opening.
-	if data, err := json.Marshal(&s); err != nil || len(data) > 1<<20 {
-		return nil
-	}
-	return &s
 }
 
 func extractOverview(s *content.Search, root *html.Node, base *url.URL) {

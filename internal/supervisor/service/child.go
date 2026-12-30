@@ -247,7 +247,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		c.view = ipc.View{}
 	}
 	// The authority to run scripts exists for one initial HTML bind only.
-	scripts := serial == 1 && doc != nil && doc.MediaType == "text/html" &&
+	scripts := serial == 1 && doc != nil && doc.MediaType == "text/html" && r.Format != "MD" &&
 		doc.URL != nil && (doc.URL.Scheme == "https" || weburl.LocalHTTP(doc.URL)) && worker.Open != nil && !r.DisableJavaScript
 	// Never forward navigation state, cookie choices or submitted fields.
 	action := r.Action
@@ -255,7 +255,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	var settings *ipc.Settings
 	var history, favourites *ipc.LibraryPage
 	if serial == 1 && doc != nil && doc.URL != nil {
-		if doc.MediaType == "text/markdown" && doc.URL.Scheme != "about" && r.Format != "TXT" {
+		if (doc.MediaType == "text/markdown" || r.Format == "MD") && doc.URL.Scheme != "about" && r.Format != "TXT" {
 			readerCSS = r.ReaderCSS
 		}
 		switch doc.URL.String() {

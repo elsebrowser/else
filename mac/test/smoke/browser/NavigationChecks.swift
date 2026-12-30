@@ -142,8 +142,7 @@ extension Smoke {
             precondition(browser.format == format && browser.displayedURL == address)
         }
         let generation = browser.generation
-        browser.updateFormats(["HTML", "TXT"])
-        _ = press("2", 19)
+        browser.updateFormats(["MD", "TXT"])
         _ = press("1", 18)
         browser.setFormatsEnabled(false)
         _ = press("3", 20)
