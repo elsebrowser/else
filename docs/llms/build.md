@@ -23,4 +23,6 @@ See the [test guide](../../test/README.md) for individual suites, helper command
 
 Run `make ci` for the root and JavaScript Go modules. On macOS, `make ci-mac` also builds the app without signing it and runs the production JavaScript integration tests. These are the same targets used by [GitHub Actions](../../.github/workflows/ci.yml). For the [WPT regression check](../../test/wpt/README.md#regression-checks), use `make wpt-check WPT_BASE=/path/to/reference-checkout` on macOS.
 
+With Docker and BuildKit running, use `make build-linux` to write the Linux CLI and licenses to `bin/linux/`, or `make ci-linux` to run both Go test suites in Ubuntu 26.04. Both targets use the Go version from `go.mod` and Docker’s default architecture. To match the x86-64 GitHub runner on Apple Silicon, use `DOCKER_DEFAULT_PLATFORM=linux/amd64 make ci-linux`. Emulation is slower. Docker caches modules and compilation between runs. Each CI run executes the tests again.
+
 For the native app, see [macOS builds and signing](macos.md#native-macos-app). The [release checks](release.md) cover fuzzing, benchmarks and profiling.

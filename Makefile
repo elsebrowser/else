@@ -19,6 +19,15 @@ ci-mac: ci compile-mac test-js
 test-js-unit:
 	$(MAKE) -C internal/script/javascript test
 
+LINUX_BUILD = docker build --build-arg GO_VERSION=$(shell awk '/^go / {print $$2}' go.mod)
+
+.PHONY: build-linux ci-linux
+build-linux:
+	$(LINUX_BUILD) --target cli --output type=local,dest=bin/linux .
+
+ci-linux:
+	$(LINUX_BUILD) --target ci --build-arg CI_RUN=$$(date +%s) --progress=plain --output type=cacheonly .
+
 .PHONY: sitecompare
 sitecompare:
 	go build -trimpath -o bin/test/sites/sitecompare-tool ./test/cmd/sitecompare

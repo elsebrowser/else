@@ -1,0 +1,12 @@
+*
+!Makefile
+!go.mod
+!go.sum
+!LICENSE
+!README.md
+!cmd
+!docs/licenses
+!internal
+!mac
+!test
+!testdata/README.md
