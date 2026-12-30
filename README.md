@@ -70,11 +70,13 @@ This prints the page as text in your terminal. Use `bin/else-browser -i example.
 
 Run `make ci` for the Go and JavaScript unit tests. The [test guide](test/README.md) covers integration tests and Web Platform Tests.
 
-## Architecture and security
+## Security and privacy
 
-The macOS app uses Swift and AppKit to manage windows, tabs, browser storage and downloads. Each tab has a Go supervisor that handles navigation and network requests. Separate processes render documents, run JavaScript and decode media.
+Else deliberately leaves out WebGL and WebGPU. This limits how websites can use graphics hardware to fingerprint your device and keeps web pages from running their own shaders on your GPU. Some games, maps and 3D applications may not work as a result.
 
-Else uses Go’s networking and TLS libraries. Remote pages require HTTPS with TLS 1.3 or later. For local development, Else accepts explicit HTTP URLs on `localhost` and loopback IP addresses.
+In the signed macOS app, the document renderer and JavaScript engine run in separate sandboxed processes. Neither has direct network access or general access to your files. Each tab has its own supervisor that checks network requests against the page’s permissions. A separate sandboxed process decodes media.
+
+Remote pages require HTTPS with TLS 1.3 or later. Else never retries a failed HTTPS request over HTTP. For local development, Else accepts explicit HTTP URLs on `localhost` and loopback IP addresses.
 
 Continuous activity logging is off by default. For debugging, `make run-log` builds and launches the app with logging enabled. The local file `log/activity.log` can contain browsing details. Run `make run` again to turn logging off. See [local bug reports](docs/llms/macos.md#local-bug-reports) for details.
 
