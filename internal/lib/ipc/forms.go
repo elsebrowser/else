@@ -12,6 +12,7 @@ type Option struct {
 type ControlStyle struct {
 	Size  float64 `json:"size"`
 	Inset int     `json:"inset"`
+	Top   int     `json:"top,omitempty"` // the space above a textarea’s first line
 	End   int     `json:"end,omitempty"` // the space after a menu's label
 	RGB   uint32  `json:"rgb"`
 }

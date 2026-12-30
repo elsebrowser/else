@@ -175,6 +175,18 @@ final class FormViews: NSObject {
         if let button = view as? NSButton, ["submit", "reset", "button"].contains(field.kind) {
             button.isTransparent = field.pageButton == true
         }
+        if let scroll = view as? PageTextArea, let text = scroll.documentView as? NSTextView,
+           let style = field.textStyle, !(origin?.absoluteString == "about:settings" && field.name == "styleCSS") {
+            // The page already paints the border and background around the editor.
+            scroll.borderType = .noBorder
+            scroll.drawsBackground = false
+            text.drawsBackground = false
+            text.textContainer?.lineFragmentPadding = 0
+            text.textContainerInset = NSSize(width: CGFloat(style.inset), height: CGFloat(style.top ?? 0))
+            text.font = style.font
+            text.textColor = style.color
+            text.insertionPointColor = style.color
+        }
         if let input = view as? NSTextField, field.textStyle != nil || !input.isBezeled {
             let style = field.textStyle
             input.isBordered = false

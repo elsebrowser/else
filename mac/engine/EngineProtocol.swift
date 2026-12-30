@@ -334,7 +334,7 @@ struct FormControl: Decodable, Sendable {
     struct ControlStyle: Decodable, Sendable {
         let size: Double
         let inset: Int
-        let end: Int?
+        let top, end: Int?
         let rgb: UInt32
     }
     let selectStyle, textStyle: ControlStyle?

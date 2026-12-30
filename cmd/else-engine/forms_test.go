@@ -468,13 +468,14 @@ func TestPagePaintedControls(t *testing.T) {
   </style>
   <nav><button><span>Explore</span><i></i></button><input type=search placeholder=Search></nav>
   <form><button class=basket>Add to basket</button><button>Default</button></form>
-  <button type=button class=tab><span>Products</span></button>`)
+  <button type=button class=tab><span>Products</span></button>
+  <textarea rows=1 style="font-size:18px;color:#123456;border:0;padding:12px 6px"></textarea>`)
 	}))
 	defer srv.Close()
 	e := newTab(t)
 
 	h := e.exchange(request{Type: "layout", RequestID: 1, Generation: 1, Native: true, URL: srv.URL, Scale: 1, Width: 400}).header
-	if len(h.Controls) != 5 {
+	if len(h.Controls) != 6 {
 		t.Fatal(h.Controls)
 	}
 	c := h.Controls
@@ -489,6 +490,9 @@ func TestPagePaintedControls(t *testing.T) {
 	}
 	if !c[4].PageButton || c[4].Bounds.Dy() != 44 {
 		t.Fatal(c[4])
+	}
+	if s := c[5].TextStyle; s == nil || s.Size != 18 || s.RGB != 0x123456 || s.Inset != 6 || s.Top != 12 {
+		t.Fatalf("textarea: %+v %+v", s, c[5])
 	}
 	var text []string
 	for _, run := range h.Runs {

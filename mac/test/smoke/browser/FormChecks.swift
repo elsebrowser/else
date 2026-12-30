@@ -282,7 +282,20 @@ extension Smoke {
         try update("post", reset: true)
         let form = page.forms
         precondition(form.views[1] == nil && form.views[2] is NSSecureTextField && form.views[5] is NSScrollView)
-        checkTextAreaScroll(form.views[5] as! NSScrollView)
+        let area = form.views[5] as! NSScrollView
+        checkTextAreaScroll(area)
+        let text = area.documentView as! NSTextView
+        text.string = "edited"
+        controls[5]["textStyle"] = ["size":18, "inset":6, "top":12, "rgb":0x123456]
+        try update("post", reset: false)
+        precondition(area.borderType == .noBorder && !area.drawsBackground && !text.drawsBackground)
+        precondition(text.font?.pointSize == 18 && text.textContainerInset == NSSize(width: 6, height: 12))
+        precondition(text.textContainer?.lineFragmentPadding == 0 && text.textColor == text.insertionPointColor)
+        controls[5]["textStyle"] = ["size":16, "inset":2, "rgb":0]
+        try update("post", reset: false)
+        precondition(area.documentView === text && text.string == "edited" && text.font?.pointSize == 16)
+        precondition(text.textContainerInset == NSSize(width: 2, height: 0))
+        text.string = ""
         precondition(form.submission(for: 6) == nil)
         (form.views[0] as! NSTextField).stringValue = "edited"
         (form.views[3] as! NSButton).state = .on

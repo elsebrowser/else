@@ -244,6 +244,10 @@ func (e *engine) placeControl(field *forms.Control, b paint.ElementBox, visible 
 		}
 	case b.Node.DataAtom == atom.Button:
 		field.PageButton = true
+	case b.Node.DataAtom == atom.Textarea:
+		appearance.Inset = b.Padding[3] + b.Border[3]
+		appearance.Top = b.Padding[0] + b.Border[0]
+		field.TextStyle = appearance
 	case b.Node.DataAtom == atom.Input:
 		field.TextStyle = appearance
 	}
