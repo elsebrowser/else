@@ -688,3 +688,42 @@ func TestHTMLQueryVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestScoresheet(t *testing.T) {
+	results := []result{
+		{Path: "css/b/a.html", Outcome: skipped, Detail: otherEncoding},
+		{Path: "css/a/a.html", Outcome: pass},
+		{Path: "css/a/b.html", Outcome: fail},
+		{Path: "css/c/a.html", Outcome: broken},
+		{Path: "css/d/a.html", Outcome: pass},
+	}
+	got := scoresheet(results, func(name string) standing {
+		if name == "css/a/b.html" {
+			return limited
+		}
+		return shared
+	})
+	want := `| **Total** | 40.0% | 2 / 5 | 66.7% | 2 / 3 |
+| css/a | 50.0% | 1 / 2 | ✅ 100% | 1 / 1 |
+| css/b | 0.0% | 0 / 1 | — | 0 / 0 |
+| css/c | 0.0% | 0 / 1 | 0.0% | 0 / 1 |
+| css/d | ✅ 100% | 1 / 1 | ✅ 100% | 1 / 1 |
+`
+	if !strings.HasSuffix(got, want) {
+		t.Fatalf("wrong scoresheet:\n%s", got)
+	}
+	file := filepath.Join(t.TempDir(), "scores.html")
+	if err := writeScoresheet(file, got); err != nil {
+		t.Fatal(err)
+	}
+	html, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Count(html, []byte("<tr>")) != 6 || bytes.Count(html, []byte("✅ 100%")) != 3 {
+		t.Errorf("unexpected HTML table: %s", html)
+	}
+	if got := completion(3999, 4000); got != "99.9%" {
+		t.Fatalf("near pass: %s", got)
+	}
+}

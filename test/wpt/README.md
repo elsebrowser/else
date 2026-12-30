@@ -106,6 +106,12 @@ While working on one area, `test/wpt/wpt.sh new css/css-grid` rebuilds the
 runner, runs only the tests that have not passed yet and lists those that now
 do. Run it without arguments to see its other modes.
 
+## CSS scoresheet
+
+Run `make wpt-reftests FULL=1 DIRS=css WPT_FLAGS="-scoresheet testdata/wpt/css.html"` to generate a standalone page. Use a `.md` filename for Markdown. To score an existing result table offline, use the same runner and matching WPT checkout with `-score path/to/results.txt -scoresheet testdata/wpt/css.html`.
+
+The [Google Cloud Build configuration](../../cloudbuild-wpt.yaml) runs the full CSS suite with the trusted fixture worker and default font policy. Configure a trusted main-branch trigger with `_SCORES_BUCKET` set to the name of an existing Cloud Storage bucket. The build service account needs permission to create and replace the report there. Each successful build uploads only the scoresheet under `wpt/`. Link the README to the published HTML URL once hosting is available.
+
 ## Regression checks
 
 For the same check as a pull request, run on macOS with a clean reference

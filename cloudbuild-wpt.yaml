@@ -1,0 +1,17 @@
+# Use a trusted main-branch trigger. _SCORES_BUCKET is the bucket name.
+timeout: 10800s
+steps:
+  - name: golang:1.27.5-bookworm
+    entrypoint: bash
+    args:
+      - -ec
+      - |
+        git init /workspace/wpt
+        git -C /workspace/wpt fetch --depth=1 https://github.com/elsebrowser/wpt.git 3068d9673cea0c434273e7b0ba971c3e7d27c3b2
+        git -C /workspace/wpt checkout --detach FETCH_HEAD
+        make build-wpt-fixtures
+        bin/test/wpt-fixture/wptreftest -wpt /workspace/wpt -full -scoresheet testdata/wpt/css.html css
+artifacts:
+  objects:
+    location: gs://${_SCORES_BUCKET}/wpt/
+    paths: ['testdata/wpt/css.html']

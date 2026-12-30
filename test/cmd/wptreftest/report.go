@@ -1,18 +1,26 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
 )
 
-type tally struct{ pass, fail, limited, untagged, quirks int }
+type tally struct{ pass, fail, limited, untagged, quirks, allPass int }
 
 func (t *tally) add(r result, place standing) {
+	if r.Outcome == pass {
+		t.allPass++
+	}
 	switch place {
 	case quirks:
 		t.quirks++
@@ -103,7 +111,7 @@ func leftOut(r result) bool {
 // failures is set to list the tests that count against the rate.
 var failures bool
 
-func report(w io.Writer, results []result, place func(name string) standing) {
+func counts(results []result, place func(name string) standing) (map[string]*tally, tally, map[string]int) {
 	groups, total := map[string]*tally{}, tally{}
 	reasons := map[string]int{}
 	for _, r := range results {
@@ -121,6 +129,11 @@ func report(w io.Writer, results []result, place func(name string) standing) {
 			reasons[r.Detail]++
 		}
 	}
+	return groups, total, reasons
+}
+
+func report(w io.Writer, results []result, place func(name string) standing) {
+	groups, total, reasons := counts(results, place)
 	row := func(name string, t tally) {
 		fmt.Fprintf(w, "%-32s %7s %6d %6d %8d %9d %7d\n", name, t.rate(), t.pass, t.fail, t.limited, t.untagged, t.quirks)
 	}
@@ -146,5 +159,64 @@ func report(w io.Writer, results []result, place func(name string) standing) {
 		}) {
 			fmt.Fprintf(w, "%6d %s\n", reasons[reason], reason)
 		}
+	}
+}
+
+// Only an exact pass earns a check, even if rounding would show 100%.
+func completion(passed, total int) string {
+	if total == 0 {
+		return "—"
+	}
+	if passed == total {
+		return "✅ 100%"
+	}
+	return fmt.Sprintf("%.1f%%", min(99.9, 100*float64(passed)/float64(total)))
+}
+
+func scoresheet(results []result, place func(string) standing) string {
+	groups, total, _ := counts(results, place)
+	var b strings.Builder
+	b.WriteString("## Web Platform Tests\n\n")
+	b.WriteString("Each page or query variant counts once. **All pages** includes failures, skips and errors. **Scored pages** uses the runner’s narrower selection. It counts shared features and passing limited-support tests, excluding untagged pages, quirks mode and designated skips.\n\n")
+	b.WriteString("✅ means every page in that column passed. A dash means no pages were scored.\n\n")
+	b.WriteString("| Section | All pages | Passed / total | Scored pages | Passed / scored |\n|---|---:|---:|---:|---:|\n")
+	row := func(name string, t tally) {
+		scored := t.pass + t.fail
+		all := scored + t.limited + t.untagged + t.quirks
+		fmt.Fprintf(&b, "| %s | %s | %d / %d | %s | %d / %d |\n", name, completion(t.allPass, all), t.allPass, all, completion(t.pass, scored), t.pass, scored)
+	}
+	row("**Total**", total)
+	for _, name := range slices.Sorted(maps.Keys(groups)) {
+		row(name, *groups[name])
+	}
+	return b.String()
+}
+
+func writeScoresheet(file, sheet string) error {
+	switch path.Ext(file) {
+	case ".md":
+		return os.WriteFile(file, []byte(sheet), 0644)
+	case ".html":
+		var b bytes.Buffer
+		b.WriteString(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Else Browser · Web Platform Tests</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.5 system-ui}
+body{max-width:65rem;margin:2rem auto;padding:0 1rem}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:.5rem;border-bottom:1px solid #8885}
+th{position:sticky;top:0;background:Canvas}
+tbody tr:first-child,tr:hover{background:#7892}
+</style><body><header>Else Browser</header>
+`)
+		md := goldmark.New(goldmark.WithExtensions(extension.Table))
+		if err := md.Convert([]byte(sheet), &b); err != nil {
+			return err
+		}
+		b.WriteString("</body></html>\n")
+		return os.WriteFile(file, b.Bytes(), 0644)
+	default:
+		return fmt.Errorf("scoresheet must end in .md or .html")
 	}
 }

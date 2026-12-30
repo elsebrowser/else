@@ -117,6 +117,7 @@ func run() error {
 	scriptErrors := flag.Bool("script-errors", false, "print what page scripts throw")
 	flag.BoolVar(&failures, "failures", false, "list each test of a feature every browser has that did not pass")
 	compare := flag.Bool("compare", false, "compare BASELINE CURRENT result files without running tests")
+	sheet := flag.String("scoresheet", "", "write a Markdown (.md) or HTML (.html) scoresheet")
 	score := flag.String("score", "", "print the table for a file of earlier results, running nothing")
 	full := flag.Bool("full", false, "run every test, including those that passed in earlier results")
 	faint := flag.Int("faint", 80, "largest colour difference, of 255, that still matches a reference; 0 for none")
@@ -136,13 +137,20 @@ func run() error {
 		}
 		return compareResults(os.Stdout, flag.Arg(0), flag.Arg(1))
 	}
+	printReport := func(results []result) error {
+		place := newFeatures(*dir).standing
+		report(os.Stdout, results, place)
+		if *sheet == "" {
+			return nil
+		}
+		return writeScoresheet(*sheet, scoresheet(results, place))
+	}
 	if *dir != "" && *score != "" {
 		results, err := saved(*score)
 		if err != nil {
 			return err
 		}
-		report(os.Stdout, results, newFeatures(*dir).standing)
-		return nil
+		return printReport(results)
 	}
 	if *dir == "" || flag.NArg() == 0 || *workers < 1 || patience < 1 {
 		flag.Usage()
@@ -206,7 +214,9 @@ func run() error {
 		fmt.Printf("%d of them passed in earlier results and were not run again. Use -full to run every test.\n", len(kept))
 	}
 	fmt.Println()
-	report(os.Stdout, results, newFeatures(*dir).standing)
+	if err := printReport(results); err != nil {
+		return err
+	}
 	slowest(os.Stdout, ran)
 
 	name := elseRev + "_" + wptRev
