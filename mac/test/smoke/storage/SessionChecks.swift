@@ -8,7 +8,7 @@ extension Smoke {
         let file = dir.appendingPathComponent("Session.json")
         let url = "https://example.invalid/article"
         for bad in ["file:///tmp", "about:blank", "https://user:pass@example.invalid/",
-                    url + "?token=secret", url + "#private", "https://127.1", "https://localhost.",
+                    "https://127.1", "https://localhost.",
                     "http://127.0.0.1/", "https://192.168.1.10", "https://[::1]", "https://[::ffff:127.0.0.1]",
                     "https://[fe80::1]", "https://router.local", "https://intranet", "https://100.64.0.9"] {
             precondition(!SessionTab.eligible(bad), bad)
@@ -23,6 +23,11 @@ extension Smoke {
         let screen = CGRect(x: 0, y: 20, width: 1200, height: 800)
         precondition(screen.contains(window.fitted(to: [screen])))
         let snapshot = SessionSnapshot(state: .clean, active: 1, windows: [window, window])
+        var large = snapshot
+        let longTab = SessionTab(address: url + "?q=" + String(repeating: "a", count: 1_200) + "#result")
+        large.windows[0].tabs = Array(repeating: longTab, count: 997)
+        try store.write(large, wait: true)
+        precondition(SessionStore(directory: dir).previous == large)
         try store.write(snapshot, wait: true)
         let saved = try Data(contentsOf: file)
         precondition(SessionStore(directory: dir).previous == snapshot)
@@ -36,8 +41,8 @@ extension Smoke {
             case 0: bad.active = -1
             case 1: bad.windows[0].selected = 3
             case 2: bad.windows[0].tabs[0].zoom = 0
-            case 3: bad.windows[0].tabs[0].address = url + "?secret"
-            case 4: bad.windows[0].tabs = Array(repeating: tab, count: 257)
+            case 3: bad.windows[0].tabs[0].address = "https://localhost/private"
+            case 4: bad.windows[0].tabs = Array(repeating: tab, count: 998)
             default: bad.windows[0].frame.size.width = -30
             }
             do { try store.write(bad, wait: true); fatalError("Invalid session saved") }
@@ -48,7 +53,7 @@ extension Smoke {
         precondition(SessionStore(directory: dir).previous == snapshot)
         var newer = snapshot
         newer.version += 1
-        for bad in [Data(saved.prefix(20)), try JSONEncoder().encode(newer), Data(count: (1 << 20) + 1)] {
+        for bad in [Data(saved.prefix(20)), try JSONEncoder().encode(newer), Data(count: (16 << 20) + 1)] {
             try bad.write(to: file)
             let unreadable = SessionStore(directory: dir)
             precondition(unreadable.previous == nil && unreadable.readError != nil)

@@ -188,7 +188,7 @@ final class CommandList: NSView, NSTableViewDataSource, NSTableViewDelegate, NSS
         detail.orientation = .vertical
         detail.alignment = .leading
         detail.spacing = 2
-        let suffix = entry.tab === browser ? " · Current" : ""
+        let suffix = entry.tab?.deferredTab != nil ? " · Unloaded" : (entry.tab === browser ? " · Current" : "")
         let group = NSTextField(labelWithString: "Window \(entry.group)" + suffix)
         group.font = .browserText(12)
         group.textColor = .secondaryLabelColor

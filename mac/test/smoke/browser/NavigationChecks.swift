@@ -111,6 +111,51 @@ extension Smoke {
         try await ready(browser)
     }
 
+    static func checkTabUnloading() async throws {
+        let id = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        let defaults = UserDefaults(suiteName: id)!
+        defaults.set(true, forKey: "DisableHistory")
+        let app = Application(directory: directory, defaults: defaults) { NavigationPeer() }
+        defer {
+            for tab in app.browsers { tab.window.close() }
+            defaults.removePersistentDomain(forName: id)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let url = "https://example.invalid/page?q=search#chapter"
+        for i in 0..<12 {
+            let tab = app.makeBrowser()
+            tab.window.setContentSize(CGSize(width: 520, height: 360))
+            tab.window.contentView!.layoutSubtreeIfNeeded()
+            tab.openAddress(url)
+            try await ready(tab)
+            if i != 11 { tab.setInactive(true) }
+        }
+        let tabs = app.browsers
+        app.unloadTabs()
+        precondition(tabs.allSatisfy { $0.deferredTab == nil })
+        let later = ContinuousClock.now.advanced(by: .seconds(3601))
+        app.unloadTabs(now: later)
+        app.unloadTabs(now: later)
+        precondition(tabs.prefix(2).allSatisfy { $0.deferredTab?.address == url && $0.scroll.documentView == nil })
+        precondition(tabs.dropFirst(2).allSatisfy { $0.deferredTab == nil })
+        app.unloadTabs(pressure: .warning)
+        precondition(tabs.filter { $0.deferredTab != nil }.count == 5)
+        app.unloadTabs(pressure: .critical)
+        precondition(tabs[11].deferredTab == nil && tabs.dropLast().allSatisfy { $0.deferredTab != nil })
+        let pending = app.makeBrowser()
+        pending.window.contentView!.layoutSubtreeIfNeeded()
+        pending.openAddress(url)
+        pending.setInactive(true)
+        app.unloadTabs(pressure: .critical)
+        precondition(pending.deferredTab?.address == url && pending.latest == nil)
+        let first = tabs[0]
+        first.setInactive(false)
+        first.activateSessionTab()
+        try await ready(first)
+        precondition(first.deferredTab == nil && first.displayedURL == url && first.generation > 1)
+    }
+
     static func checkOpenTabs() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let app = Application(directory: directory) { NavigationPeer() }
@@ -213,6 +258,7 @@ extension Smoke {
     }
 
     static func checkNavigationSwap() async throws {
+        try await checkTabUnloading()
         checkOpenTabs()
         try await checkFormatShortcuts()
         try await checkLiveInspectors()

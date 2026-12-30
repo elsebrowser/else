@@ -41,7 +41,7 @@ extension Smoke {
         try await ready(tab)
         tab.zoom(by: 2)
         try await ready(tab)
-        precondition(tab.sessionTab.address == nil && tab.displayedZoom == 1.25)
+        precondition(tab.sessionTab.address == tab.displayedURL && tab.displayedZoom == 1.25)
         let saved = defaults.dictionary(forKey: "DomainSettings") as? [String: [String: Int]]
         precondition(saved == ["example.invalid": ["zoom": 125]])
 

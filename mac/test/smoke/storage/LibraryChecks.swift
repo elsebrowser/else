@@ -158,7 +158,7 @@ extension Smoke {
         precondition(app.history.matches(" EXAMPLE ") == [second, first, path, title])
         precondition(app.history.matches("cafe") == [title])
         precondition(app.history.matches("plos") == [article, other])
-        precondition(!SessionTab.eligible(article.address))
+        precondition(SessionTab.eligible(article.address))
         precondition(app.history.matches(" ").isEmpty)
         let ephemeral = app.makeBrowser(isPrivate: true)
         defer { ephemeral.window.close() }

@@ -24,6 +24,7 @@ final class Browser: NSObject, NSWindowDelegate {
     let engine: Engine
     let tiled: Bool
     private(set) var inactive = false
+    private(set) var inactiveSince = ContinuousClock.now
     private var idleTrim: Task<Void, Never>?
     var retryingLayout = false
     var resourcesPending = false
@@ -322,6 +323,7 @@ final class Browser: NSObject, NSWindowDelegate {
     func setInactive(_ hidden: Bool) {
         guard inactive != hidden else { return }
         inactive = hidden
+        if hidden { inactiveSince = .now }
         idleTrim?.cancel()
         guard let view = scroll.documentView as? PageView else { return }
         if hidden {
@@ -335,6 +337,38 @@ final class Browser: NSObject, NSWindowDelegate {
         } else if displayed == generation && !loading {
             updateTiles(view)
         }
+    }
+
+    func unload() {
+        deferReload()
+        idleTrim?.cancel()
+        cancelTileWork()
+        motion.changePage()
+        commandPanel?.dismiss()
+        latest = nil
+        displayed = -1
+        // Invalidate replies from pending loads, downloads and animation frames.
+        serial += 1
+        generation = serial
+        loadBar.cancel()
+        engine.close()
+        address.nextKeyView = nil
+        window.makeFirstResponder(nil)
+        if let text = scroll.documentView as? NSTextView { text.string = "" }
+        scroll.documentView = nil
+        scroll.hold = nil
+        resourcesPending = false
+        certificate = nil
+        displayedLibrary = nil
+        displayedSettings = nil
+        cookieList = nil
+        styleEditor = StyleEditor()
+        if panel != nil { toggleDeveloperPanel(self) }
+        button("Back")?.isEnabled = false
+        button("Forward")?.isEnabled = false
+        setFormatsEnabled(false)
+        status.stringValue = "Unloaded"
+        owner?.sessions.settled(self)
     }
 
     func trimTiles() {

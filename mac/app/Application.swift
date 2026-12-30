@@ -88,6 +88,23 @@ final class Application: NSObject, NSApplicationDelegate {
 
     private lazy var pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
 
+    private lazy var idleCheck = DispatchSource.makeTimerSource(queue: .main)
+
+    // Normal housekeeping keeps ten pages warm. Under pressure, reclaim
+    // the oldest pages first even when they were used in the last hour.
+    func unloadTabs(pressure level: DispatchSource.MemoryPressureEvent = .normal,
+                    now: ContinuousClock.Instant = .now) {
+        let loaded = browsers.filter { $0.deferredTab == nil && !$0.motion.closed }
+        let normal = !level.contains(.critical) && !level.contains(.warning)
+        let limit = normal ? loaded.count - 10 : (level.contains(.critical) ? loaded.count : 3)
+        guard limit > 0 else { return }
+        let candidates = loaded.filter {
+            $0.inactive && !$0.window.isKeyWindow && (!normal || $0.inactiveSince.duration(to: now) >= .seconds(3600))
+        }.sorted { $0.inactiveSince < $1.inactiveSince }
+        for tab in candidates.prefix(limit) { tab.unload() }
+        if !candidates.isEmpty { updateTabLists() }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Bundle.main.bundleIdentifier != nil {
             UNUserNotificationCenter.current().delegate = self
@@ -95,13 +112,19 @@ final class Application: NSObject, NSApplicationDelegate {
         pressure.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                for tab in self.browsers {
+                self.unloadTabs(pressure: self.pressure.data)
+                for tab in self.browsers where tab.deferredTab == nil {
                     tab.trimTiles()
                     tab.engine.trim()
                 }
             }
         }
         pressure.resume()
+        idleCheck.schedule(deadline: .now() + .seconds(300), repeating: .seconds(300), leeway: .seconds(30))
+        idleCheck.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.unloadTabs() }
+        }
+        idleCheck.resume()
         installMenus()
         NSWindow.allowsAutomaticWindowTabbing = false
         if !sessions.launch() { newWindow(self) }

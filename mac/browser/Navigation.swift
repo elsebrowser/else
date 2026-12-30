@@ -51,6 +51,17 @@ extension Browser {
         owner?.updateTabLists()
     }
 
+    func deferReload() {
+        // Use the last committed position, or the destination of a pending
+        // navigation. Never replay submitted fields or turn a POST into a GET.
+        var tab = sessionTab
+        if displayed != generation, !requiresFormContext, SessionTab.eligible(currentURL) {
+            tab = SessionTab(address: currentURL)
+        }
+        navigation.pendingForm = nil
+        navigation.deferredTab = tab
+    }
+
     func activateSessionTab() {
         guard let tab = deferredTab, owner?.sessions.assembling != true,
               owner?.sessions.finished != true else { return }

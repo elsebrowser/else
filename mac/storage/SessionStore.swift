@@ -22,7 +22,6 @@ struct SessionTab: Codable, Equatable, Sendable {
         if isBundledPage(address) { return true }
         guard address.utf8.count <= 8192, SavedPages.webPage(address),
             let url = URL(string: address, encodingInvalidCharacters: false), url.scheme == "https",
-            url.query == nil, url.fragment == nil,
             let host = url.host?.lowercased(), !host.isEmpty else { return false }
         let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard name != "localhost", !name.hasSuffix(".localhost"), !name.hasSuffix(".local"),
@@ -81,7 +80,7 @@ struct SessionSnapshot: Codable, Equatable, Sendable {
     }
 
     func validate() throws {
-        guard version == 1, windows.indices.contains(active), windows.count <= 50, count <= 256
+        guard version == 1, windows.indices.contains(active), windows.count <= 50, count <= 1_000
         else { throw CocoaError(.fileReadCorruptFile) }
         for window in windows {
             let f = window.frame
@@ -104,7 +103,8 @@ final class SessionStore {
     private struct File: Sendable {
         let directory: URL
         var url: URL { directory.appendingPathComponent("Session.json") }
-        let limit = 1 << 20
+        // Allow 1,000 long addresses plus JSON escaping and window metadata.
+        let limit = 16 << 20
 
         func read() throws -> SessionSnapshot? {
             let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)

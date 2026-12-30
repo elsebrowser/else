@@ -229,7 +229,7 @@ extension Application {
         let alert = NSAlert()
         alert.messageText = enable ? "Save your window sessions?" : "Stop saving window sessions?"
         alert.informativeText = enable
-            ? "Else Browser will save eligible page addresses, tabs, zoom and reading positions on this Mac. Paths can contain private information. Reopening selected pages contacts those sites. Other tabs load when selected. Form results and addresses with queries or fragments are excluded."
+            ? "Else Browser will save eligible page addresses, tabs, zoom and reading positions on this Mac. Full addresses, including queries and fragments, can contain search terms or access tokens. Reopening selected pages contacts those sites. Other tabs load when selected. Private tabs and form results are excluded."
             : "This deletes the saved session and turns off Restore on Launch. Open windows stay open."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: enable ? "Save Sessions" : "Stop Saving")

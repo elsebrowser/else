@@ -83,13 +83,13 @@ main button { margin:6px 4px 0 0 }
 <h3>Windows and tabs</h3>
 <label><input type="checkbox" name="saveSessions" {{if .SaveSessions}}checked{{end}}> Save window sessions</label>
 <label><input type="checkbox" name="restore" {{if .Restore}}checked{{end}} {{if not .SaveSessions}}disabled{{end}}> Restore on launch</label>
-<p>Save window positions, tab order and reading positions. Website zoom is remembered separately.</p>
+<p>Save window positions, tab order and reading positions. Saved addresses include queries and fragments, which may contain search terms or access tokens. Website zoom is remembered separately.</p>
 <button type="button" name="forgetSession" {{if not .CanForget}}disabled{{end}}>Forget saved session…</button>
 </article>
 <article>
 <h3>History</h3>
 <label><input type="checkbox" name="rememberHistory" {{if .RememberHistory}}checked{{end}}> Remember history</label>
-<p>Keep up to 250 recent pages, including query strings that may contain private information. History skips form results and addresses with fragments. Saved sessions also skip addresses with queries.</p>
+<p>Keep up to 250 recent pages, including query strings that may contain private information. History skips form results and addresses with fragments.</p>
 <button type="button" name="clearHistory" {{if not .CanClearHistory}}disabled{{end}}>Clear history…</button>
 </article>
 <article>
