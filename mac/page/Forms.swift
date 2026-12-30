@@ -188,11 +188,11 @@ final class FormViews: NSObject {
             text.insertionPointColor = style.color
         }
         if let input = view as? NSTextField, field.textStyle != nil || !input.isBezeled {
-            let style = field.textStyle
+            let style = field.textStyle?.native == true ? nil : field.textStyle
             input.isBordered = false
             input.isBezeled = style == nil
             input.drawsBackground = style == nil
-            input.font = style?.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            input.font = field.textStyle?.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
             input.textColor = style?.color ?? .controlTextColor
             input.placeholderAttributedString = style.map { _ in
                 NSAttributedString(string: field.placeholder, attributes: [.foregroundColor: NSColor.gray])

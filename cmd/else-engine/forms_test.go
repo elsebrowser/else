@@ -28,7 +28,7 @@ func TestNativeForms(t *testing.T) {
 					fmt.Fprint(w, "<p>Result</p>")
 					return
 				}
-				fmt.Fprintf(w, `<form action="/submit?old=1" method="%s"><label for="q">Search</label><input required name=q id=q>
+				fmt.Fprintf(w, `<form action="/submit?old=1" method="%s"><label for="q">Search</label><input required name=q id=q style="font:18px sans-serif">
     <input type=hidden name=k value=y><select name=s><option disabled>No<option value="1">Yes</select>
     <input type=password form=unowned value="secret"><button>Send</button></form>
     <form action="javascript:bad()"><input type=checkbox checked></form>`, method)
@@ -42,6 +42,9 @@ func TestNativeForms(t *testing.T) {
 				t.Fatalf("forms: %+v", h)
 			}
 			c := h.Controls
+			if s := c[0].TextStyle; s == nil || !s.Native || s.Size != 18 {
+				t.Fatalf("native search field: %+v", s)
+			}
 			if c[0].Label != "Search" || !c[0].Required || !c[1].Bounds.Empty() || c[2].Selected != 1 || c[3].Value != "" || c[4].Kind != "submit" || c[5].Form != 2 || !c[5].Checked {
 				t.Fatal(c)
 			}

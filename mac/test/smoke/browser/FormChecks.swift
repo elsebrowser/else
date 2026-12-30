@@ -286,8 +286,11 @@ extension Smoke {
         checkTextAreaScroll(area)
         let text = area.documentView as! NSTextView
         text.string = "edited"
+        controls[0]["textStyle"] = ["size":18, "inset":0, "rgb":0, "native":true]
         controls[5]["textStyle"] = ["size":18, "inset":6, "top":12, "rgb":0x123456]
         try update("post", reset: false)
+        let search = form.views[0] as! NSTextField
+        precondition(search.isBezeled && search.drawsBackground && search.font?.pointSize == 18)
         precondition(area.borderType == .noBorder && !area.drawsBackground && !text.drawsBackground)
         precondition(text.font?.pointSize == 18 && text.textContainerInset == NSSize(width: 6, height: 12))
         precondition(text.textContainer?.lineFragmentPadding == 0 && text.textColor == text.insertionPointColor)

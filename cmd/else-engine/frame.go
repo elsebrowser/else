@@ -232,6 +232,10 @@ func (e *engine) placeControl(field *forms.Control, b paint.ElementBox, visible 
 		RGB: uint32(col.R)<<16 | uint32(col.G)<<8 | uint32(col.B)}
 	switch {
 	case b.Native:
+		if field.Kind == "text" || field.Kind == "search" {
+			appearance.Native = true
+			field.TextStyle = appearance
+		}
 		if control.PageMenu(field) {
 			// The view draws the label where the page would have, short of the arrow.
 			appearance.End = look.Padding[1].Pixels(field.Bounds.Dx()) + look.Borders.Widths()[1]
