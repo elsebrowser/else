@@ -43,6 +43,7 @@ Else Browser is written in Go with the else-browser CLI and a native macOS app, 
 - Use Go 1.27.5 or later and Make.
 - Use `make compile-mac` to check macOS builds. It compiles the app, services and helpers without a signing identity and leaves the app bundle untouched.
 - For a signed build, tell the user to run `make mac` in their own Terminal, or `make run` to build and launch. Both compile any changes automatically. Only run signing targets or override `MAC_IDENTITY` for ad hoc signing if explicitly requested.
+- For a manual bug retest that needs diagnostics, tell the user to run `make run-log` in their own Terminal from the feature worktree. For script errors, enable “Trace browser API access in Console” in Settings and reload in a regular window. Check that worktree’s private `log/activity.log` and `log/responses/`. Tracing can affect script behaviour. Restore the previous tracing setting and rebuild with `make run` to turn off continuous logging.
 - No CGO.
 - Minimise external dependencies.
 
