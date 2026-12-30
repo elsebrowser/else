@@ -30,10 +30,20 @@ type NavigationTiming struct {
 	Type                                string
 }
 
+// Certificate describes the verified leaf of the final document response.
+type Certificate struct {
+	Subject     string `json:"subject"`
+	Issuer      string `json:"issuer"`
+	ValidFrom   string `json:"validFrom"`
+	ValidUntil  string `json:"validUntil"`
+	Fingerprint string `json:"fingerprint"`
+}
+
 // Document holds a supported media type and its bounded response body.
 type Document struct {
-	Search     *Search          `json:"-"` // Only for a locally selected MD view.
-	Navigation NavigationTiming `json:"-"`
+	Certificate *Certificate     `json:"-"`
+	Search      *Search          `json:"-"` // Only for a locally selected MD view.
+	Navigation  NavigationTiming `json:"-"`
 	// Zero excludes this document from in-memory history restoration.
 	HistoryCookies [32]byte    `json:"-"`
 	Decoded        ImageCache  `json:"-"`

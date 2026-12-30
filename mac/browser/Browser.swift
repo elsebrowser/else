@@ -90,9 +90,18 @@ final class Browser: NSObject, NSWindowDelegate {
                 loadingConsole = []
             }
             updateFavourite()
+            updateAddressBar()
         }
     }
-    var displayed = -1 { didSet { if displayed != oldValue { updateFavourite() } } }
+    var displayed = -1 {
+        didSet {
+            if displayed != oldValue {
+                updateFavourite()
+                updateAddressBar()
+            }
+        }
+    }
+    var certificate: PageCertificate?
     var libraryQuery = ""
     var libraryOffset = 0
     var displayedLibrary: Request.LibraryPage?

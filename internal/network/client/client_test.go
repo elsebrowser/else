@@ -496,3 +496,32 @@ func TestHTTP2DocumentReload(t *testing.T) {
 		t.Fatalf("reload: %+v %v", info, err)
 	}
 }
+
+func TestDocumentCertificate(t *testing.T) {
+	hits := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Cache-Control", "max-age=600")
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, "hello")
+	}))
+	defer server.Close()
+	c := testClient(server)
+	c.SetCache(true, false)
+	for range 2 {
+		doc, err := c.Fetch(server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert := doc.Certificate
+		if cert == nil || cert.ValidUntil != server.Certificate().NotAfter.UTC().Format("2006-01-02 15:04:05 UTC") || len(cert.Fingerprint) != 64 || cert.Issuer == "" {
+			t.Fatalf("unexpected certificate: %+v", cert)
+		}
+	}
+	if hits != 1 {
+		t.Fatalf("requests = %d, want one", hits)
+	}
+	if verifiedCertificate(&http.Response{TLS: &tls.ConnectionState{PeerCertificates: []*x509.Certificate{server.Certificate()}}}) != nil {
+		t.Fatal("unverified peer certificate accepted")
+	}
+}

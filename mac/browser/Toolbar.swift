@@ -21,6 +21,7 @@ final class AddressField: NSTextField {
     // a name too long for the field loses its start and not its end.
     private var full = ""
     private var shown = ""
+    var valueChanged: (() -> Void)?
     var focusChanged: (() -> Void)?
     private(set) var expanded = false {
         didSet {
@@ -36,11 +37,12 @@ final class AddressField: NSTextField {
         set {
             full = newValue
             show()
+            valueChanged?()
         }
     }
 
     private func show() {
-        let width = bounds.width - 16
+        let width = bounds.width - 4
         let editing = expanded || currentEditor() != nil
         let display = editing ? full : addressDisplay(full)
         shown = editing ? full : Self.fitted(display, width: width, font: font)
@@ -107,22 +109,77 @@ final class AddressField: NSTextField {
         super.layout()
         if currentEditor() == nil { show() }
     }
+}
+
+final class AddressBar: NSView {
+    let lock = NSButton(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Show certificate")!, target: nil, action: nil)
+    let star = NSButton(image: NSImage(systemSymbolName: "star", accessibilityDescription: "Favourite")!, target: nil, action: nil)
+    let field: AddressField
+
+    init(_ field: AddressField) {
+        self.field = field
+        super.init(frame: .zero)
+        field.isBezeled = false
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        addSubview(field)
+        lock.toolTip = "Show certificate (!cert)"
+        for button in [lock, star] {
+            button.isBordered = false
+            button.contentTintColor = .secondaryLabelColor
+            button.symbolConfiguration = .init(pointSize: button === lock ? 14 : 13, weight: .regular)
+            button.isHidden = true
+            addSubview(button)
+        }
+        heightAnchor.constraint(equalToConstant: 26).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(secure: Bool) {
+        lock.isHidden = !secure
+        star.isHidden = !field.expanded
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        lock.frame = NSRect(x: 4, y: bounds.midY - 12, width: 22, height: 24)
+        star.frame = lock.frame.offsetBy(dx: bounds.width - 30, dy: 0)
+        let left: CGFloat = lock.isHidden ? 8 : 26
+        let right: CGFloat = star.isHidden ? 8 : 26
+        let height = field.intrinsicContentSize.height
+        field.frame = NSRect(x: left, y: ((bounds.height - height) / 2).rounded(),
+                             width: max(0, bounds.width - left - right), height: height)
+    }
+
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(field) }
 
     override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        NSColor.separatorColor.setStroke()
-        let radius = bounds.height / 2
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius).stroke()
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 12, yRadius: 12)
+        NSColor.textBackgroundColor.setFill()
+        path.fill()
+        (field.expanded ? NSColor.controlAccentColor : NSColor.separatorColor).setStroke()
+        path.lineWidth = field.expanded ? 2 : 1
+        path.stroke()
     }
 }
 
 @MainActor
 struct BrowserToolbar {
+    let bar: AddressBar
     fileprivate let addressWidth: NSLayoutConstraint
     fileprivate let formats: NSPopUpButton
 
     init(browser: Browser) {
-        addressWidth = browser.address.widthAnchor.constraint(equalToConstant: 0)
+        bar = AddressBar(browser.address)
+        bar.lock.target = browser
+        bar.lock.action = #selector(Browser.showCertificate)
+        bar.star.target = browser
+        bar.star.action = #selector(Browser.toggleFavourite)
+        addressWidth = bar.widthAnchor.constraint(equalToConstant: 0)
         let control = NSPopUpButton(frame: .zero, pullsDown: false)
         control.controlSize = .small
         control.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -149,12 +206,14 @@ extension Browser: NSToolbarDelegate {
         address.controlSize = .regular
         address.font = .browserText(13)
         address.allowsEditingTextAttributes = false
-        address.isBezeled = true
-        address.bezelStyle = .roundedBezel
         address.alignment = .left
         address.cell?.sendsActionOnEndEditing = false
         address.delegate = self
-        address.focusChanged = { [weak self] in self?.resizeAddress(animated: true) }
+        address.valueChanged = { [weak self] in self?.updateAddressBar() }
+        address.focusChanged = { [weak self] in
+            self?.updateAddressBar()
+            self?.resizeAddress(animated: true)
+        }
         address.target = self
         address.action = #selector(submit)
         address.setAccessibilityLabel("Address or search")
@@ -167,6 +226,7 @@ extension Browser: NSToolbarDelegate {
         controls.addressWidth.isActive = true
         window.toolbar = toolbar
         window.toolbarStyle = .unifiedCompact
+        updateFavourite()
     }
 
     func resizeAddress(animated: Bool = false) {
@@ -175,7 +235,7 @@ extension Browser: NSToolbarDelegate {
                 context.duration = 0.08
                 context.allowsImplicitAnimation = true
                 controls.addressWidth.constant = fieldWidth
-                address.superview?.layoutSubtreeIfNeeded()
+                controls.bar.superview?.layoutSubtreeIfNeeded()
             }
         } else {
             controls.addressWidth.constant = fieldWidth
@@ -184,7 +244,7 @@ extension Browser: NSToolbarDelegate {
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            .init("Back"), .init("Forward"), .init("Address"), .init("Favourite"), .flexibleSpace, .init("Format"), .init("Developer"),
+            .init("Back"), .init("Forward"), .init("Address"), .flexibleSpace, .init("Format"), .init("Developer"),
             .init("Reload"), .init("Report Bug"),
         ]
     }
@@ -201,7 +261,8 @@ extension Browser: NSToolbarDelegate {
         item.label = id.rawValue
         item.toolTip = id.rawValue == "Address" ? nil : id.rawValue
         if id.rawValue == "Address" {
-            item.view = address
+            item.view = controls.bar
+            item.isBordered = false
         } else if id.rawValue == "Format" {
             item.autovalidates = false
             item.view = formats
@@ -209,7 +270,7 @@ extension Browser: NSToolbarDelegate {
         } else {
             let symbols = [
                 "Developer": "speedometer", "Back": "chevron.left", "Forward": "chevron.right",
-                "Favourite": "star", "Reload": "arrow.clockwise", "Report Bug": "ant",
+                "Reload": "arrow.clockwise", "Report Bug": "ant",
             ]
             let button = NSButton(
                 image: NSImage(systemSymbolName: symbols[id.rawValue]!, accessibilityDescription: id.rawValue)!,
@@ -217,14 +278,14 @@ extension Browser: NSToolbarDelegate {
                 action: [
                     "Developer": #selector(toggleDeveloperPanel), "Back": #selector(back),
                     "Forward": #selector(forward), "Reload": #selector(reload),
-                    "Favourite": #selector(toggleFavourite), "Report Bug": #selector(reportBug),
+                    "Report Bug": #selector(reportBug),
                 ][id.rawValue])
             button.controlSize = .small
             button.symbolConfiguration = .init(pointSize: 16, weight: .medium)
             button.isBordered = false
             button.widthAnchor.constraint(equalToConstant: 32).isActive = true
             button.heightAnchor.constraint(equalToConstant: 28).isActive = true
-            button.isEnabled = !["Back", "Forward", "Favourite"].contains(id.rawValue)
+            button.isEnabled = !["Back", "Forward"].contains(id.rawValue)
             button.toolTip = id.rawValue == "Developer" ? "Toggle Developer Panel (⌥⌘I)" : id.rawValue
             item.autovalidates = false
             item.view = button

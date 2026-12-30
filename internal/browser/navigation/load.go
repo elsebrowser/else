@@ -135,6 +135,7 @@ func (l *Loader) Prepare(ctx context.Context, doc content.Document, next *Respon
 		return nil, err
 	}
 	page.URL = doc.URL
+	page.Certificate = doc.Certificate
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

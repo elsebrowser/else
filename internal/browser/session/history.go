@@ -175,6 +175,7 @@ func (s *Session) revisit(ctx context.Context, reuse *restorePage, doc *content.
 	}
 	page := *old.page
 	page.URL = doc.URL
+	page.Certificate = doc.Certificate
 	page.Source = doc.Body
 	page.ParseTime = 0
 	return &page

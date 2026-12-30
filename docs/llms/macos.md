@@ -55,6 +55,7 @@ Actions and redirects must stay on the page’s origin. The browser also enforce
 Press Command-L and type `!` to see local commands. Keep typing to filter the list. Use the arrow keys to select a command, Tab to complete it, or Return to run it. Click a suggestion to run it. Escape dismisses the list. Command suggestions also work in private windows and with history disabled.
 
 - `!help` lists commands in a compact panel. Click a command to run it.
+- `!cert` shows the current page’s HTTPS certificate. Click the lock on the left inside the address bar to see the same details. Local pages have no lock.
 - `!cookies` opens the Cookies section of Settings in a new tab.
 - `!count` shows paragraphs, words, letters, characters and estimated reading time at the top of the page. It counts the selection or, with no selection, the entire rendered page. Each nonempty text block counts as a paragraph.
 - `!favourites` opens `about:favourites` in the current tab. Search by title or address, click a site to open it, or choose Remove.
@@ -66,7 +67,7 @@ Press Command-L and type `!` to see local commands. Keep typing to filter the li
 
 Press Escape or click the close button to dismiss a result. Type `about:commands` for the full offline [Markdown guide](../../cmd/else-engine/commands.md). Else reserves leading `!` for commands. Unknown commands stay local.
 
-Click the star beside the address or press Command-D to add or remove the current page from Favourites. The Favourites menu and `!favourites` use the same local list, including existing bookmarks. The browser asks before saving a form result or a URL with a query or fragment. History keeps up to 250 recent addresses, including query strings, which can contain search terms or access tokens. It skips form results and addresses with fragments. Window sessions also skip addresses with queries. Favourites and history are local JSON files in the app’s Application Support directory. Turn off Remember History in the History menu to stop saving visits and showing suggestions.
+Select the address bar and click the star inside its right edge or press Command-D to add or remove the current page from Favourites. The Favourites menu and `!favourites` use the same local list, including existing bookmarks. The browser asks before saving a form result or a URL with a query or fragment. History keeps up to 250 recent addresses, including query strings, which can contain search terms or access tokens. It skips form results and addresses with fragments. Window sessions also skip addresses with queries. Favourites and history are local JSON files in the app’s Application Support directory. Turn off Remember History in the History menu to stop saving visits and showing suggestions.
 
 Type in the address bar to see matching URLs and page titles from local history. Click a result or select it with the arrow keys and press Return. Tab completes the selected address (or the first match) without opening it. Escape dismisses the list. With no selection, Return opens a typed domain, IP address, localhost or explicit URL. Other words and phrases go to DuckDuckGo's HTML search. Use an explicit URL such as `https://intranet/` for a single-word host. Suggestions stay local, and a failed navigation never triggers a search.
 

@@ -82,7 +82,7 @@ extension Smoke {
         browser.submitAddress("!favourites")
         precondition(browser.currentURL == "about:favourites" && browser.commandPanel == nil)
         precondition(browser.libraryPage(history: false)?.rows.isEmpty == true)
-        let star = browser.button("Favourite")!
+        let star = browser.controls.bar.star
         precondition(!star.isEnabled)
         for tab in [browser, other] {
             tab.window.contentView?.layoutSubtreeIfNeeded()
@@ -96,7 +96,7 @@ extension Smoke {
         precondition(browser.commandPanel?.heading.stringValue == "Added to Favourites")
         let saved = SavedPages.Entry(title: "Café", address: address)
         precondition(SavedPages("Bookmarks", directory: directory).entries == [saved])
-        precondition(other.button("Favourite")?.toolTip == "Remove from Favourites (⌘D)")
+        precondition(other.controls.bar.star.toolTip == "Remove from Favourites (⌘D)")
         browser.generation += 1
         precondition(!star.isEnabled)
         browser.generation = browser.displayed
@@ -115,7 +115,7 @@ extension Smoke {
         presentFavourites()
         precondition(browser.displayedLibrary?.rows == [saved])
         browser.libraryAction("remove-0", query: "")
-        precondition(other.button("Favourite")?.toolTip == "Add to Favourites (⌘D)")
+        precondition(other.controls.bar.star.toolTip == "Add to Favourites (⌘D)")
         precondition(SavedPages("Bookmarks", directory: directory).entries == [second])
         presentFavourites()
         precondition(browser.displayedLibrary?.rows.isEmpty == true)
@@ -192,8 +192,9 @@ extension Smoke {
         browser.window.contentView?.layoutSubtreeIfNeeded()
         // AppKit can defer attaching the toolbar in a hidden test window.
         if browser.address.window == nil {
-            browser.window.contentView!.addSubview(browser.address)
-            browser.address.frame = NSRect(x: 90, y: 540, width: 460, height: 24)
+            browser.window.contentView!.addSubview(browser.controls.bar)
+            browser.controls.bar.frame = NSRect(x: 90, y: 540, width: 460, height: 26)
+            browser.controls.bar.layoutSubtreeIfNeeded()
         }
         precondition(browser.window.makeFirstResponder(browser.address))
         browser.focus(self)
@@ -225,7 +226,7 @@ extension Smoke {
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
-        precondition(editor.string == "!cookies" && list.superview == nil && !browser.loading)
+        precondition(editor.string == "!cert" && list.superview == nil && !browser.loading)
         type("!se")
         editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
         precondition(editor.string == "!settings")

@@ -183,7 +183,7 @@ func TestCachePartitionAndBudget(t *testing.T) {
 	}
 	cache := &httpCache{budget: 76, entries: map[cacheKey]*cacheEntry{}}
 	for _, s := range []string{"a", "b", "c"} {
-		cache.put(cacheKey{address: s}, nil, []byte("12345"), time.Now(), 0)
+		cache.put(cacheKey{address: s}, nil, []byte("12345"), time.Now(), 0, nil)
 	}
 	if cache.used != 76 || len(cache.entries) != 2 || cache.entries[cacheKey{address: "a"}] != nil {
 		t.Fatal(cache)

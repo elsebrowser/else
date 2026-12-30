@@ -18,7 +18,7 @@ func TestDecodedImageLifetime(t *testing.T) {
 	c := New()
 	c.SetCache(true, false)
 	key := cacheKey{kind: "Image", address: "one"}
-	add := func(k cacheKey) *cacheRef { return c.cache.put(k, nil, []byte{1}, time.Now().Add(time.Hour), 0) }
+	add := func(k cacheKey) *cacheRef { return c.cache.put(k, nil, []byte{1}, time.Now().Add(time.Hour), 0, nil) }
 	first := add(key)
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	first.Store(500, img)

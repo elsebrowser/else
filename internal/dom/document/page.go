@@ -15,6 +15,7 @@ import (
 
 // Page retains the original DOM alongside a snapshot of the readable content.
 type Page struct {
+	Certificate          *content.Certificate `json:"-"`
 	Search               *content.Search
 	Upgrade              weburl.Upgrade
 	Alternates           map[string]string // Same-origin representations keyed by toolbar format.

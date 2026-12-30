@@ -6,7 +6,7 @@ extension Browser {
     }
 
     func updateFavourite() {
-        guard let star = button("Favourite") else { return }
+        let star = controls.bar.star
         let saved = owner?.bookmarks.contains(displayedURL) == true
         let action = saved ? "Remove from Favourites" : "Add to Favourites"
         star.image = NSImage(systemSymbolName: saved ? "star.fill" : "star", accessibilityDescription: action)

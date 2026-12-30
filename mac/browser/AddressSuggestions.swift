@@ -60,7 +60,7 @@ final class AddressSuggestions: NSBox {
         dismiss()
         guard !matches.isEmpty, let content = browser.window.contentView else { return }
         self.browser = browser
-        let address = content.convert(browser.address.bounds, from: browser.address)
+        let address = content.convert(browser.controls.bar.bounds, from: browser.controls.bar)
         let count = min(matches.count, Int((content.bounds.height - 12) / rowHeight))
         guard count > 0 else { return }
         let height = CGFloat(count) * rowHeight + 8
@@ -162,6 +162,7 @@ private final class SuggestionButton: NSButton {
 
 extension Browser: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
+        updateAddressBar()
         guard let editor = address.currentEditor() as? NSTextView, !editor.hasMarkedText() else {
             suggestions.dismiss()
             return

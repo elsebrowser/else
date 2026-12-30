@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/tls"
 	"io"
 	"net/http"
 	"net/url"
@@ -29,14 +30,15 @@ func (k cacheKey) public() cacheKey {
 }
 
 type cacheEntry struct {
-	ref     *cacheRef
-	decoded decodedImage
-	header  http.Header
-	body    []byte
-	until   time.Time
-	used    uint64
-	size    int
-	encoded int64 // original transfer body size for scripts
+	documentTLS *tls.ConnectionState
+	ref         *cacheRef
+	decoded     decodedImage
+	header      http.Header
+	body        []byte
+	until       time.Time
+	used        uint64
+	size        int
+	encoded     int64 // original transfer body size for scripts
 }
 
 type httpCache struct {
@@ -74,7 +76,7 @@ func (c *httpCache) drop(k cacheKey) {
 	}
 }
 
-func (c *httpCache) put(k cacheKey, h http.Header, data []byte, until time.Time, encoded int64) *cacheRef {
+func (c *httpCache) put(k cacheKey, h http.Header, data []byte, until time.Time, encoded int64, documentTLS *tls.ConnectionState) *cacheRef {
 	// Only the live response (including a 304) can update the cookie jar.
 	// Header.Clone shares one backing array, so clear the values as well.
 	h = h.Clone()
@@ -117,7 +119,7 @@ func (c *httpCache) put(k cacheKey, h http.Header, data []byte, until time.Time,
 	}
 	c.tick++
 	ref := &cacheRef{cache: weak.Make(c), key: k}
-	c.entries[k] = &cacheEntry{ref: ref, header: h, body: data, until: until, encoded: encoded, used: c.tick, size: size}
+	c.entries[k] = &cacheEntry{documentTLS: documentTLS, ref: ref, header: h, body: data, until: until, encoded: encoded, used: c.tick, size: size}
 	c.used += size
 	return ref
 }
@@ -173,7 +175,7 @@ type cachedBody struct {
 }
 
 func (e *cacheEntry) response(req *http.Request, h http.Header, checked bool) *http.Response {
-	return &http.Response{StatusCode: 200, Status: "200 OK", Request: req, Header: h.Clone(),
+	return &http.Response{TLS: e.documentTLS, StatusCode: 200, Status: "200 OK", Request: req, Header: h.Clone(),
 		ContentLength: int64(len(e.body)), Body: &cachedBody{io.NopCloser(bytes.NewReader(e.body)), checked}}
 }
 
@@ -282,6 +284,10 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if file != "" {
 		os.Remove(string(file))
 	}
+	var documentTLS *tls.ConnectionState
+	if t.kind == "Document" {
+		documentTLS = resp.TLS
+	}
 	if resp.StatusCode == http.StatusNotModified && old != nil {
 		resp.Body.Close()
 		h := old.header.Clone()
@@ -297,7 +303,7 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		if until, ok := key.cachePolicy(h, start); ok && t.script.check(old.body) {
 			file.write(h, old.body, until, old.encoded)
-			ref := c.put(key, h, old.body, until, old.encoded)
+			ref := c.put(key, h, old.body, until, old.encoded, documentTLS)
 			// The validator confirmed the same bytes. Only carry pixels
 			// forward within the same public or cookie-specific variant.
 			if ref != nil && old.ref != nil && old.ref.key == key && old.decoded.img != nil {
@@ -307,11 +313,13 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				t.record(ref)
 			}
 		}
-		return t.reuse(old, req, h, true), nil
+		validated := t.reuse(old, req, h, true)
+		validated.TLS = documentTLS
+		return validated, nil
 	}
 	if resp.StatusCode == http.StatusOK && !isChallenge(resp) && resp.ContentLength <= int64(c.budget) {
 		if until, ok := key.cachePolicy(resp.Header, start); ok {
-			resp.Body = &captureBody{file: file, script: t.script, ReadCloser: resp.Body, cache: c, key: key, record: t.record, header: resp.Header.Clone(), until: until}
+			resp.Body = &captureBody{documentTLS: documentTLS, file: file, script: t.script, ReadCloser: resp.Body, cache: c, key: key, record: t.record, header: resp.Header.Clone(), until: until}
 		}
 	}
 	return resp, nil
@@ -320,8 +328,9 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 // Capture only what the caller actually reads. Truncated responses
 // and downloads closed before EOF never enter the cache.
 type captureBody struct {
-	file   diskFile
-	script *scriptTransfer
+	documentTLS *tls.ConnectionState
+	file        diskFile
+	script      *scriptTransfer
 	io.ReadCloser
 	cache  *httpCache
 	record func(*cacheRef)
@@ -346,7 +355,7 @@ func (b *captureBody) Read(p []byte) (int, error) {
 				encoded = b.script.encoded
 			}
 			b.file.write(b.header, b.data, b.until, encoded)
-			ref := b.cache.put(b.key, b.header, bytes.Clone(b.data), b.until, encoded)
+			ref := b.cache.put(b.key, b.header, bytes.Clone(b.data), b.until, encoded, b.documentTLS)
 			if b.record != nil {
 				b.record(ref)
 			}

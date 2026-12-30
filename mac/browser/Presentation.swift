@@ -68,6 +68,7 @@ extension Browser {
                     }
                     currentURL = frame.url
                     displayedURL = frame.url
+                    certificate = frame.certificate
                     displayedLibrary = frame.url == "about:favourites" ? request.favourites : (frame.url == "about:history" ? request.history : nil)
                     displayedSettings = frame.url == "about:settings" ? request.settings : nil
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true

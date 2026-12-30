@@ -273,7 +273,12 @@ struct RendererStartup: Codable, Equatable, Sendable {
     let failure: String?
 }
 
+struct PageCertificate: Decodable, Sendable {
+    let subject, issuer, validFrom, validUntil, fingerprint: String
+}
+
 struct Frame: Decodable, Sendable {
+    var certificate: PageCertificate?
     var libraryStats: LibraryStats?
     var rendererStartup: RendererStartup?
     var motion: FrameChange?

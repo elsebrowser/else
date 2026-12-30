@@ -10,6 +10,10 @@ Show the command list above the current page. Click a command to run it.
 Press **Escape** or click the close button to dismiss a result.
 Type `about:commands` to open this full guide offline.
 
+## !cert
+
+Show the current page’s HTTPS certificate, including its issuer, validity dates and SHA-256 fingerprint. Clicking the lock in the address bar opens the same panel.
+
 ## !cookies
 
 Open the Cookies section of Settings in a new tab. Search by site or cookie

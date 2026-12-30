@@ -516,6 +516,11 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		f.h.LayoutID = t.layout
 	}
 	f.h.URL = page.URL.String()
+	// Only the supervisor can vouch for the document's connection.
+	f.h.Certificate = nil
+	if page.URL.Scheme == "https" && !client.LocalDestination(page.URL) {
+		f.h.Certificate = page.Certificate
+	}
 	f.h.Title = page.Title
 	f.h.Formats = page.Formats()
 	f.h.FromForm = page.FromForm

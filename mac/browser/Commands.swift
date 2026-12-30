@@ -1,7 +1,7 @@
 import AppKit
 
 enum BrowserCommand: String, CaseIterable {
-    case help, cookies, count, favourites, history, images, links, remind, settings
+    case help, cert, cookies, count, favourites, history, images, links, remind, settings
 
     static let displayOrder = [BrowserCommand.help] + allCases.filter { $0 != .help }.sorted { $0.rawValue < $1.rawValue }
 
@@ -10,6 +10,7 @@ enum BrowserCommand: String, CaseIterable {
     var summary: String {
         switch self {
         case .help: "List commands"
+        case .cert: "Show the page certificate"
         case .cookies: "Manage cookies"
         case .count: "Count paragraphs, words and letters"
         case .favourites: "Show saved sites"
@@ -23,7 +24,7 @@ enum BrowserCommand: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .help, .cookies, .favourites, .history, .images, .settings: "\(name) — \(summary)."
+        case .help, .cert, .cookies, .favourites, .history, .images, .settings: "\(name) — \(summary)."
         case .count: "\(name) — \(summary) for the selection or page."
         case .remind: "Try !remind 2h Read this or !remind to see pending reminders."
         case .links: "\(name) [filter] — \(summary). Try !links github.com."
@@ -49,7 +50,40 @@ enum BrowserCommand: String, CaseIterable {
     }
 }
 
+extension PageCertificate {
+    func details(host: String) -> String {
+        var lines = [host]
+        if !subject.isEmpty && subject != host { lines.append("Issued to  " + pageTitle(subject)) }
+        lines += ["Issued by  " + pageTitle(issuer), "Valid from  " + validFrom, "Valid until  " + validUntil,
+                  "", "SHA-256 fingerprint", String(fingerprint.prefix(32)), String(fingerprint.dropFirst(32))]
+        return lines.joined(separator: "\n")
+    }
+}
+
 extension Browser {
+    private var pageCertificate: PageCertificate? {
+        guard displayed == generation, displayedURL.hasPrefix("https://") else { return nil }
+        return certificate
+    }
+
+    func updateAddressBar() {
+        let value = address.currentEditor()?.string ?? address.stringValue
+        controls.bar.update(secure: pageCertificate != nil && value == displayedURL)
+    }
+
+    @objc func showCertificate() {
+        suggestions.dismiss()
+        guard let cert = pageCertificate, let host = URL(string: displayedURL)?.host else {
+            showResult("Certificate", "No certificate is available for this page.")
+            return
+        }
+        let label = NSTextField(wrappingLabelWithString: cert.details(host: host))
+        label.font = .browserText(13)
+        label.isSelectable = true
+        label.preferredMaxLayoutWidth = 360
+        showPanel("HTTPS certificate", body: label)
+    }
+
     func runCommand(_ input: String) -> Bool {
         let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard line.hasPrefix("!") else { return false }
@@ -70,6 +104,8 @@ extension Browser {
         let view = (scroll.documentView as? PageView).flatMap { $0.isHidden ? nil : $0 }
         let plain = scroll.documentView as? NSTextView
         switch command {
+        case .cert:
+            showCertificate()
         case .cookies, .settings:
             owner?.openSettings(from: self, cookies: command == .cookies)
         case .favourites:

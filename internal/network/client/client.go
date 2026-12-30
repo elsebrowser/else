@@ -4,6 +4,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -337,11 +338,29 @@ func (c *Client) fetch(ctx context.Context, method, address string, post *FormBo
 		return content.Document{}, fmt.Errorf("HTTP %s", ResponseStatus(resp))
 	}
 	doc := content.Document{URL: resp.Request.URL, MediaType: kind, Body: body, Language: strings.Join(resp.Header.Values("Content-Language"), ","), Links: resp.Header.Values("Link"), Policies: resp.Header.Values("Content-Security-Policy")}
+	doc.Certificate = verifiedCertificate(resp)
 	doc.Navigation = timer.finish(resp, len(body))
 	if !errorPage && !isChallenge(resp) {
 		doc.HistoryCookies = historyCookies(resp)
 	}
 	return doc, nil
+}
+
+func verifiedCertificate(resp *http.Response) *content.Certificate {
+	if resp.TLS == nil || len(resp.TLS.VerifiedChains) == 0 || len(resp.TLS.VerifiedChains[0]) == 0 {
+		return nil
+	}
+	leaf := resp.TLS.VerifiedChains[0][0]
+	issuer := leaf.Issuer.CommonName
+	if issuer == "" {
+		issuer = leaf.Issuer.String()
+	}
+	const stamp = "2006-01-02 15:04:05 UTC"
+	return &content.Certificate{
+		Subject: leaf.Subject.CommonName, Issuer: issuer,
+		ValidFrom: leaf.NotBefore.UTC().Format(stamp), ValidUntil: leaf.NotAfter.UTC().Format(stamp),
+		Fingerprint: fmt.Sprintf("%X", sha256.Sum256(leaf.Raw)),
+	}
 }
 
 // Comparison handles the native comparison tool's snapshot commands.

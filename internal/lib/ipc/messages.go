@@ -6,6 +6,8 @@ import (
 	"image"
 	"io"
 	"time"
+
+	"github.com/elsebrowser/else/internal/lib/content"
 )
 
 const (
@@ -222,17 +224,18 @@ type Event struct {
 	Layer            string       `json:"layer,omitempty"`
 	Stats            *TileStats   `json:"stats,omitempty"`
 
-	Timing         *Timing `json:"timing,omitempty"`
-	Target         int     `json:"target"`
-	Top            int     `json:"top"`
-	DocumentHeight int     `json:"documentHeight"`
-	Width          int     `json:"width"`
-	Height         int     `json:"height"`
-	Back           bool    `json:"back"`
-	Forward        bool    `json:"forward"`
-	Runs           []Run   `json:"runs,omitempty"`
-	Links          []Run   `json:"links,omitempty"`
-	Cursors        []Run   `json:"cursors,omitempty"` // the last one at a point wins
+	Timing         *Timing              `json:"timing,omitempty"`
+	Target         int                  `json:"target"`
+	Top            int                  `json:"top"`
+	DocumentHeight int                  `json:"documentHeight"`
+	Width          int                  `json:"width"`
+	Height         int                  `json:"height"`
+	Back           bool                 `json:"back"`
+	Forward        bool                 `json:"forward"`
+	Certificate    *content.Certificate `json:"certificate,omitempty"`
+	Runs           []Run                `json:"runs,omitempty"`
+	Links          []Run                `json:"links,omitempty"`
+	Cursors        []Run                `json:"cursors,omitempty"` // the last one at a point wins
 
 	URL   string `json:"url"`
 	Title string `json:"title"`

@@ -56,6 +56,7 @@ extension Smoke {
         let browser = Browser(engine: peer)
         defer { browser.window.close() }
         let field = browser.address
+        let bar = browser.controls.bar
         for font in [field.font!, browser.status.font!] {
             let sample = "https://office.googlelogoligature.invalid/fi"
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: sample, attributes: [.font: font]))
@@ -66,12 +67,13 @@ extension Smoke {
         browser.window.contentView?.layoutSubtreeIfNeeded()
         // A hidden window can leave its toolbar detached.
         if field.window == nil {
-            browser.window.contentView!.addSubview(field)
-            field.frame = CGRect(x: 0, y: 0, width: 400, height: 24)
+            browser.window.contentView!.addSubview(bar)
+            bar.frame = CGRect(x: 0, y: 0, width: 400, height: 26)
+            bar.layoutSubtreeIfNeeded()
         }
-        let width = field.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }!
+        let width = bar.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }!
         let compact = width.constant
-        precondition(compact == 300)
+        precondition(compact == 300 && bar.star.isHidden && bar.lock.isHidden)
         field.stringValue = "https://a.co/"
         precondition(field.toolTip == nil)
         field.stringValue = "https://example.invalid/" + String(repeating: "path/", count: 100)
@@ -80,7 +82,7 @@ extension Smoke {
         precondition(field.toolTip == long && field.stringValue == long)
         browser.focus(self)
         precondition(field.currentEditor()?.string == long && field.toolTip == nil)
-        precondition(width.constant > compact)
+        precondition(width.constant > compact && !bar.star.isHidden)
         precondition(browser.window.makeFirstResponder(nil))
         precondition(width.constant == compact && field.toolTip == long)
         precondition(browser.window.makeFirstResponder(field))
@@ -107,6 +109,30 @@ extension Smoke {
             browser.submit(self)
             precondition(field.stringValue == browser.currentURL && !browser.loading && peer.loads.isEmpty)
         }
+        submit("!cert")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue.contains("No certificate") == true)
+        browser.currentURL = "https://example.org/"
+        browser.displayedURL = browser.currentURL
+        browser.certificate = PageCertificate(subject: "example.org", issuer: "Test CA", validFrom: "Yesterday",
+                                              validUntil: "Tomorrow", fingerprint: String(repeating: "AB", count: 32))
+        browser.displayed = browser.generation
+        field.stringValue = browser.currentURL
+        precondition(!bar.lock.isHidden && bar.star.isHidden)
+        bar.lock.performClick(nil)
+        let details = (browser.commandPanel!.body as! NSTextField).stringValue
+        precondition(details.contains("Test CA") && details.contains("example.org"))
+        browser.focus(self)
+        bar.layoutSubtreeIfNeeded()
+        precondition(bar.lock.frame.midY == bar.bounds.midY && bar.star.frame.midY == bar.lock.frame.midY)
+        precondition(bar.lock.frame.maxX <= field.frame.minX && field.frame.maxX <= bar.star.frame.minX)
+        let addressEditor = field.currentEditor() as! NSTextView
+        addressEditor.insertText("other.example", replacementRange: NSRange(location: 0, length: addressEditor.string.utf16.count))
+        precondition(bar.lock.isHidden && !bar.star.isHidden)
+        submit("!cert")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue == details)
+        precondition(!bar.lock.isHidden && bar.star.isHidden)
+        browser.generation += 1
+        precondition(bar.lock.isHidden)
         submit("  !COUNT ")
         browser.window.contentView?.layoutSubtreeIfNeeded()
         let result = browser.commandPanel!
