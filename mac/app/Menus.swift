@@ -22,7 +22,7 @@ extension Application {
                 [
                     ("Find", "find:", "f"), ("Find Next", "findNext:", "g"), ("Open Location", "focus:", "l"),
                     ("Reload", "reload:", "r"), ("Back", "back:", "["), ("Forward", "forward:", "]"),
-                    ("Stop", "stop:", "."),
+                    ("Stop", "stop:", "."), ("Open Tabs", "showTabs:", "T"),
                 ]
             ),
             (
@@ -69,7 +69,7 @@ extension Application {
                 if action == "toggleDeveloperPanel:" || action == "viewSource:" {
                     item.keyEquivalentModifierMask = [.command, .option]
                 }
-                if action == "pickElement:" { item.keyEquivalentModifierMask = [.command, .shift] }
+                if action == "showTabs:" || action == "pickElement:" { item.keyEquivalentModifierMask = [.command, .shift] }
                 if action == "zoomIn:" {
                     // Also accept Command-= on keyboards with a shifted plus sign.
                     let alternate = submenu.addItem(withTitle: title, action: item.action, keyEquivalent: "=")

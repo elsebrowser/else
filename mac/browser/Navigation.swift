@@ -48,6 +48,7 @@ extension Browser {
         selectZoom(tab.zoom)
         address.stringValue = tab.address ?? ""
         window.title = tab.address ?? "New Tab"
+        owner?.updateTabLists()
     }
 
     func activateSessionTab() {

@@ -111,6 +111,56 @@ extension Smoke {
         try await ready(browser)
     }
 
+    static func checkOpenTabs() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = Application(directory: directory) { NavigationPeer() }
+        let previous = NSApp.mainMenu
+        let windows = NSApp.windowsMenu
+        app.installMenus()
+        defer {
+            for tab in app.browsers { tab.window.close() }
+            NSApp.mainMenu = previous
+            NSApp.windowsMenu = windows
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let browser = app.makeBrowser()
+        let other = app.makeBrowser()
+        other.window.title = "Documentation"
+        other.currentURL = "https://example.invalid/guide"
+        let hidden = Browser(engine: NavigationPeer(), isPrivate: true)
+        hidden.owner = app
+        app.browsers.append(hidden)
+        hidden.currentURL = "https://private.invalid/"
+        app.commands.forEach { $0.target = browser }
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift],
+            timestamp: 0, windowNumber: browser.window.windowNumber, context: nil,
+            characters: "T", charactersIgnoringModifiers: "T", isARepeat: false, keyCode: 17)!
+        precondition(NSApp.mainMenu!.performKeyEquivalent(with: event))
+        let list = browser.commandPanel!.body as! CommandList
+        precondition(list.rows.count == 2 && list.rows[0].group != list.rows[1].group)
+        let duplicate = app.makeBrowser()
+        duplicate.currentURL = other.currentURL
+        precondition(list.rows.count == 3)
+        list.search.stringValue = "GUIDE"
+        list.refresh()
+        precondition(list.rows.count == 2 && list.selection?.tab === other)
+        let editor = NSTextView()
+        precondition(list.control(list.search, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:))))
+        precondition(list.selection?.tab === duplicate)
+        list.closeSelected()
+        precondition(duplicate.motion.closed && !other.motion.closed && list.rows.count == 1)
+        let row = list.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as! NSStackView
+        precondition(row.arrangedSubviews.last is NSButton)
+        hidden.submitAddress("about:tabs")
+        let privateList = hidden.commandPanel!.body as! CommandList
+        precondition(privateList.rows.count == 1 && privateList.selection?.tab === hidden)
+        browser.submitAddress("!tabs docu")
+        let filtered = browser.commandPanel!.body as! CommandList
+        precondition(filtered.rows.count == 1 && filtered.selection?.tab === other)
+        precondition(filtered.control(filtered.search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        precondition(other.window.isVisible && browser.currentURL == "about:welcome" && browser.generation == 0)
+    }
+
     static func checkFormatShortcuts() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let peer = NavigationPeer()
@@ -163,6 +213,7 @@ extension Smoke {
     }
 
     static func checkNavigationSwap() async throws {
+        checkOpenTabs()
         try await checkFormatShortcuts()
         try await checkLiveInspectors()
         let peer = NavigationPeer()

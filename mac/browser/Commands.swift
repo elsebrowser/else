@@ -1,7 +1,7 @@
 import AppKit
 
 enum BrowserCommand: String, CaseIterable {
-    case help, cert, cookies, count, favourites, history, images, links, remind, settings
+    case help, cert, cookies, count, favourites, history, images, links, remind, settings, tabs
 
     static let displayOrder = [BrowserCommand.help] + allCases.filter { $0 != .help }.sorted { $0.rawValue < $1.rawValue }
 
@@ -18,6 +18,7 @@ enum BrowserCommand: String, CaseIterable {
         case .history: "Search browsing history"
         case .images: "Browse loaded images"
         case .remind: "Remind me about this page"
+        case .tabs: "Search open tabs"
         case .links: "List links on this page"
         }
     }
@@ -27,6 +28,7 @@ enum BrowserCommand: String, CaseIterable {
         case .help, .cert, .cookies, .favourites, .history, .images, .settings: "\(name) — \(summary)."
         case .count: "\(name) — \(summary) for the selection or page."
         case .remind: "Try !remind 2h Read this or !remind to see pending reminders."
+        case .tabs: "\(name) [filter] — \(summary). Try !tabs github."
         case .links: "\(name) [filter] — \(summary). Try !links github.com."
         }
     }
@@ -86,8 +88,11 @@ extension Browser {
         showPanel("HTTPS certificate", body: label)
     }
 
+    @objc func showTabs(_ sender: Any) { submitAddress("!tabs") }
+
     func runCommand(_ input: String) -> Bool {
         let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if line.lowercased() == "about:tabs" { return runCommand("!tabs") }
         guard line.hasPrefix("!") else { return false }
         let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
         let filter = parts.count == 2 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
@@ -99,7 +104,7 @@ extension Browser {
             showResult("Unknown command", "Try !help to see all commands.")
             return true
         }
-        guard filter.isEmpty || command == .links || command == .remind else {
+        guard filter.isEmpty || command == .links || command == .tabs || command == .remind else {
             showResult("Usage", command.usage)
             return true
         }
@@ -130,6 +135,8 @@ extension Browser {
             remind(filter)
         case .images:
             showImages()
+        case .tabs:
+            showPanel(isPrivate ? "Private Tabs" : "Open Tabs", body: CommandList(browser: self, filter: filter))
         case .links:
             guard !scroll.holdingPage, let view, displayed == generation else {
                 showResult("Page links", "No page links available.")

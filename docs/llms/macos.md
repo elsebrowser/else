@@ -63,6 +63,7 @@ Press Command-L and type `!` to see local commands. Keep typing to filter the li
 - `!images` shows thumbnails and dimensions of images already loaded on the page.
 - `!links` lists unique link addresses on the current page. Filter the list as you type, or start with a filter such as `!links github.com`. Select a result and press Open to follow it.
 - `!remind 2h Read this` schedules a local macOS notification. Click it to reopen the page. Use `m`, `h` or `d` for minutes, hours or days. The note is optional. Run `!remind` to list or cancel pending reminders. macOS stores the full address with each reminder, including across restarts. Else asks before saving private or potentially sensitive addresses.
+- `!tabs` (⇧⌘T or `about:tabs`) searches open tabs across windows, most recently used first. Try `!tabs github` to filter by title or address. Click a row or use the arrow keys and Return to switch. Regular and private tabs have separate lists.
 - `!settings` opens `about:settings` (Command-comma).
 
 Press Escape or click the close button to dismiss a result. Type `about:commands` for the full offline [Markdown guide](../../cmd/else-engine/commands.md). Else reserves leading `!` for commands. Unknown commands stay local.

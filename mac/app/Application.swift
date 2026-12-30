@@ -74,7 +74,15 @@ final class Application: NSObject, NSApplicationDelegate {
     }
 
     var startup: TimeInterval?
-    var browsers: [Browser] = []
+    static let tabsChanged = Notification.Name("ElseTabsChanged")
+
+    func updateTabLists() {
+        NotificationCenter.default.post(name: Self.tabsChanged, object: self)
+    }
+
+    var browsers: [Browser] = [] {
+        didSet { updateTabLists() }
+    }
     var privateZoom: [String: Int] = [:]
     var commands: [NSMenuItem] = []
 

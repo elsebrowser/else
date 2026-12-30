@@ -71,3 +71,7 @@ saving a private page or an address containing a query or fragment.
 
 Open `about:settings` in a new tab to manage history, session restoration,
 cookies and domain blocking. You can also press **⌘,**.
+
+## !tabs
+
+Press **⇧⌘T** or type `!tabs` to search open tabs across windows. Try `!tabs github` to filter by title or address. Click a tab or use the arrow keys and Return to switch. Regular and private tabs have separate lists.

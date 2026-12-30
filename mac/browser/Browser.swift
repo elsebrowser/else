@@ -113,7 +113,9 @@ final class Browser: NSObject, NSWindowDelegate {
     var displayedBlockingDisabled = false
     var displayedCrossSiteBlockingDisabled = false
     var displayedURL = "about:welcome"
-    var currentURL = "about:welcome"
+    var currentURL = "about:welcome" {
+        didSet { if currentURL != oldValue { owner?.updateTabLists() } }
+    }
 
     let isPrivate: Bool
     let activity: ActivityLog
@@ -264,6 +266,7 @@ final class Browser: NSObject, NSWindowDelegate {
             }
         }
         owner?.sessions.changed()
+        owner?.updateTabLists()
     }
 
     func resizePanel(to height: CGFloat) {
@@ -340,7 +343,11 @@ final class Browser: NSObject, NSWindowDelegate {
         scheduler?.refresh()
     }
 
+    private(set) var lastFocused: UInt64 = 0
+
     func windowDidBecomeKey(_ notification: Notification) {
+        lastFocused = DispatchTime.now().uptimeNanoseconds
+        owner?.updateTabLists()
         setInactive(false)
         activateSessionTab()
         owner?.sessions.focused(self)

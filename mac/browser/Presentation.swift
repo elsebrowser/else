@@ -58,7 +58,11 @@ extension Browser {
                 button("Back")?.isEnabled = frame.back
                 button("Forward")?.isEnabled = frame.forward
                 let title = pageTitle(frame.title)
-                window.title = title.isEmpty ? frame.url : title
+                let newTitle = title.isEmpty ? frame.url : title
+                if window.title != newTitle {
+                    window.title = newTitle
+                    owner?.updateTabLists()
+                }
                 if displayed != generation {
                     motion.changePage()
                     if (action != "load" && action != "follow")
