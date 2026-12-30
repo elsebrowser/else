@@ -96,7 +96,7 @@ type dom struct {
 	cascade          *style.Compiled
 	motion           *style.Motion
 	sized            map[*html.Node]layout.Geometry // boxes whose sizes are still right, if d.boxes is nil
-	inserted         bool                           // rebuild the selector index before restyling insertion parents
+	treeEdited       bool                           // rebuild the selector index after child edits
 	restyled         []*html.Node                   // subtrees to restyle after pending edits
 	unasked          bool                           // nothing asked about a container when the page was last styled whole
 	faces            style.Fonts                    // the web fonts in styles
@@ -369,15 +369,29 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 			d.highlights = nil
 			break
 		}
-		if op == "insert" && source != d.nodes[1] && d.localInsertion(n, d.node(args[2])) {
-			d.inserted = true
-			d.cascade = nil
-			if !slices.Contains(d.restyled, n) {
-				d.restyled = append(d.restyled, n)
+		if op == "insert" || op == "remove" {
+			var from, to, child *html.Node
+			if op == "remove" {
+				from, child = n.Parent, n
+			} else {
+				child = d.node(args[2])
+				if root == d.nodes[1] {
+					to = n
+				}
+				if source == d.nodes[1] && child != nil {
+					from = child.Parent
+				}
 			}
-			d.unplace()
-			d.highlights = nil
-			break
+			if d.localChange(from, to, child) {
+				if to == nil {
+					defer func() {
+						if child.Parent != from && d.styles != nil && !d.styles.Detach(child) {
+							d.styles = nil
+						}
+					}()
+				}
+				break
+			}
 		}
 		if !attribute || n.DataAtom == atom.Link || n.DataAtom == atom.Style {
 			d.cascade = nil

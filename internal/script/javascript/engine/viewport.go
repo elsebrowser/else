@@ -43,13 +43,13 @@ func (d *dom) localText(n *html.Node, text string) bool {
 		d.cascade != nil && d.localInsertion(n, old) && !d.cascade.UsesFirstLetter()
 }
 
-// Limit incremental insertion to ordinary content. Sheet, form and document
+// Limit incremental child edits to ordinary content. Sheet, form and document
 // changes can have effects elsewhere, as can automatic text direction.
 func (d *dom) localInsertion(parent, child *html.Node) bool {
-	if d.copies != nil || d.styles == nil || d.contained || child == nil || len(d.restyled) >= maxRestyled {
+	if parent == nil || d.copies != nil || d.styles == nil || d.contained || child == nil || len(d.restyled) >= maxRestyled {
 		return false
 	}
-	if !d.inserted && (d.cascade == nil || len(d.restyled) != 0) {
+	if !d.treeEdited && (d.cascade == nil || len(d.restyled) != 0) {
 		return false
 	}
 	if _, ok := d.styles[parent]; !ok || parent.Namespace != "" {
@@ -94,15 +94,46 @@ func (d *dom) localInsertion(parent, child *html.Node) bool {
 	return true
 }
 
+// Check a departure while the old rules still exist. A move needs both
+// parents. Insertions may be batched until the next style read.
+func (d *dom) localChange(from, to, child *html.Node) bool {
+	if from == nil && to == nil || to != nil && !d.localInsertion(to, child) {
+		return false
+	}
+	if from != nil {
+		if d.cascade == nil || !d.localInsertion(from, child) {
+			return false
+		}
+		root := d.cascade.ChildRoot(from)
+		if root == nil {
+			return false
+		}
+		d.restyled = append(d.restyled, root)
+	}
+	if to != nil && !slices.Contains(d.restyled, to) {
+		d.restyled = append(d.restyled, to)
+	}
+	d.treeEdited = true
+	d.cascade = nil
+	d.unplace()
+	d.highlights = nil
+	return true
+}
+
 // restyle brings the styles up to date, for only part of the page if the edits
 // since the last time allow it.
 func (d *dom) restyle(sheets sheet.Sheets) {
-	if d.inserted {
-		d.inserted = false
+	if d.treeEdited {
+		d.treeEdited = false
 		if d.styles != nil {
 			d.compile(sheets)
-			if !d.cascade.LocalInsert() {
-				d.styles = nil
+			for i, parent := range d.restyled {
+				root := d.cascade.ChildRoot(parent)
+				if root == nil {
+					d.styles = nil
+					break
+				}
+				d.restyled[i] = root
 			}
 		}
 	}

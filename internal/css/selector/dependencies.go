@@ -122,6 +122,45 @@ func (s selector) ReadsChildren() (found bool) {
 	return found
 }
 
+// ChildKeys collects possible :has() anchors on the path from a changed
+// parent to the document. A true value also covers the anchor's siblings.
+// The parent already covers positional and sibling changes among its children.
+func (s selector) ChildKeys(keys map[string]bool) bool {
+	for i := range s.parts {
+		p := &s.parts[i]
+		if len(p.directions) > 0 {
+			return false
+		}
+		sideways := s.crossesSibling(i)
+		if sideways && slices.Contains(p.states, "empty") {
+			return false
+		}
+		safe := true
+		p.arguments(func(opt selector, kind argumentKind) {
+			if kind != relativeArgument {
+				if opt.ReadsChildren() {
+					safe = false
+				}
+				return
+			}
+			first := opt.parts[0].relation
+			if first == '+' || first == '~' {
+				// A change below a sibling could reach an uncle of the edited node.
+				if len(opt.parts) != 1 || opt.ReadsChildren() {
+					safe = false
+				}
+				return
+			}
+			key := p.indexKey()
+			keys[key] = keys[key] || sideways
+		})
+		if !safe {
+			return false
+		}
+	}
+	return true
+}
+
 // UsesDefined includes tests in selector arguments such as :not(:defined).
 func (s selector) UsesDefined() (found bool) {
 	s.compounds(func(p *compound) { found = found || slices.Contains(p.states, "defined") })

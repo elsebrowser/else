@@ -378,3 +378,54 @@ func TestBatchedHasEdits(t *testing.T) {
 		t.Fatalf("got width %d", got)
 	}
 }
+
+func TestHasTreeEdits(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>article{width:30px}article:has(.flag){width:50px}.flag::before{content:"!"}</style><article><div></div></article><article><div></div></article>`))
+	d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+	left, right := doc.LastChild.LastChild.FirstChild, doc.LastChild.LastChild.LastChild
+	frag, _ := html.Parse(strings.NewReader("<span><b class=flag></b></span>"))
+	child := frag.LastChild.LastChild.FirstChild
+	child.Parent.RemoveChild(child)
+	if err := d.layout(left); err != nil {
+		t.Fatal(err)
+	}
+	var vm ekuma.VM
+	call := vm.FuncOf("dom", d.call)
+	var generated *html.Node
+	for i, parent := range []*html.Node{left.FirstChild, right.FirstChild, nil} {
+		op, id, arg := "remove", d.id(child), 0
+		if parent != nil {
+			op, id, arg = "insert", d.id(parent), d.id(child)
+		}
+		if _, err := call.Invoke(t.Context(), op, id, arg, 0); err != nil {
+			t.Fatal(err)
+		}
+		if !d.treeEdited || d.styles == nil {
+			t.Fatalf("step %d lost incremental styles", i)
+		}
+		if err := d.layout(left); err != nil {
+			t.Fatal(err)
+		}
+		for j, card := range []*html.Node{left, right} {
+			want := 30
+			if i == j {
+				want = 50
+			}
+			if got := d.boxes[card].Bounds.Dx(); got != want {
+				t.Fatalf("step %d card %d width %d want %d", i, j, got, want)
+			}
+		}
+		if parent != nil {
+			generated = d.styles[child.FirstChild].Before
+			if generated == nil {
+				t.Fatal("no generated content")
+			}
+		} else {
+			for _, n := range []*html.Node{child, child.FirstChild, generated} {
+				if _, ok := d.styles[n]; ok {
+					t.Fatal("retained detached style", n.Data)
+				}
+			}
+		}
+	}
+}

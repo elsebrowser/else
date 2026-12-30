@@ -224,16 +224,63 @@ func (m Map) outward(n *html.Node) bool {
 	return ok && (c.SizeContainer || c.AnchorContainer || c.StateContainer || c.SelfScrollTimeline || m.numbered(n))
 }
 
-// LocalInsert checks the freshly indexed rules. Positional and sibling
-// selectors among the children are covered by restyling the whole parent.
-// A change to an ancestor or to the parent's siblings would escape it.
-func (c *Compiled) LocalInsert() bool {
+// ChildRoot covers the parent and any ancestors whose :has() matches
+// may change. Check the old index for departures and the new one for
+// arrivals: either index can omit a rule whose last required key is absent.
+func (c *Compiled) ChildRoot(parent *html.Node) *html.Node {
 	a := c.a
 	if a.probe == nil || a.scopeRules != nil || a.scopes != nil || a.excluded {
+		return nil
+	}
+	keys := map[string]bool{}
+	for i := range a.rules {
+		if !a.rules[i].ChildKeys(keys) {
+			return nil
+		}
+	}
+	root := parent
+	if len(keys) == 0 {
+		return root
+	}
+	for up := parent; up != nil && up.Type == html.ElementNode; up = up.Parent {
+		hit, sideways := false, false
+		check := func(key string) {
+			if side, ok := keys[key]; ok {
+				hit = true
+				sideways = sideways || side
+			}
+		}
+		check("")
+		a.elementKeys(up, check)
+		if hit {
+			root = up
+			if sideways {
+				root = up.Parent
+			}
+		}
+	}
+	if root == nil || root.Type != html.ElementNode || root.DataAtom == atom.Html || root.DataAtom == atom.Body {
+		return nil
+	}
+	return root
+}
+
+// Detach drops the departing subtree, including its generated content.
+// Counters and container dependencies can affect nodes left behind.
+func (m Map) Detach(n *html.Node) bool {
+	drop := func(node *html.Node) bool {
+		if m.outward(node) {
+			return false
+		}
+		m.forget(node)
+		delete(m, node)
+		return true
+	}
+	if !drop(n) {
 		return false
 	}
-	for i := range a.rules {
-		if a.rules[i].ReadsChildren() {
+	for child := range n.Descendants() {
+		if !drop(child) {
 			return false
 		}
 	}
