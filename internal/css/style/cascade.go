@@ -49,9 +49,9 @@ type resolver struct {
 	index      map[string]*cascade.Bucket
 	byAttr     bool
 	excluded   bool
-	starts     bool                            // some rule is from @starting-style
-	missing    map[string]bool                 // keys of rules left out because no element has them
-	kept       map[string]bool                 // whether edits to an attribute or class stay inside
+	starts     bool            // some rule is from @starting-style
+	missing    map[string]bool // keys of rules left out because no element has them
+	edits      map[string]editReach
 	givens     map[givenKey]string             // what values of typed custom properties compute to
 	shorthands map[string][]parser.Declaration // the parts of values of animation
 	candidates []int

@@ -97,7 +97,7 @@ type dom struct {
 	motion           *style.Motion
 	sized            map[*html.Node]layout.Geometry // boxes whose sizes are still right, if d.boxes is nil
 	inserted         bool                           // rebuild the selector index before restyling insertion parents
-	restyled         []*html.Node                   // those edited since styles was right, if only they have to be styled again
+	restyled         []*html.Node                   // subtrees to restyle after pending edits
 	unasked          bool                           // nothing asked about a container when the page was last styled whole
 	faces            style.Fonts                    // the web fonts in styles
 	contained        bool                           // styles depend on the sizes of containers
@@ -396,7 +396,7 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 			if op == "removeAttr" {
 				to = ""
 			}
-			if n := d.shown(n); n != nil && d.cascade.Inside(n, key, from, to) {
+			if n := d.cascade.RestyleRoot(d.shown(n), key, from, to); n != nil {
 				if !slices.Contains(d.restyled, n) {
 					d.restyled = append(d.restyled, n)
 				}

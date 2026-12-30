@@ -11,26 +11,50 @@ func (s selector) crossesSibling(k int) bool {
 	return slices.ContainsFunc(s.parts[k+1:], func(p compound) bool { return p.relation == '+' || p.relation == '~' })
 }
 
-// Reach is whether a selector names an attribute, or a class after a dot, and
-// whether it can use it to match something outside the element that has it.
-func (s selector) Reach(name string) (found, out bool) {
+// Anchors records one required key per :has() anchor. An empty key
+// permits any element. A true entry also applies above the parent.
+type Anchors struct {
+	Keys        map[string]bool
+	AboveParent bool
+}
+
+// Reach records simple :has() dependencies. Other outward dependencies
+// still require a full pass. Nested arguments cannot use the outer anchor.
+func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 	for k := range s.parts {
-		if in, away := s.parts[k].reach(name); in {
+		p := &s.parts[k]
+		hit := p.tests(name)
+		p.arguments(func(opt selector, kind argumentKind) {
+			in, away := opt.Reach(name, nil)
+			if !in {
+				return
+			}
+			hit = true
+			if kind == localArgument && !away {
+				return
+			}
+			if kind != relativeArgument || anchors == nil || away || len(opt.parts) != 1 || p.tree != nil {
+				out = true
+				return
+			}
+			rel := opt.parts[0].relation
+			if rel != 0 && rel != '>' {
+				out = true
+				return
+			}
+			if anchors.Keys == nil {
+				anchors.Keys = map[string]bool{}
+			}
+			key := p.indexKey()
+			anchors.Keys[key] = anchors.Keys[key] || rel == 0
+			anchors.AboveParent = anchors.AboveParent || rel == 0
+		})
+		if hit {
 			found = true
-			out = out || away || s.crossesSibling(k)
+			out = out || s.crossesSibling(k)
 		}
 	}
 	return found, out
-}
-
-func (p *compound) reach(name string) (found, out bool) {
-	p.arguments(func(opt selector, local bool) {
-		if in, away := opt.Reach(name); in {
-			found = true
-			out = out || away || !local
-		}
-	})
-	return found || p.tests(name), out
 }
 
 // tests is whether a compound itself names an attribute, or a class after a dot.
@@ -78,11 +102,11 @@ func (s selector) UsesFocus() (found bool) {
 // does so only for the elements that the pointer is on.
 func (p *compound) points() (found, direct bool) {
 	found, direct = pointed(p.states), true
-	p.arguments(func(opt selector, local bool) {
+	p.arguments(func(opt selector, kind argumentKind) {
 		for i := range opt.parts {
 			if in, own := opt.parts[i].points(); in {
 				found = true
-				direct = direct && own && local && len(opt.parts) == 1
+				direct = direct && own && kind == localArgument && len(opt.parts) == 1
 			}
 		}
 	})

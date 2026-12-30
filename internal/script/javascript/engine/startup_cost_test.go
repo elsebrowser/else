@@ -318,3 +318,63 @@ func TestTextEditsThatAffectStyle(t *testing.T) {
 		}
 	}
 }
+
+func TestHasAttributeRestyle(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>b { display:block; width:10px } .card:has(.error) b {width:30px} .card:has([data-open]) b {width:50px}</style><s class=error></s><article class=card><b></b><span></span></article>`))
+	d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+	card := doc.LastChild.LastChild.LastChild
+	b, n := card.FirstChild, card.LastChild
+	if err := d.layout(b); err != nil {
+		t.Fatal(err)
+	}
+	var vm ekuma.VM
+	call := vm.FuncOf("dom", d.call)
+	for _, step := range []struct {
+		op, name, value string
+		width           int
+	}{
+		{"set", "class", "error", 30}, {"set", "data-open", "", 50}, {"removeAttr", "data-open", "", 30}, {"removeAttr", "class", "", 10},
+	} {
+		if _, err := call.Invoke(t.Context(), step.op, d.id(n), step.name, step.value); err != nil {
+			t.Fatal(err)
+		}
+		if d.styles == nil || len(d.restyled) != 1 || d.restyled[0] != card {
+			t.Fatalf("%v did not retain the card as restyle root", step)
+		}
+		if err := d.layout(b); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.boxes[b].Bounds.Dx(); got != step.width {
+			t.Fatalf("%v got width %d", step, got)
+		}
+	}
+}
+
+func TestBatchedHasEdits(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>article {width:10px} .card:has(.error) {width:30px}</style><s class="card error"></s><article><span></span></article>`))
+	d := newDOM(doc, protocol.Window{Width: 600, Height: 400})
+	card := doc.LastChild.LastChild.LastChild
+	if err := d.layout(card); err != nil {
+		t.Fatal(err)
+	}
+	var vm ekuma.VM
+	call := vm.FuncOf("dom", d.call)
+	for _, n := range []*html.Node{card, card.FirstChild} {
+		value := "card"
+		if n != card {
+			value = "error"
+		}
+		if _, err := call.Invoke(t.Context(), "set", d.id(n), "class", value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.styles == nil || len(d.restyled) != 1 || d.restyled[0] != card {
+		t.Fatal("did not coalesce the two edits on the new anchor")
+	}
+	if err := d.layout(card); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.boxes[card].Bounds.Dx(); got != 30 {
+		t.Fatalf("got width %d", got)
+	}
+}

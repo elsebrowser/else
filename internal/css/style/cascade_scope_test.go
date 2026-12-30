@@ -61,7 +61,7 @@ func TestReloadExclusions(t *testing.T) {
 				if got := c.Width.Pixels(width); got != want {
 					t.Fatalf("width %d, want %d", got, want)
 				}
-				if hit && cache.probe.page.a.inside(n, "class", class, "absent") {
+				if hit && cache.probe.page.a.restyleRoot(n, "class", class, "absent") != nil {
 					t.Fatal("class edit reused a filtered cascade")
 				}
 				return

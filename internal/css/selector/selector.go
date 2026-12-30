@@ -77,23 +77,38 @@ type selectorFunction struct {
 	cache   nodeCache[bool]
 }
 
+type argumentKind byte
+
+const (
+	localArgument argumentKind = iota
+	relativeArgument
+	otherArgument
+)
+
 // arguments visits nested selectors. A local argument tests the same
 // subject. Relative selectors, position filters and host tests may affect
 // other elements even when the argument is a single compound.
-func (p *compound) arguments(visit func(opt selector, local bool)) {
+func (p *compound) arguments(visit func(opt selector, kind argumentKind)) {
 	for _, h := range p.hosts {
 		if h.arg != nil {
-			visit(*h.arg, false)
+			visit(*h.arg, otherArgument)
 		}
 	}
 	for _, test := range p.positions {
 		for _, opt := range test.of {
-			visit(opt, false)
+			visit(opt, otherArgument)
 		}
 	}
 	for _, fn := range p.functions {
+		kind := localArgument
+		switch fn.name {
+		case "has":
+			kind = relativeArgument
+		case "has-slotted":
+			kind = otherArgument
+		}
 		for _, opt := range fn.options {
-			visit(opt, fn.name != "has" && fn.name != "has-slotted")
+			visit(opt, kind)
 		}
 	}
 }
@@ -103,7 +118,7 @@ func (s selector) compounds(visit func(*compound)) {
 	for i := range s.parts {
 		p := &s.parts[i]
 		visit(p)
-		p.arguments(func(opt selector, _ bool) { opt.compounds(visit) })
+		p.arguments(func(opt selector, _ argumentKind) { opt.compounds(visit) })
 	}
 }
 

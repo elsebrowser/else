@@ -161,3 +161,59 @@ func TestAgainFirstLetter(t *testing.T) {
 		}
 	}
 }
+
+func TestRestyleHas(t *testing.T) {
+	for _, tc := range []struct{ sel, name, value, want string }{
+		{".card:has(.error) b", "class", "error", "article"},
+		{".card:has(> .error)", "class", "error", "section"},
+		{"article:has(> .error)", "class", "error", "i"},
+		{"#outer:has([data-open]) b", "data-open", "", "article"},
+		{"section:has(> [aria-expanded=true])", "aria-expanded", "true", "section"},
+		{"section:has([class~=error]), article:has(.error)", "class", "error", "article"},
+		{"section:has(.error), article:has(.bad)", "class", "error bad", "article"},
+		{"section:has(.error) + b", "class", "error", ""},
+		{"section:has(+ .error)", "class", "error", ""},
+		{"article:has(> section > .error)", "class", "error", ""},
+		{"article:not(:has(.error))", "class", "error", ""},
+		{"section:has(.error), .error ~ b", "class", "error", ""},
+		{"section:has(.missing)", "class", "missing", ""},
+		{"section:has(.error), :nth-child(1 of .error)", "class", "error", ""},
+		{"body:has(.error)", "class", "error", ""},
+	} {
+		t.Run(tc.sel, func(t *testing.T) {
+			doc, err := html.Parse(strings.NewReader(`<!doctype html><style>` + tc.sel + `{color:red}</style><s class="error bad"></s><article class=card id=outer><section class=card><i></i><b>x</b></section><b>y</b></article>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := doc.LastChild.LastChild.LastChild.FirstChild.FirstChild
+			page := CompileViewport(doc, nil, 800, 600)
+			styles, _ := page.All()
+			from, to := "", tc.value
+			for _, add := range []bool{true, false} {
+				root := page.RestyleRoot(n, tc.name, from, to)
+				if root == nil {
+					if tc.want != "" {
+						t.Fatalf("full pass, want %s", tc.want)
+					}
+					return
+				}
+				if root.Data != tc.want {
+					t.Fatalf("root %s, want %q", root.Data, tc.want)
+				}
+				if add {
+					n.Attr = []html.Attribute{{Key: tc.name, Val: to}}
+				} else {
+					n.Attr = nil
+				}
+				if !page.Again(styles, nil, []*html.Node{root}) {
+					t.Fatal("failed incremental pass")
+				}
+				want, _ := CompileViewport(doc, nil, 800, 600).All()
+				if !reflect.DeepEqual(styles, want) {
+					t.Fatalf("incremental styles differ after add=%v", add)
+				}
+				from, to = to, from
+			}
+		})
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elsebrowser/else/internal/css/parser"
+	"github.com/elsebrowser/else/internal/css/selector"
 	"github.com/elsebrowser/else/internal/css/sheet"
 	"github.com/elsebrowser/else/internal/dom/state"
 	"github.com/elsebrowser/else/internal/lib/memo"
@@ -188,9 +189,8 @@ func (m *Moving) again(styles Map, fonts Fonts, list []Restyle) (Map, bool) {
 	return old, true
 }
 
-// Again styles some elements and what is in them again, in place, after edits
-// that Inside allows. It reports false, with the styles then of no use, if the
-// whole page has to be styled.
+// Again restyles the subtrees returned by RestyleRoot in place.
+// If it returns false, discard the styles and run a full pass.
 func (c *Compiled) Again(styles Map, fonts Fonts, nodes []*html.Node) bool {
 	var list []Restyle
 	for _, n := range nodes {
@@ -244,56 +244,99 @@ func (c *Compiled) LocalInsert() bool {
 // another can only change the styles of that element and what is in it. It
 // answers for few attributes, as others say more than selectors can see.
 func (c *Compiled) Inside(n *html.Node, name, from, to string) bool {
-	return c.a.inside(n, name, from, to)
+	return c.RestyleRoot(n, name, from, to) == n
 }
 
 // Restyled is what to style again after the style attribute of an element has
 // changed only in some properties. It is false if that could be the whole page.
 func (m *Moving) Restyled(n *html.Node, from, to string, names []string) (Restyle, bool) {
 	alone := !slices.ContainsFunc(names, func(name string) bool { return !m.a.keeps(name) })
-	return Restyle{n, alone}, m.a.inside(n, "style", from, to)
+	return Restyle{n, alone}, m.a.restyleRoot(n, "style", from, to) == n
 }
 
-func (a *resolver) inside(n *html.Node, name, from, to string) bool {
-	if a.scopeRules != nil || n.DataAtom == atom.Html || n.DataAtom == atom.Body {
-		return false
+// RestyleRoot returns the subtree covering an attribute edit, or nil
+// when the edit needs a full pass. Call before changing the attribute.
+func (c *Compiled) RestyleRoot(n *html.Node, name, from, to string) *html.Node {
+	return c.a.restyleRoot(n, name, from, to)
+}
+
+func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
+	if n == nil || a.scopeRules != nil || n.DataAtom == atom.Html || n.DataAtom == atom.Body {
+		return nil
 	}
 	if name != "style" && name != "class" && name != "inert" && !strings.HasPrefix(name, "data-") && !strings.HasPrefix(name, "aria-") {
-		return false
+		return nil
 	}
 	// A filtered sheet did not enumerate the missing class names.
-	if name == "class" && a.excluded || !a.confined(name) {
-		return false
+	if name == "class" && a.excluded {
+		return nil
+	}
+	root := n
+	include := func(key string) bool {
+		reach := a.editReach(key)
+		if reach.out {
+			return false
+		}
+		if len(reach.anchors.Keys) == 0 {
+			return true
+		}
+		if a.scopes != nil || name == "style" || name == "inert" || n.Namespace != "" {
+			return false
+		}
+		// Read live keys, since earlier edits may still be waiting for a pass.
+		// Other predicates can only narrow the set of possible anchors.
+		for up := range root.Ancestors() {
+			if up != n.Parent && !reach.anchors.AboveParent {
+				break
+			}
+			if up.Type != html.ElementNode {
+				continue
+			}
+			check := func(k string) {
+				if deep, ok := reach.anchors.Keys[k]; ok && (deep || up == n.Parent) {
+					root = up
+				}
+			}
+			check("")
+			a.elementKeys(up, check)
+		}
+		return root.DataAtom != atom.Html && root.DataAtom != atom.Body
+	}
+	if !include(name) {
+		return nil
 	}
 	if name == "class" {
 		old, now := strings.Fields(from), strings.Fields(to)
 		for _, class := range slices.Concat(old, now) {
-			if slices.Contains(old, class) != slices.Contains(now, class) && (a.missing["."+class] || !a.confined("."+class)) {
-				return false
+			if slices.Contains(old, class) != slices.Contains(now, class) && (a.missing["."+class] || !include("."+class)) {
+				return nil
 			}
 		}
 	}
-	return true
+	return root
 }
 
-// confined is whether every rule that names an attribute, or a class after a
-// dot, only uses it to match the element that has it and what is in that.
-func (a *resolver) confined(name string) bool {
-	if kept, known := a.kept[name]; known {
-		return kept
+type editReach struct {
+	anchors selector.Anchors
+	out     bool
+}
+
+func (a *resolver) editReach(name string) editReach {
+	if reach, known := a.edits[name]; known {
+		return reach
 	}
-	kept := true
+	var reach editReach
 	for i := range a.rules {
-		if _, out := a.rules[i].Reach(name); out {
-			kept = false
+		if _, out := a.rules[i].Reach(name, &reach.anchors); out {
+			reach = editReach{out: true}
 			break
 		}
 	}
-	if a.kept == nil {
-		a.kept = map[string]bool{}
+	if a.edits == nil {
+		a.edits = map[string]editReach{}
 	}
-	a.kept[name] = kept
-	return kept
+	a.edits[name] = reach
+	return reach
 }
 
 // made returns the nodes that the styles of an element added.
