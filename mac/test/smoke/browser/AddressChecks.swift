@@ -127,12 +127,25 @@ extension Smoke {
         precondition(bar.lock.frame.maxX <= field.frame.minX && field.frame.maxX <= bar.star.frame.minX)
         let addressEditor = field.currentEditor() as! NSTextView
         addressEditor.insertText("other.example", replacementRange: NSRange(location: 0, length: addressEditor.string.utf16.count))
-        precondition(bar.lock.isHidden && !bar.star.isHidden)
+        precondition(!bar.lock.isHidden && !bar.lock.isEnabled && !bar.star.isHidden)
         submit("!cert")
         precondition((browser.commandPanel?.body as? NSTextField)?.stringValue == details)
         precondition(!bar.lock.isHidden && bar.star.isHidden)
         browser.generation += 1
+        precondition(!bar.lock.isHidden && !bar.lock.isEnabled)
+        submit("!cert")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue.contains("No certificate") == true)
+        browser.displayed = browser.generation
+        precondition(!bar.lock.isHidden && bar.lock.isEnabled)
+        browser.generation += 1
+        browser.currentURL = "about:welcome"
+        field.stringValue = browser.currentURL
+        precondition(!bar.lock.isHidden && !bar.lock.isEnabled)
+        browser.displayedURL = browser.currentURL
+        browser.certificate = nil
+        browser.displayed = browser.generation
         precondition(bar.lock.isHidden)
+        browser.generation += 1
         submit("  !COUNT ")
         browser.window.contentView?.layoutSubtreeIfNeeded()
         let result = browser.commandPanel!

@@ -62,18 +62,20 @@ extension PageCertificate {
 
 extension Browser {
     private var pageCertificate: PageCertificate? {
-        guard displayed == generation, displayedURL.hasPrefix("https://") else { return nil }
+        guard displayed >= 0, displayedURL.hasPrefix("https://") else { return nil }
         return certificate
     }
 
     func updateAddressBar() {
         let value = address.currentEditor()?.string ?? address.stringValue
-        controls.bar.update(secure: pageCertificate != nil && value == displayedURL)
+        // Keep the lock in place while editing or waiting for the next page.
+        controls.bar.update(secure: pageCertificate != nil)
+        controls.bar.lock.isEnabled = displayed == generation && value == displayedURL
     }
 
     @objc func showCertificate() {
         suggestions.dismiss()
-        guard let cert = pageCertificate, let host = URL(string: displayedURL)?.host else {
+        guard displayed == generation, let cert = pageCertificate, let host = URL(string: displayedURL)?.host else {
             showResult("Certificate", "No certificate is available for this page.")
             return
         }
