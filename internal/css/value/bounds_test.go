@@ -1,6 +1,23 @@
 package value
 
-import "testing"
+import (
+	"math"
+	"strconv"
+	"testing"
+)
+
+func TestWholeIntLimits(t *testing.T) {
+	r := Range{Low: -math.MaxFloat64, High: math.MaxFloat64}
+	for text, want := range map[string]int{
+		strconv.Itoa(math.MaxInt): math.MaxInt,
+		"9223372036854775808":     math.MaxInt,
+		"-9223372036854775809":    math.MinInt,
+	} {
+		if got, err := r.Whole(text); err != nil || got != want {
+			t.Errorf("%q: got %d, %v, want %d", text, got, err, want)
+		}
+	}
+}
 
 func TestRange(t *testing.T) {
 	r := Range{Low: 1, High: 64}

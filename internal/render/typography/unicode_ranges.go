@@ -32,7 +32,7 @@ func ParseUnicodeRanges(value string) UnicodeRanges {
 		}
 		a, e1 := strconv.ParseUint(low, 16, 32)
 		b, e2 := strconv.ParseUint(high, 16, 32)
-		if e1 != nil || e2 != nil || a > b || b > unicode.MaxRune {
+		if e1 != nil || e2 != nil || a > unicode.MaxRune || b > unicode.MaxRune || a > b {
 			return nil
 		}
 		ranges = append(ranges, [2]rune{rune(a), rune(b)})

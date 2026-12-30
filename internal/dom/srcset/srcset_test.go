@@ -47,3 +47,15 @@ func TestPictureScheme(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoWidthAtUint32Limit(t *testing.T) {
+	img := &html.Node{DataAtom: atom.Img, Type: html.ElementNode, Attr: []html.Attribute{
+		{Key: "loading", Val: "lazy"},
+		{Key: "sizes", Val: "auto, 100px"},
+		{Key: "width", Val: "4294967295"},
+		{Key: "srcset", Val: "small 100w, medium 800w, large 1600w"},
+	}}
+	if got := Source(img, "", 800, 600, 1).URL; got != "medium" {
+		t.Errorf("got %s, want medium for viewport width", got)
+	}
+}

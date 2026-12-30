@@ -48,12 +48,20 @@ func (r Range) Number(text string) (float64, error) {
 
 // Whole reads a whole number within the range.
 func (r Range) Whole(text string) (int, error) {
-	x, err := strconv.ParseInt(text, 10, 64)
+	x, err := strconv.Atoi(text)
 	// One too large to hold is read as the largest, and clamped.
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		return 0, errNumber
 	}
-	return int(r.Clamp(float64(x))), nil
+	// On 64-bit platforms float64(math.MaxInt) rounds up to 1<<63.
+	n := r.Clamp(float64(x))
+	if n >= math.MaxInt {
+		return math.MaxInt, nil
+	}
+	if n <= math.MinInt {
+		return math.MinInt, nil
+	}
+	return int(n), nil
 }
 
 // Number reads a number that a page wrote, for a value with no narrower

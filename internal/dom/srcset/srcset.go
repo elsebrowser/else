@@ -193,10 +193,13 @@ func SourceAfter(n *html.Node, src string, width, height int, density float64, a
 	// The sources of a picture can have auto sizes only if its image does.
 	if strings.EqualFold(loading, "lazy") && strings.EqualFold(strings.Trim(first, srcSpace), "auto") {
 		attr, _ := state.Attr(n, "width")
-		if v, err := strconv.ParseUint(attr, 10, 32); err == nil {
+		if v, err := strconv.ParseUint(attr, 10, 32); err == nil && width > 0 {
 			// The size it is laid out at isn't known yet, but it rarely
 			// exceeds the viewport.
-			auto = int(min(v, uint64(width)))
+			auto = width
+			if v <= math.MaxInt {
+				auto = min(int(v), width)
+			}
 		}
 	}
 	choose := func(node *html.Node, fallback string) Candidate {

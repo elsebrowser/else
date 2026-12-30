@@ -69,7 +69,10 @@ func TestFontSubsets(t *testing.T) {
 			t.Errorf("wrong subset for %q", n.FirstChild.Data)
 		}
 	}
-	for _, bad := range []string{"U+1?0", "U+110000", "U+FF-00", "U+", "U+00, invalid"} {
+	if !ParseUnicodeRanges("U+10FFFF").Contains('\U0010FFFF') {
+		t.Error("rejected maximum Unicode code point")
+	}
+	for _, bad := range []string{"U+110000-110001", "U+1?0", "U+110000", "U+FF-00", "U+", "U+00, invalid"} {
 		if ParseUnicodeRanges(bad) != nil {
 			t.Errorf("accepted %q", bad)
 		}
