@@ -32,6 +32,7 @@ struct Request: Encodable, Equatable, Sendable {
     var layoutID: Int64?
     var snapshot: Data?
     var previewVideos: Bool?
+    var preferredFormat: String?
     var format: String?
     var readerAI: Bool?
     var scrolled: [Int: Run.Point]?

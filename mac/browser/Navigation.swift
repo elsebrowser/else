@@ -2,6 +2,7 @@ import AppKit
 
 @MainActor
 final class NavigationState {
+    fileprivate(set) var preferredFormat: String?
     fileprivate var displayedFormat: String?
     fileprivate var format: String?
     fileprivate(set) var readerAI = false
@@ -89,7 +90,13 @@ extension Browser {
     func recordFrame(_ frame: Frame, for request: Request) {
         navigation.formNavigation = frame.fromForm == true
         if request.initial {
-            navigation.displayedFormat = request.format
+            if let selected = request.format {
+                navigation.preferredFormat = selected == "MD" || selected == "TXT" ? selected : nil
+            } else if let preferred = request.preferredFormat, !frame.url.hasPrefix("about:"),
+                      frame.formats?.contains(preferred) == true {
+                navigation.format = preferred
+            }
+            navigation.displayedFormat = navigation.format
             navigation.displayedReaderAI = request.readerAI == true
             updateFormats(frame.formats ?? [])
         }

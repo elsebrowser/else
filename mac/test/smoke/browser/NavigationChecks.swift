@@ -12,6 +12,7 @@ private final class NavigationPeer: Engine {
     var delayed: CheckedContinuation<Void, Never>?
     var target = 0
     var formats: [String]?
+    var lastNavigation: Request?
     var redirect: String?
     var fail = false
 
@@ -43,6 +44,7 @@ private final class NavigationPeer: Engine {
                 """))
         }
         guard request.type == "layout" else { throw StaleLayout() }
+        if request.initial { lastNavigation = request }
         if pauseLayout {
             pauseLayout = false
             sendProgress = progress
@@ -140,6 +142,17 @@ extension Smoke {
             precondition(press(key, code))
             try await ready(browser)
             precondition(browser.format == format && browser.displayedURL == address)
+            let preferred: String? = format == "HTML" ? nil : format
+            browser.follow(address + "/next")
+            try await ready(browser)
+            precondition(peer.lastNavigation?.format == nil && peer.lastNavigation?.preferredFormat == preferred)
+            precondition(browser.format == preferred)
+            browser.reload(self)
+            try await ready(browser)
+            precondition(browser.format == preferred)
+            browser.openAddress(address)
+            try await ready(browser)
+            precondition(browser.format == preferred)
         }
         let generation = browser.generation
         browser.updateFormats(["MD", "TXT"])

@@ -32,6 +32,7 @@ extension Browser {
         return Request(
             motion: tiled ? true : nil, reducedMotion: tiled && Browser.reducedMotion ? true : nil,
             previewVideos: resourcesPending ? true : nil,
+            preferredFormat: displayed != generation && format == nil ? navigation.preferredFormat : nil,
             format: format, readerAI: navigation.readerAI ? true : nil, scrolled: displayed == generation && view?.offsets.isEmpty == false ? view?.offsets : nil,
             action: tiled ? action : nil, geometry: tiled ? "binary-v2" : nil,
             scheduling: tiled ? TileLayout.scheduling : nil, native: true, fixedLayers: tiled ? true : nil, stickyLayers: tiled ? true : nil,

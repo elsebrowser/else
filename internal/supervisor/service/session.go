@@ -288,6 +288,23 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	return page, nil
 }
 
+func (t *tab) showFormat(ctx context.Context, format string) error {
+	doc, err := t.session.Representation(ctx, format)
+	if err != nil {
+		return err
+	}
+	// The initial layout supplied the page metadata. Only publish the
+	// selected representation, with its own resource context.
+	if t.candidate != nil {
+		t.candidate.close()
+		t.candidate = nil
+	}
+	t.checked = nil
+	t.request.Format = format
+	_, err = t.prepare(ctx, doc)
+	return err
+}
+
 func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc.Writer) (result error) {
 	var previous *url.URL
 	page := t.session.Page()
@@ -336,12 +353,7 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	t.request = r
 	t.request.Action = action
 	if r.Format != "" {
-		doc, err := t.session.Representation(ctx, r.Format)
-		if err != nil {
-			return err
-		}
-		_, err = t.prepare(ctx, doc)
-		return err
+		return t.showFormat(ctx, r.Format)
 	}
 	if r.Native && r.Initial {
 		// The app sets Download once the user has agreed to an offer.
@@ -441,6 +453,15 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			defer t.discardLaunches()
 		}
 		err := t.navigate(ctx, r, action, w)
+		// Navigate first so the destination supplies its own alternates, search
+		// results and history entry. Format alone would reopen the old page.
+		if pref := r.PreferredFormat; err == nil && r.Format == "" && (pref == "MD" || pref == "TXT") {
+			page := t.session.Page()
+			if formats := page.Formats(); len(formats) > 0 && page.URL.Scheme != "about" && slices.Contains(formats[1:], pref) {
+				r.Format = pref
+				err = t.showFormat(ctx, pref)
+			}
+		}
 		// A fragment navigation normally reuses the renderer. When leaving
 		// an alternate, rebind the retained HTML before targeting the fragment.
 		if err == nil && t.candidate == nil && t.alternate {

@@ -81,6 +81,7 @@ type Request struct {
 	Snapshot                 []byte              `json:"snapshot,omitempty"`
 	PreviewVideos            bool                `json:"previewVideos,omitempty"`
 	ReaderAI                 bool                `json:"readerAI,omitempty"`
+	PreferredFormat          string              `json:"preferredFormat,omitempty"`
 	Format                   string              `json:"format,omitempty"`
 	Scrolled                 map[int]image.Point `json:"scrolled,omitempty"`
 	DenyRules                []string            `json:"denyRules,omitzero"`

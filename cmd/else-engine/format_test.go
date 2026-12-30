@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -196,4 +197,48 @@ func TestUserStylesheets(t *testing.T) {
 	check("/other", "/host", "/paid", "/story")
 	r.WebStyles = nil
 	check("/search?q=walks", "/global", "/host", "/paid", "/story")
+}
+
+func TestPreferredFormatNavigation(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/reader" {
+			w.Header().Set("Content-Type", "text/markdown")
+			fmt.Fprint(w, "# Advertised")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/first" {
+			w.Header().Set("Link", `</reader>; rel="alternate"; type="text/markdown"`)
+		}
+		fmt.Fprintf(w, "<main><h1>Article %s</h1><p>Body</p></main>", r.URL.Path)
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	r := request{Type: "layout", RequestID: 1, Native: true, Width: 800, Scale: 1, Initial: true}
+	for _, step := range []struct{ action, path, preferred, want string }{
+		{"load", "/first", "MD", "# Advertised"},
+		{"follow", "/second", "MD", "# Article /second"},
+		{"reload", "/second", "MD", "# Article /second"},
+		{"back", "/first", "TXT", "Article /first"},
+		{"forward", "/second", "TXT", "Article /second"},
+		{"reload", "/second", "", "<h1>Article /second</h1>"},
+	} {
+		r.Generation++
+		r.Action, r.PreferredFormat = step.action, step.preferred
+		if r.Action == "load" || r.Action == "follow" {
+			r.URL = srv.URL + step.path
+		}
+		h := tab.exchange(r).header
+		if h.Type != "layout" || h.URL != srv.URL+step.path {
+			t.Fatalf("%+v: %s %s %s", step, h.Type, h.URL, h.Text)
+		}
+		var source struct{ Text string }
+		if err := json.Unmarshal(tab.exchange(request{Type: "source", Generation: r.Generation}).data, &source); err != nil {
+			t.Fatal(err)
+		}
+		src := source.Text
+		if !strings.Contains(src, step.want) || step.preferred == "TXT" && strings.Contains(src, "<h1>") {
+			t.Fatalf("%+v: %q", step, src)
+		}
+	}
 }
