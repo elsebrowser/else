@@ -133,6 +133,9 @@ func New() *Client {
 			if req.URL.User != nil {
 				return requestPolicy("refusing credentialed redirect")
 			}
+			if reason := destinationError(req.URL); reason != "" {
+				return requestPolicy(reason)
+			}
 			if LocalDestination(req.URL) && !weburl.SameOrigin(via[len(via)-1].URL, req.URL) {
 				return requestPolicy("redirect to local network blocked")
 			}
@@ -195,6 +198,9 @@ func newDocumentRequest(ctx context.Context, method, address string, bodyReader 
 	}
 	if req.URL.User != nil {
 		return nil, errors.New("URL credentials are unsupported")
+	}
+	if reason := destinationError(req.URL); reason != "" {
+		return nil, requestPolicy(reason)
 	}
 	return req, nil
 }

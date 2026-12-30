@@ -34,8 +34,11 @@ func (r *Resources) blockReason(u *url.URL, kind ResourceKind, report bool) stri
 	default:
 		return "unsupported resource type"
 	}
-	if r.origin == nil || r.origin.User != nil || r.origin.Hostname() == "" || r.origin.Opaque != "" || u == nil || u.User != nil || u.Hostname() == "" || u.Opaque != "" {
+	if r.origin == nil || r.origin.User != nil || r.origin.Hostname() == "" || r.origin.Opaque != "" || u == nil || u.User != nil {
 		return "invalid origin"
+	}
+	if reason := destinationError(u); reason != "" {
+		return reason
 	}
 	if r.origin.Scheme != "https" && !weburl.LocalHTTP(r.origin) {
 		return "insecure origin"

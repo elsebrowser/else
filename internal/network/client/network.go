@@ -57,6 +57,24 @@ var otherPorts = []int{
 	6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
 }
 
+// Apply the same authority checks to initial requests and every redirect,
+// before consulting a cache or selecting a transport.
+func destinationError(u *url.URL) string {
+	if u == nil || u.Hostname() == "" || u.Opaque != "" {
+		return "invalid destination"
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil {
+			return "invalid destination port"
+		}
+		if slices.Contains(otherPorts, int(n)) {
+			return "port is for another service"
+		}
+	}
+	return ""
+}
+
 type dialFunc func(context.Context, string, string) (net.Conn, error)
 type lookupFunc func(context.Context, string, string) ([]netip.Addr, error)
 
@@ -94,9 +112,6 @@ type navigationTransport struct {
 }
 
 func (t navigationTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if port, err := strconv.Atoi(r.URL.Port()); err == nil && slices.Contains(otherPorts, port) {
-		return nil, requestPolicy("port is for another service")
-	}
 	if LocalDestination(r.URL) {
 		return t.timer.unzip(t.local, r)
 	}
