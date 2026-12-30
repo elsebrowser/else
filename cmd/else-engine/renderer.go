@@ -260,7 +260,14 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 		if m.Search != nil {
 			page, err = reader.SearchPage(u, m.Search, m.Request.ReaderAI, m.Request.ReaderCSS)
 		} else {
-			page, err = reader.ParseWithCSS(content.Document{URL: u, MediaType: m.Media, Body: body}, m.Request.ReaderCSS)
+			css := m.Request.ReaderCSS
+			if m.URL == "about:commands" {
+				css = new(builtinCSS + `
+body { max-width:720px; margin:0 auto; padding:44px 24px; box-sizing:border-box }
+h2 { margin-top:32px }
+code { background:#e6e8ed; padding:2px 5px }`)
+			}
+			page, err = reader.ParseWithCSS(content.Document{URL: u, MediaType: m.Media, Body: body}, css)
 		}
 		if err != nil {
 			return err

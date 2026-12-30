@@ -230,6 +230,7 @@ extension Browser {
         if type != "reload" {
             // A new Settings tab may start directly on its Cookies section.
             if generation != 0 || currentURL != "about:settings" { cookieList = nil }
+            settingsSection = "general"
             styleEditor = StyleEditor()
             libraryQuery = ""
             libraryOffset = 0

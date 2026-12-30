@@ -17,8 +17,9 @@ extension Browser {
     var pageSettings: Request.Settings? {
         guard let owner else { return nil }
         var settings = owner.settings
-        styleEditor.populate(&settings, from: owner)
-        if !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
+        settings.section = cookieList == nil ? settingsSection : "cookies"
+        if settings.section == "reading" { styleEditor.populate(&settings, from: owner) }
+        if settings.section == "security" && !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
         settings.cookies = cookieList?.page(allowed: owner.allowCookies)
         return settings
     }
@@ -137,11 +138,10 @@ extension Browser {
             owner.refreshSettings()
         case "forgetSession": owner.forgetSession(button)
         case "clearHistory": owner.clearHistory(button)
-        case "cookies":
-            loadCookieList(owner)
-            navigate("reload")
-        case "general":
-            cookieList = nil
+        case "general", "reading", "security", "cookies", "developer":
+            guard name != displayedSettings?.section else { return }
+            settingsSection = name
+            if name == "cookies" { loadCookieList(owner) } else { cookieList = nil }
             navigate("reload")
         case "allowCookies":
             if enabled != owner.allowCookies { owner.toggleCookies(button) }

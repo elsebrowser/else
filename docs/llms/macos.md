@@ -70,7 +70,7 @@ Click the star beside the address or press Command-D to add or remove the curren
 
 Type in the address bar to see matching URLs and page titles from local history. Click a result or select it with the arrow keys and press Return. Tab completes the selected address (or the first match) without opening it. Escape dismisses the list. With no selection, Return opens a typed domain, IP address, localhost or explicit URL. Other words and phrases go to DuckDuckGo's HTML search. Use an explicit URL such as `https://intranet/` for a single-word host. Suggestions stay local, and a failed navigation never triggers a search.
 
-Open else → Settings… (⌘,) or type `about:settings` to manage history, window sessions and browsing data in a local tab. Choose Manage cookies to see saved and tab-only cookies, 20 at a time. Enter a website or cookie name and press Return to search. You can inspect expiry, scope and flags and remove individual cookies. Values stay hidden. Use Refresh to pick up changes from open tabs.
+Open else → Settings… (⌘,) or type `about:settings` to manage history, window sessions and browsing data in a local tab. Choose Cookies to see saved and tab-only cookies, 20 at a time. Enter a website or cookie name and press Return to search. You can inspect expiry, scope and flags and remove individual cookies. Values stay hidden. Use Refresh to pick up changes from open tabs.
 
 Settings → Reading → User stylesheets applies to regular and private tabs. Choose **All websites** for global CSS or **Specific website** for an exact host and optional path, such as `www.google.com/search`. Else ignores the query and fragment and applies matching styles in global, host and path order. Use `!important` to override page styles. Save the stylesheet and reload open pages. CSS changes appearance. Domain blocking controls requests.
 
@@ -78,7 +78,7 @@ Choose **Markdown** to edit the stylesheet for Markdown documents and MD views. 
 
 Settings → Security → Use trusted fonts only limits pages to fonts bundled with Else or supplied by macOS. Reload open pages after changing it. Else always uses trusted fonts for built-in pages. With the setting off, web fonts can still draw misleading shapes even though Else ignores their substitution rules.
 
-Settings → Domain Blocking controls [EasyList](https://easylist.to/) and the additional tracking rules shown on the page. Filtering applies to subresources and redirects. You can still navigate to matching sites. Cosmetic filters collapse ad slots in the visual layout while leaving the DOM and script measurements intact. Reload after changing the preference.
+Settings → Security → Domain blocking controls [EasyList](https://easylist.to/) and the additional tracking rules shown on the page. Filtering applies to subresources and redirects. You can still navigate to matching sites. Cosmetic filters collapse ad slots in the visual layout while leaving the DOM and script measurements intact. Reload after changing the preference.
 
 The build embeds [network rules](../../internal/lib/policy/easylist.txt) and [cosmetic rules](../../internal/lib/policy/selectors.txt) from [The EasyList authors](https://easylist.to/) under [CC BY-SA 3.0](../../internal/lib/policy/LICENSE-EasyList). To refresh them, save the [published list](https://easylist.to/easylist/easylist.txt) and run `go run ./split < /path/to/snapshot.txt` from `internal/lib/policy`. Check the version header, run the filter tests and rebuild. The browser never fetches list updates. Local additions live in separate files.
 

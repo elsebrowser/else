@@ -19,7 +19,7 @@ import (
 var settingsHTML string
 
 var settingsTemplate = sync.OnceValue(func() *template.Template {
-	return template.Must(template.New("settings").Funcs(template.FuncMap{"downloadSize": downloadSize}).Parse(settingsHTML))
+	return template.Must(template.New("settings").Funcs(template.FuncMap{"downloadSize": downloadSize}).Parse(builtinStyles(settingsHTML)))
 })
 
 func downloadSize(n int64) string {
@@ -40,6 +40,14 @@ func settingsPage(r *request) ([]byte, error) {
 	state := ipc.Settings{RememberHistory: true}
 	if r.Settings != nil {
 		state = *r.Settings
+	}
+	if state.Cookies != nil {
+		state.Section = "cookies"
+	} else if state.Section == "" {
+		state.Section = "general"
+	}
+	if state.StyleMode == "" {
+		state.StyleMode = "all"
 	}
 	if state.StyleCSS == nil {
 		state.StyleCSS = new(string)

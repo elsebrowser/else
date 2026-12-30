@@ -11,7 +11,7 @@ import (
 //go:embed library.html
 var libraryHTML string
 
-var libraryTemplate = template.Must(template.New("library").Parse(libraryHTML))
+var libraryTemplate = template.Must(template.New("library").Parse(builtinStyles(libraryHTML)))
 
 func libraryPage(state *ipc.LibraryPage, history bool) ([]byte, error) {
 	if state == nil {

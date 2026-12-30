@@ -28,6 +28,13 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
+//go:embed builtin.css
+var builtinCSS string
+
+func builtinStyles(page string) string {
+	return strings.Replace(page, "<style>", "<style>"+builtinCSS, 1)
+}
+
 //go:embed welcome.html
 var welcome []byte
 
@@ -45,7 +52,7 @@ func bundled(address string) []byte {
 	case "about:welcome":
 		return welcome
 	case "about:else":
-		return []byte(strings.ReplaceAll(about, "{{version}}", version.Number))
+		return []byte(strings.ReplaceAll(builtinStyles(about), "{{version}}", version.Number))
 	}
 	return nil
 }

@@ -14,7 +14,8 @@ import (
 func TestSettingsPage(t *testing.T) {
 	tab := newTab(t)
 	r := request{Type: "load", Generation: 1, URL: "about:settings", Width: 390, Scale: 1, Native: true, WebStyles: map[string]string{"": "body {display:none!important}"}, Settings: &ipc.Settings{RememberHistory: true, StyleMode: "markdown"}}
-	check := func() {
+	checkSection := func(section string) {
+		r.Settings.Section = section
 		t.Helper()
 		f, _, err := tab.render(r)
 		if err != nil || f.URL != "about:settings" || f.Title != "Settings" {
@@ -24,16 +25,19 @@ func TestSettingsPage(t *testing.T) {
 		for _, run := range f.Runs {
 			text.WriteString(run.Text)
 		}
-		for _, s := range []string{"GENERAL", "READING", "History", "Usetrustedfontsonly", "Additionalrules"} {
-			if !strings.Contains(text.String(), s) {
-				t.Errorf("missing %s in %q", s, text.String())
-			}
-		}
 		state := r.Settings
-		if strings.Contains(text.String(), "JavaScriptcache") != (state.LibraryStats != nil) {
+		heading := map[string]string{"general": "General", "reading": "Reading", "security": "Security", "developer": "Developer"}[section]
+		if !strings.Contains(text.String(), heading) {
+			t.Errorf("missing %s in %q", heading, text.String())
+		}
+		stats := state.LibraryStats
+		if section != "security" {
+			stats = nil
+		}
+		if strings.Contains(text.String(), "JavaScriptcache") != (stats != nil) {
 			t.Errorf("library totals visibility: %q", text.String())
 		}
-		if stats := state.LibraryStats; stats != nil {
+		if stats != nil {
 			want := []string{"12.3KB", "Requestsavoided3", "Downloads9", "Revalidated4"}
 			if stats.Verified != 0 || stats.Blocked != 0 {
 				want = append(want, fmt.Sprintf("Releasehashesverified%d", stats.Verified), fmt.Sprintf("Hashmismatchesblocked%d", stats.Blocked))
@@ -48,17 +52,27 @@ func TestSettingsPage(t *testing.T) {
 		}
 		checked := map[string]bool{"saveSessions": state.SaveSessions, "restore": state.Restore, "rememberHistory": state.RememberHistory, "blocking": !r.DisableDomainBlocking, "crossSiteBlocking": !r.DisableCrossSiteBlocking, "trustedFontsOnly": r.TrustedFontsOnly, "traceAPIs": state.TraceAPIs}
 		disabled := map[string]bool{"restore": !state.SaveSessions, "forgetSession": !state.CanForget, "clearHistory": !state.CanClearHistory}
-		names := []string{"saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "cookies", "clearCache", "clearData", "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking", "userAgent", "applyAgent", "resetAgent", "traceAPIs", "styleAll", "styleSite", "styleMarkdown"}
-		switch state.StyleMode {
-		case "site":
-			if len(state.StyleSites) > 0 {
-				names = append(names, "savedStyles", "styleEdit", "styleNew")
+		names := []string{"general", "reading", "security", "cookies", "developer"}
+		switch section {
+		case "general":
+			names = append(names, "saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "clearCache", "clearData")
+		case "security":
+			names = append(names, "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking")
+		case "developer":
+			names = append(names, "userAgent", "applyAgent", "resetAgent", "traceAPIs")
+		case "reading":
+			names = append(names, "styleAll", "styleSite", "styleMarkdown")
+			switch state.StyleMode {
+			case "site":
+				if len(state.StyleSites) > 0 {
+					names = append(names, "savedStyles", "styleEdit", "styleNew")
+				}
+				names = append(names, "styleAddress", "styleGoogle")
+			case "all":
+				names = append(names, "styleLinks")
 			}
-			names = append(names, "styleAddress", "styleGoogle")
-		case "all":
-			names = append(names, "styleLinks")
+			names = append(names, "styleCSS", "styleSave", "styleReset")
 		}
-		names = append(names, "styleCSS", "styleSave", "styleReset")
 		if len(f.Controls) != len(names) {
 			t.Fatalf("controls: %+v", f.Controls)
 		}
@@ -113,6 +127,14 @@ func TestSettingsPage(t *testing.T) {
 			if c.Name != names[i] || c.Checked != checked[c.Name] || c.Disabled != disabled[c.Name] || c.Bounds.Empty() || c.Bounds.Max.X > r.Width {
 				t.Errorf("control: %+v", c)
 			}
+		}
+	}
+	check := func() {
+		t.Helper()
+		for _, section := range []string{"general", "reading", "security", "developer"} {
+			checkSection(section)
+			r.Generation++
+			r.Type = "reload"
 		}
 	}
 	check()
@@ -175,16 +197,16 @@ func TestSettingsCookies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"general", "allowCookies", "clearCookies", "cookieQuery", "filterCookies", "resetCookies", "refreshCookies", "previousCookies", "nextCookies", "removeCookie-sample"}
+	names := []string{"general", "reading", "security", "cookies", "developer", "allowCookies", "clearCookies", "cookieQuery", "filterCookies", "resetCookies", "refreshCookies", "previousCookies", "nextCookies", "removeCookie-sample"}
 	if len(f.Controls) != len(names) {
 		t.Fatalf("unexpected controls: %+v", f.Controls)
 	}
 	for i, c := range f.Controls {
-		if c.Name != names[i] || c.Bounds.Empty() || c.Bounds.Max.X > r.Width || c.Disabled != (i == 7) {
+		if c.Name != names[i] || c.Bounds.Empty() || c.Bounds.Max.X > r.Width || c.Disabled != (c.Name == "previousCookies") {
 			t.Errorf("control: %+v", c)
 		}
 	}
-	if !f.Controls[1].Checked || f.Controls[3].Value != cookies.Query {
+	if !f.Controls[5].Checked || f.Controls[7].Value != cookies.Query {
 		t.Fatal("lost cookie settings")
 	}
 	var text strings.Builder
@@ -200,7 +222,7 @@ func TestSettingsCookies(t *testing.T) {
 	r.Type = "reload"
 	cookies.Allowed = false
 	f, _, err = tab.render(r)
-	if err != nil || len(f.Controls) != 3 || f.Controls[1].Checked || !f.Controls[2].Disabled {
+	if err != nil || len(f.Controls) != 7 || f.Controls[5].Checked || !f.Controls[6].Disabled {
 		t.Fatalf("disabled cookies: %+v, %v", f.Controls, err)
 	}
 }

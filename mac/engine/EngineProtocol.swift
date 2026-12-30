@@ -57,6 +57,7 @@ struct Request: Encodable, Equatable, Sendable {
         var challengeHosts: [String]?
         var denyRules: [String]?
         var traceAPIs: Bool
+        var section = "general"
         var styleMode: String = "all"
         var styleCSS: String?
         var styleSite: String?

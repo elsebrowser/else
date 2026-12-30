@@ -85,3 +85,21 @@ func TestLibraryBindStaysOffline(t *testing.T) {
 		t.Fatal("library requested external work or started scripts")
 	}
 }
+
+func TestLibraryViewport(t *testing.T) {
+	for _, width := range []int{390, 1120} {
+		page := &ipc.LibraryPage{Rows: []ipc.LibraryEntry{{Title: "One", Address: "https://one.invalid/"}, {Title: "Two", Address: "https://two.invalid/"}}}
+		r := request{RequestID: 1, Generation: 1, URL: "about:favourites", Width: width, Viewport: 800, Scale: 1, Native: true, FixedLayers: true, Initial: true, Favourites: page}
+		f, err := newTab(t).layoutReply(r)
+		if err != nil || f.DocumentHeight != r.Viewport || f.DocumentWidth != width || len(f.Controls) != 4 {
+			t.Fatalf("width %d: %dx%d, %d controls, %v", width, f.DocumentWidth, f.DocumentHeight, len(f.Controls), err)
+		}
+		query, first, second := f.Controls[0], f.Controls[2], f.Controls[3]
+		if query.TextStyle == nil || first.Bounds.Min.Y <= query.Bounds.Max.Y || second.Bounds.Min.Y-first.Bounds.Min.Y > 65 {
+			t.Fatalf("library controls: %+v", f.Controls)
+		}
+		if width > 700 && query.Bounds.Min.X < width/2 {
+			t.Errorf("search is not on the right: %v", query.Bounds)
+		}
+	}
+}

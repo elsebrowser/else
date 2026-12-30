@@ -77,6 +77,10 @@ final class FormViews: NSObject {
     private var forms: [PageForm] = []
     private var fields: [FormControl] = []
     private(set) var views: [Int: NSView] = [:]
+    func view(named name: String) -> NSView? {
+        fields.first { $0.name == name }.flatMap { views[$0.id] }
+    }
+
     var visible: [NSView] {
         fields.compactMap { field in
             guard !field.disabled, let v = views[field.id], !v.isHidden else { return nil }
@@ -453,14 +457,13 @@ final class FormViews: NSObject {
         if origin?.absoluteString == "about:settings" {
             guard views[f.id] === sender, !f.disabled else { return }
             func editor(_ name: String) -> NSTextView? {
-                guard let field = fields.first(where: { $0.name == name }),
-                      let scroll = views[field.id] as? NSScrollView else { return nil }
+                guard let scroll = view(named: name) as? NSScrollView else { return nil }
                 return scroll.documentView as? NSTextView
             }
             if f.name.hasPrefix("style") {
                 guard let css = editor("styleCSS") else { return }
-                let address = fields.first { $0.name == "styleAddress" }.flatMap { views[$0.id] as? NSTextField }
-                let saved = fields.first { $0.name == "savedStyles" }.flatMap { views[$0.id] as? NSPopUpButton }
+                let address = view(named: "styleAddress") as? NSTextField
+                let saved = view(named: "savedStyles") as? NSPopUpButton
                 page?.browser?.editStyles(f.name, css: css, address: address, selected: saved?.titleOfSelectedItem)
             } else if ["userAgent", "applyAgent", "resetAgent"].contains(f.name) {
                 guard let agent = fields.first(where: { $0.name == "userAgent" }),

@@ -40,7 +40,7 @@ func TestLayoutReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.LayoutID == 0 || a.Type != "layout" || a.Width != 1920 || a.DocumentWidth != 960 || a.Height != a.DocumentHeight*2 || a.Grid == nil || a.Grid.Columns != 2 || a.Bytes != 0 || a.Timing.Paint != 0 || *a.Background != [4]byte{9, 46, 57, 255} || len(a.Runs) == 0 || len(a.Links) == 0 {
+	if a.LayoutID == 0 || a.Type != "layout" || a.Width != 1920 || a.DocumentWidth != 960 || a.Height != a.DocumentHeight*2 || a.Grid == nil || a.Grid.Columns != 2 || a.Bytes != 0 || a.Timing.Paint != 0 || *a.Background != [4]byte{32, 38, 52, 255} || len(a.Runs) == 0 || len(a.Links) == 0 {
 		t.Fatalf("bad layout header: %+v", a.Grid)
 	}
 	r.Type = "load"

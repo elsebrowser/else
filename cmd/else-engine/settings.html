@@ -3,35 +3,48 @@
 <meta charset="utf-8">
 <title>Settings</title>
 <style>
-body { margin:0; background:#faf7ef; color:#153d40; font:16px/1.5 sans-serif }
-main { max-width:660px; margin:0 auto; padding:32px 20px 56px }
-h1 { font: bold 46px/1.1 serif; margin:0 }
-h2 { font: bold 14px monospace; letter-spacing:1px; color:#a34028; margin:28px 0 10px }
-section { background:#fffefa; border:1px solid #dedfd4; border-radius:14px; padding:0 20px }
-article { padding:18px 0 }
-article + article { border-top:1px solid #dedfd4 }
-h3 { font-size:18px; margin:0 0 8px }
-p { margin:6px 0; color:#456966; font-size:15px }
-label { display:flex; align-items:center; gap:8px; margin:8px 0 }
+body { display:flex; background:white }
+aside { flex:0 0 224px; background:#f1f2f5; border-right:1px solid #e1e4e9 }
+nav { position:sticky; top:0; padding:40px 16px }
+nav h2 { margin:0 12px 24px }
+nav button { display:block; box-sizing:border-box; width:100%; text-align:left; font-size:16px; background:transparent; color:#444a54; margin:4px 0; padding:11px 14px }
+main { flex:1; min-width:0; max-width:720px; padding:40px 5vw 64px }
+article { padding:22px 0 }
+article:first-child { padding-top:0 }
+article + article { border-top:1px solid #e2e5ea }
+p { font-size:15px }
+label { display:flex; align-items:center; gap:9px; margin:10px 0 }
 input[type=checkbox] { margin:0; flex-shrink:0 }
-input[type=search], input[type=text] { display:block; width:100%; box-sizing:border-box; font:16px sans-serif; padding:8px; border:1px solid #b2c4bd; border-radius:6px }
+input[type=search],input[type=text],textarea { display:block; width:100% }
+select { max-width:100% }
+textarea { font:14px/1.45 monospace; margin:12px 0 4px }
+main button { margin:6px 4px 0 0 }
 .cookie { overflow-wrap:anywhere }
 .cookie h3 { margin:0 }
-.cookie p { margin:3px 0 }
-.cookie small { color:#456966 }
-button { font:14px sans-serif; color:#174a4b; background:#e3efea; border:0; border-radius:7px; padding:8px 12px; margin:6px 4px 0 0 }
-button.active { background:#174a4b; color:white }
-select { max-width:100%; font:15px sans-serif }
-button:disabled { color:#717973; background:#efefea }
-h4 { margin:16px 0 4px }
-textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace }
+.cookie p { margin:4px 0 }
+.cookie small { color:#606670 }
+@media (max-width:720px) {
+  body { display:block }
+  aside { border:0; border-bottom:1px solid #e1e4e9 }
+  nav { padding:16px }
+  nav h2 { margin:0 0 10px; font-size:26px }
+  nav button { display:inline-block; width:auto; font-size:14px; margin:2px 0; padding:7px 10px }
+  main { padding:24px 18px 44px }
+}
 </style>
 <body>
+<aside><nav>
+<h2>Settings</h2>
+<button type="button" name="general" {{if eq .Section "general"}}class="active"{{end}}>General</button>
+<button type="button" name="reading" {{if eq .Section "reading"}}class="active"{{end}}>Reading</button>
+<button type="button" name="security" {{if eq .Section "security"}}class="active"{{end}}>Security</button>
+<button type="button" name="cookies" {{if .Cookies}}class="active"{{end}}>Cookies</button>
+<button type="button" name="developer" {{if eq .Section "developer"}}class="active"{{end}}>Developer</button>
+</nav></aside>
 <main>
 {{with .Cookies}}
 <h1>Cookies</h1>
-<button type="button" name="general">All settings</button>
-<h2>COOKIE STORAGE</h2>
+<h3>Cookie storage</h3>
 <section>
 <article>
 <label><input type="checkbox" name="allowCookies" {{if .Allowed}}checked{{end}}> Allow cookies</label>
@@ -63,8 +76,8 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 {{end}}
 </section>
 {{else}}
-<h1>Settings</h1>
-<h2>GENERAL</h2>
+{{if eq .Section "general"}}
+<h1>General</h1>
 <section>
 <article>
 <h3>Windows and tabs</h3>
@@ -82,12 +95,12 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 <article>
 <h3>Browsing data</h3>
 <p>Clearing browsing data leaves open pages and favourites in place.</p>
-<button type="button" name="cookies">Manage cookies</button>
 <button type="button" name="clearCache">Clear HTTP cache</button>
 <button type="button" name="clearData">Clear browsing data…</button>
 </article>
 </section>
-<h2>SECURITY</h2>
+{{else if eq .Section "security"}}
+<h1>Security</h1>
 <section>
 {{with .LibraryStats}}
 <article>
@@ -128,7 +141,8 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 <p>Turn off to allow classic scripts from other sites to run with the page’s privileges and to allow cross-site reads with CORS approval. Domain blocking, page security policies and frame restrictions still apply. Reload pages to apply this change, including in private tabs.</p>
 </article>
 </section>
-<h2>DEVELOPER</h2>
+{{else if eq .Section "developer"}}
+<h1>Developer</h1>
 <section>
 <article>
 <h3>User-Agent override</h3>
@@ -142,7 +156,8 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 <p>Reload to trace selected API checks, calls, return types and synchronous exceptions. Arguments and return values stay private. In development builds with local logging enabled, regular tabs also save redacted HTML and script excerpts in log/responses. Tracing can affect script behaviour.</p>
 </article>
 </section>
-<h2>READING</h2>
+{{else}}
+<h1>Reading</h1>
 <section>
 <article>
 <h3>User stylesheets</h3>
@@ -177,6 +192,7 @@ textarea { display:block; width:100%; box-sizing:border-box; font:14px monospace
 {{if ne .StyleMode "markdown"}}<p>Reload open pages to see changes. Use !important to override the page’s styles.</p>{{end}}
 </article>
 </section>
+{{end}}
 {{end}}
 </main>
 </body>

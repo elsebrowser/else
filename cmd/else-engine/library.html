@@ -3,31 +3,42 @@
 <meta charset="utf-8">
 <title>{{if .History}}History{{else}}Favourites{{end}}</title>
 <style>
-body { margin:0; background:#faf7ef; color:#153d40; font:16px/1.5 sans-serif }
-main { max-width:660px; margin:0 auto; padding:32px 20px 56px }
-h1 { font:bold 46px/1.1 serif; margin:0 0 24px }
-p { color:#456966 }
-section { background:#fffefa; border:1px solid #dedfd4; border-radius:14px; padding:0 18px; margin:20px 0 }
-article, header { display:flex; gap:12px; align-items:center }
-article { padding:16px 0 }
-article + article { border-top:1px solid #dedfd4 }
-a, input { flex:1; min-width:0; font:16px sans-serif; color:#174a4b }
-a { overflow-wrap:anywhere; font-weight:bold }
-small { display:block; font-weight:normal; color:#456966; margin-top:4px }
-input { padding:8px; border:1px solid #b2c4bd; border-radius:6px }
-button { font:14px sans-serif; color:#174a4b; background:#e3efea; border:0; border-radius:7px; padding:8px 12px }
-article button { color:#a34028; background:#faf7ef }
+main { max-width:960px; margin:0 auto; padding:36px 32px }
+header,article,header div { display:flex; align-items:center; gap:12px }
+header { justify-content:space-between; margin-bottom:20px }
+h1 { margin:0 }
+header div { width:380px; max-width:100%; gap:8px }
+header input,a { flex:1; min-width:0 }
+header input[type=search] { font-size:14px; padding:6px 14px; border-radius:18px }
+button { font-size:13px; padding:7px 12px }
+section { background:white; border:1px solid #e0e3e8; border-radius:11px; margin-bottom:16px; padding:0 16px }
+article { padding:9px 0 }
+article + article { border-top:1px solid #e6e8ec }
+a { text-decoration:none; font:600 15px/1.35 Inter,sans-serif; color:#34383f; overflow-wrap:anywhere }
+a:hover { color:#205a97 }
+small { display:block; font:13px/1.35 Inter,sans-serif; color:#646b76; margin-top:2px }
+@media (max-width:700px) {
+  main { padding:24px 16px }
+  header { display:block; margin-bottom:16px }
+  header div { width:100%; margin-top:14px }
+  section { padding:0 12px }
+  article { gap:8px }
+}
 </style>
 <main>
-<h1>{{if .History}}History{{else}}Favourites{{end}}</h1>
-{{if .Failed}}
-<p>Couldn’t read {{if .History}}history{{else}}favourites{{end}}.</p>
-{{else if or .Rows .Query}}
 <header>
+<h1>{{if .History}}History{{else}}Favourites{{end}}</h1>
+{{if and (not .Failed) (or .Rows .Query)}}
+<div>
 <input type="search" name="query" placeholder="Title or address" aria-label="Search {{if .History}}history{{else}}favourites{{end}}" value="{{.Query}}">
 <button type="button" name="search">Search</button>
 {{if .Query}}<button type="button" name="clear">Clear</button>{{end}}
+</div>
+{{end}}
 </header>
+{{if .Failed}}
+<p>Couldn’t read {{if .History}}history{{else}}favourites{{end}}.</p>
+{{else if or .Rows .Query}}
 {{if .Rows}}
 <section>
 {{range $i, $site := .Rows}}

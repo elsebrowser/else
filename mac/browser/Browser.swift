@@ -96,6 +96,7 @@ final class Browser: NSObject, NSWindowDelegate {
     var libraryQuery = ""
     var libraryOffset = 0
     var displayedLibrary: Request.LibraryPage?
+    var settingsSection = "general"
     var styleEditor = StyleEditor()
     var cookieList: CookieList?
     var displayedSettings: Request.Settings?
