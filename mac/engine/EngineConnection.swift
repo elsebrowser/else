@@ -1,4 +1,7 @@
 import Foundation
+#if SWIFT_PACKAGE
+import ElseShared
+#endif
 
 struct EngineDisconnected: LocalizedError {
     var signingFailure = false

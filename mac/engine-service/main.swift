@@ -1,4 +1,7 @@
 import Foundation
+#if SWIFT_PACKAGE
+import ElseShared
+#endif
 
 final class Launcher: NSObject, EngineLauncher, @unchecked Sendable {
     // Resolve the engine inside the service’s own sandboxed bundle.

@@ -3,16 +3,16 @@ import Security
 
 // Embedded NSXPCListener.service() listeners must configure the accepted
 // connection itself. Check both directions before any messages are handled.
-enum PeerSigning {
+public enum PeerSigning {
     #if SMOKE_TEST
-    static let app = "com.elsebrowser.Else.Smoke"
+    public static let app = "com.elsebrowser.Else.Smoke"
     #else
-    static let app = "com.elsebrowser.Else"
+    public static let app = "com.elsebrowser.Else"
     #endif
-    static let engine = "com.elsebrowser.Else.EngineService"
-    static let workers = "com.elsebrowser.Else.WorkerService"
+    public static let engine = "com.elsebrowser.Else.EngineService"
+    public static let workers = "com.elsebrowser.Else.WorkerService"
 
-    static func configure(_ connection: NSXPCConnection, expecting identifier: String) -> Bool {
+    public static func configure(_ connection: NSXPCConnection, expecting identifier: String) -> Bool {
         guard #available(macOS 13, *),
               let rule = requirement(for: identifier, from: Bundle.main.bundleURL) else { return false }
         connection.setCodeSigningRequirement(rule)

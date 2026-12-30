@@ -1,4 +1,8 @@
 import Foundation
+#if SWIFT_PACKAGE
+import ElseShared
+import WorkerIPC
+#endif
 
 // The service is outside App Sandbox so it can apply the renderer profile
 // and launch the independently sandboxed decoder. No caller-supplied paths,
