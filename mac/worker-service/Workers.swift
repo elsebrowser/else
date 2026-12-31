@@ -59,6 +59,17 @@ final class Workers: NSObject, WorkerLauncher, @unchecked Sendable {
         }
     }
 
+    // Foundation shortens /private/var to /var, even after resolving symlinks.
+    // Once sandboxed, exec cannot read that symlink on a translocated launch.
+    static func sandboxArguments(executable: URL, parameter: String, profile: String) throws -> [String] {
+        guard let resolved = realpath(executable.path, nil) else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        defer { free(resolved) }
+        let path = String(cString: resolved)
+        return ["-D", parameter + "=" + path, "-p", profile, path]
+    }
+
     private func launch(_ kind: UInt8, socket: Int32) throws {
         let bundle = Bundle.main
         let helpers = bundle.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
@@ -66,13 +77,13 @@ final class Workers: NSObject, WorkerLauncher, @unchecked Sendable {
         // Read the signed resource here so sandbox-exec need not reopen a
         // profile by path inside a downloaded or relocated app bundle.
         func sandbox(_ helper: String, _ parameter: String, _ policy: String, _ args: [String]) throws {
-            let path = helpers.appendingPathComponent(helper).resolvingSymlinksInPath().path
             guard let url = bundle.url(forResource: policy, withExtension: "sb") else {
                 throw CocoaError(.fileNoSuchFile)
             }
             let profile = try String(contentsOf: url, encoding: .utf8)
             child.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-            child.arguments = ["-D", parameter + "=" + path, "-p", profile, path] + args
+            child.arguments = try Self.sandboxArguments(executable: helpers.appendingPathComponent(helper),
+                                                        parameter: parameter, profile: profile) + args
         }
         switch kind {
         case 1:

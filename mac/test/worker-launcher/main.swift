@@ -59,6 +59,25 @@ final class Tab {
     }
 }
 
+func checkSandboxPaths() throws {
+    // App Translocation mounts downloaded apps below /private/var/folders.
+    // Use its existing parent so the test needs no mounted app or Gatekeeper prompts.
+    for parameter in ["RENDERER", "HELPER"] {
+        for prefix in ["/var/folders", "/private/var/folders"] {
+            let args = try Workers.sandboxArguments(executable: URL(fileURLWithPath: prefix),
+                                                    parameter: parameter, profile: "(deny default)")
+            precondition(args == ["-D", parameter + "=/private/var/folders", "-p", "(deny default)", "/private/var/folders"])
+        }
+    }
+    let missing = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/absent")
+    do {
+        _ = try Workers.sandboxArguments(executable: missing, parameter: "RENDERER", profile: "(deny default)")
+        preconditionFailure("Missing worker must fail before launch")
+    } catch let error as NSError {
+        precondition(error.domain == NSPOSIXErrorDomain && error.code == ENOENT)
+    }
+}
+
 func checkRejections() throws {
     // Without a signing team the actual listener must fail closed. The
     // signed peer tests separately check a wrong role on the same team.
@@ -123,10 +142,11 @@ func checkLimit() throws {
 }
 
 signal(SIGPIPE, SIG_IGN)
+try checkSandboxPaths()
 try checkRejections()
 let bundle = Bundle.main
 let helper = bundle.bundleURL.appendingPathComponent("Contents/Helpers/else-media")
 try FileManager.default.copyItem(at: bundle.executableURL!, to: helper)
 try checkLifetime()
 try checkLimit()
-print("PASS launcher rejection, per-tab limit, replacement, lease and disconnect cleanup")
+print("PASS physical sandbox paths, launcher rejection, per-tab limit, replacement, lease and disconnect cleanup")
