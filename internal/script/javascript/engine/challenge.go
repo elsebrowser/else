@@ -327,6 +327,7 @@ func (l *frameLink) start(ctx context.Context, u *url.URL, resp *content.FetchRe
 		}
 	}
 	loader := popupLoader{s: child, origin: u, policies: policies, delays: map[string]time.Duration{}}
+	w.ScriptRestrictions = l.parent.dom.window.ScriptRestrictions
 	w.TrustedFontsOnly = l.parent.dom.window.TrustedFontsOnly
 	w.TraceAPIs = l.parent.dom.window.TraceAPIs
 	w.LogResponses = l.parent.dom.window.LogResponses

@@ -91,7 +91,7 @@ func (t *tab) restore(ctx context.Context, page *document.Page) bool {
 
 func (t *tab) revisit(ctx context.Context, page *document.Page) bool {
 	c := t.saved
-	if c == nil || c.resources == nil || c.trustedFontsOnly != t.request.TrustedFontsOnly || c.view.Width == 0 || c.view != t.request.View() {
+	if c == nil || c.resources == nil || c.trustedFontsOnly != t.request.TrustedFontsOnly || c.scriptRestrictions != t.request.ScriptRestrictions || c.view.Width == 0 || c.view != t.request.View() {
 		return false
 	}
 	var ok bool
@@ -101,7 +101,7 @@ func (t *tab) revisit(ctx context.Context, page *document.Page) bool {
 
 func (t *tab) resume(ctx context.Context, page *document.Page, history bool) bool {
 	r := t.request
-	if !r.Native || t.saved == nil || t.saved.trustedFontsOnly != r.TrustedFontsOnly || t.saved.disableJavaScript != r.DisableJavaScript {
+	if !r.Native || t.saved == nil || t.saved.trustedFontsOnly != r.TrustedFontsOnly || t.saved.scriptRestrictions != r.ScriptRestrictions || t.saved.disableJavaScript != r.DisableJavaScript {
 		return false
 	}
 	if page.MediaType == "text/html" && !slices.Equal(t.saved.userCSS, userStyles(r, page.URL)) {

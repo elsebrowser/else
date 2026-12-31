@@ -304,7 +304,7 @@ func (s *Session) runWorker(ctx context.Context, r, parent *realm, o workerOptio
 		return errors.New("blocked by the page's security policy: " + o.URL[:min(len(o.URL), 200)])
 	}
 	window := protocol.Window{URL: o.URL, Base: o.URL, UserAgent: s.dom.window.UserAgent, TraceAPIs: s.dom.window.TraceAPIs, TrustedFontsOnly: s.dom.window.TrustedFontsOnly, FetchLimit: s.dom.window.FetchLimit,
-		ImportLimit: s.dom.window.ImportLimit, Policies: append([]string(nil), parent.modules.fields...)}
+		ScriptRestrictions: s.dom.window.ScriptRestrictions, ImportLimit: s.dom.window.ImportLimit, Policies: append([]string(nil), parent.modules.fields...)}
 	var code string
 	if local {
 		if o.Code == nil {

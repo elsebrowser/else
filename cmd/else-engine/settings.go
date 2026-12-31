@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/elsebrowser/else/internal/browser/reader"
+	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/lib/policy"
 	"github.com/elsebrowser/else/internal/lib/weburl"
@@ -69,14 +70,15 @@ func settingsPage(r *request) ([]byte, error) {
 	var page bytes.Buffer
 	err := settingsTemplate().Execute(&page, struct {
 		ipc.Settings
-		SavedSite         bool
-		CookieOptOut      bool
-		AllowJavaScript   bool
-		TrustedFontsOnly  bool
+		SavedSite        bool
+		CookieOptOut     bool
+		AllowJavaScript  bool
+		TrustedFontsOnly bool
+		content.ScriptRestrictions
 		Blocking          bool
 		CrossSiteBlocking bool
 		Hosts             string
 		Rules             string
-	}{state, slices.Contains(state.StyleSites, state.StyleSite), r.CookieOptOut, !r.DisableJavaScript, r.TrustedFontsOnly, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
+	}{state, slices.Contains(state.StyleSites, state.StyleSite), r.CookieOptOut, !r.DisableJavaScript, r.TrustedFontsOnly, r.ScriptRestrictions, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
 	return page.Bytes(), err
 }

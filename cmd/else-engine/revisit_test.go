@@ -16,7 +16,7 @@ import (
 )
 
 func TestStaticRevisit(t *testing.T) {
-	for _, mode := range []string{"fresh", "cached", "follow", "changed", "policy", "stale-css", "validated-css", "changed-css", "failed-css", "no-store-css", "no-store", "form", "resize", "reload", "clear", "filter", "cross-site", "query", "script-setting", "font-setting"} {
+	for _, mode := range []string{"fresh", "cached", "follow", "changed", "policy", "stale-css", "validated-css", "changed-css", "failed-css", "no-store-css", "no-store", "form", "resize", "reload", "clear", "filter", "cross-site", "query", "script-setting", "font-setting", "handler-setting", "eval-setting"} {
 		t.Run(mode, func(t *testing.T) {
 			var docs, sheets atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +101,12 @@ func TestStaticRevisit(t *testing.T) {
 			}
 			if mode == "cross-site" {
 				r.DisableCrossSiteBlocking = true
+			}
+			if mode == "handler-setting" {
+				r.ScriptRestrictions.InlineHandlers = true
+			}
+			if mode == "eval-setting" {
+				r.ScriptRestrictions.DynamicCode = true
 			}
 			if mode == "font-setting" {
 				r.TrustedFontsOnly = true

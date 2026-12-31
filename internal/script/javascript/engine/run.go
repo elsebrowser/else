@@ -96,7 +96,7 @@ var intersectionAPI string
 
 // noEval stops scripts from running text as code.
 const noEval = `(() => {
-    const refuse = () => { throw new EvalError("Blocked by the page's security policy"); };
+    const refuse = () => { throw new EvalError("Dynamic JavaScript compilation is blocked"); };
     for (const f of [function(){}, async function(){}, function*(){}, async function*(){}]) {
         const proto = Object.getPrototypeOf(f), Refused = function() { refuse(); };
         Refused.prototype = proto;
@@ -384,7 +384,7 @@ func (s *Session) install(ctx context.Context, r *realm, w protocol.Window, d *d
 	if err := evaluate(ctx, vm, "host.js", "delete globalThis.elseHost"); err != nil {
 		return err
 	}
-	if !r.modules.policies.Eval() {
+	if w.ScriptRestrictions.DynamicCode || !r.modules.policies.Eval() {
 		return builtin(ctx, vm, "eval.js", noEval)
 	}
 	return nil

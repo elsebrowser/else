@@ -370,3 +370,37 @@ func checkParallelReads(t *testing.T) {
 		t.Fatalf("title %q, %s", h.Title, h.Text)
 	}
 }
+
+func TestSupervisedScriptRestrictions(t *testing.T) {
+	scriptWorkers(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<title>page</title><button onclick="document.title += ' clicked'">Click</button>
+		<script>
+		document.querySelector("button").click();
+		try { document.title += eval("' compiled'") } catch (e) { document.title += " " + e.name }
+		</script>`)
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	for i, tc := range []struct {
+		handlers, dynamic bool
+		title             string
+	}{
+		{true, false, "page compiled"},
+		{false, true, "page clicked EvalError"},
+		{true, true, "page EvalError"},
+		{false, false, "page clicked compiled"},
+	} {
+		r := request{Type: "layout", Generation: i + 1, RequestID: int64(i + 1), Action: "reload", Width: 400, Scale: 1, Native: true, Initial: true}
+		if i == 0 {
+			r.Action, r.URL = "load", srv.URL+"/"
+		}
+		r.ScriptRestrictions.InlineHandlers = tc.handlers
+		r.ScriptRestrictions.DynamicCode = tc.dynamic
+		h, err := tab.layoutReply(r)
+		if err != nil || h.Title != tc.title {
+			t.Fatalf("step %d: title %q want %q, %v", i, h.Title, tc.title, err)
+		}
+	}
+}

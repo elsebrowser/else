@@ -39,6 +39,7 @@ extension Browser {
             scheduling: tiled ? TileLayout.scheduling : nil, native: true, fixedLayers: tiled ? true : nil, stickyLayers: tiled ? true : nil,
             stickyBands: tiled ? true : nil, backdropLayers: tiled ? true : nil,
             staged: tiled ? true : nil,
+            scriptRestrictions: owner?.scriptRestrictions,
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,

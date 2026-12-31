@@ -40,6 +40,7 @@ extension Browser {
         guard displayed == generation, displayedURL == "else:settings", let owner,
               elsePages.displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
                 || displayedJavaScriptDisabled == owner.allowJavaScript
+                || displayedScriptRestrictions != owner.scriptRestrictions
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
         navigate("reload", restore: sessionTab)
@@ -137,6 +138,14 @@ extension Browser {
             displayedJavaScriptDisabled = !enabled
             if enabled != owner.allowJavaScript { owner.toggleJavaScript(button) }
             button.state = owner.allowJavaScript ? .on : .off
+        case "blockInlineHandlers", "blockDynamicCode":
+            if name == "blockInlineHandlers" {
+                owner.scriptRestrictions.inlineHandlers = enabled
+            } else {
+                owner.scriptRestrictions.dynamicCode = enabled
+            }
+            displayedScriptRestrictions = owner.scriptRestrictions
+            owner.refreshSettings()
         case "trustedFontsOnly":
             displayedTrustedFontsOnly = enabled
             owner.trustedFontsOnly = enabled

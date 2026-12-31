@@ -116,6 +116,7 @@ final class Browser: NSObject, NSWindowDelegate {
     var cookieOutcome: String?
     var displayedCookieOptOut = false
     var displayedJavaScriptDisabled = false
+    var displayedScriptRestrictions: Request.ScriptRestrictions?
     var displayedTrustedFontsOnly = false
     var displayedBlockingDisabled = false
     var displayedCrossSiteBlockingDisabled = false

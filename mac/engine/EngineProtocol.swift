@@ -90,6 +90,11 @@ struct Request: Encodable, Equatable, Sendable {
     var settings: Settings?
     var readerCSS: String?
     var webStyles: [String: String]?
+    struct ScriptRestrictions: Encodable, Equatable, Sendable {
+        var inlineHandlers: Bool
+        var dynamicCode: Bool
+    }
+    var scriptRestrictions: ScriptRestrictions?
     var trustedFontsOnly: Bool?
     var disableDomainBlocking: Bool?
     var disableCrossSiteBlocking: Bool?

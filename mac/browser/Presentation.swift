@@ -77,6 +77,7 @@ extension Browser {
                     document = DisplayedDocument(certificate: frame.certificate, feed: frame.feed, feedURL: frame.feedURL)
                     elsePages.present(frame.url, request: request)
                     displayedJavaScriptDisabled = request.disableJavaScript == true
+                    displayedScriptRestrictions = request.scriptRestrictions
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true
                     displayedBlockingDisabled = request.disableDomainBlocking == true
                     displayedCrossSiteBlockingDisabled = request.disableCrossSiteBlocking == true

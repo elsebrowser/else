@@ -14,11 +14,12 @@ import (
 )
 
 type Window struct {
-	TrustedFontsOnly        bool                     `json:",omitempty"`
-	Navigation              content.NavigationTiming `json:",omitzero"`
-	ChallengeHosts          weburl.ChallengeHosts    `json:",omitzero"`
-	LogResponses            bool                     `json:",omitempty"`
-	TraceAPIs               bool                     `json:",omitempty"`
+	ScriptRestrictions      content.ScriptRestrictions `json:"scriptRestrictions,omitzero"`
+	TrustedFontsOnly        bool                       `json:",omitempty"`
+	Navigation              content.NavigationTiming   `json:",omitzero"`
+	ChallengeHosts          weburl.ChallengeHosts      `json:",omitzero"`
+	LogResponses            bool                       `json:",omitempty"`
+	TraceAPIs               bool                       `json:",omitempty"`
 	Cookies                 bool
 	Sheets                  map[string]*content.Document
 	ImportLimit, FetchLimit int

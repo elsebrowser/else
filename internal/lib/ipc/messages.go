@@ -79,6 +79,8 @@ type Request struct {
 	// Uses are what was done with form controls since then.
 	Uses []Use `json:"uses,omitempty"`
 
+	ScriptRestrictions content.ScriptRestrictions `json:"scriptRestrictions,omitzero"`
+
 	Snapshot                 []byte              `json:"snapshot,omitempty"`
 	PreviewVideos            bool                `json:"previewVideos,omitempty"`
 	ReaderAI                 bool                `json:"readerAI,omitempty"`

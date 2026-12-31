@@ -89,3 +89,9 @@ type FetchResponse struct {
 	WaitFor string `json:",omitempty"`
 	Body    []byte
 }
+
+// ScriptRestrictions are browser settings applied in addition to each document's CSP.
+type ScriptRestrictions struct {
+	InlineHandlers bool `json:"inlineHandlers"`
+	DynamicCode    bool `json:"dynamicCode"`
+}

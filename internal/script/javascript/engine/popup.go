@@ -129,7 +129,7 @@ func (s *Session) installPopup(ctx context.Context, r *realm, w protocol.Window,
 		if err := s.timers.install(ctx, b); err != nil {
 			return nil, err
 		}
-		if r.modules.policies.RequiresTrustedTypes() || !r.modules.policies.Eval() || frame != nil && !csp.Parse(frame.window.Policies).Eval() {
+		if w.ScriptRestrictions.DynamicCode || r.modules.policies.RequiresTrustedTypes() || !r.modules.policies.Eval() || frame != nil && !csp.Parse(frame.window.Policies).Eval() {
 			if err := builtin(ctx, b.vm, "eval.js", noEval); err != nil {
 				return nil, err
 			}
@@ -264,7 +264,7 @@ func (s *Session) childPage(ctx context.Context, w protocol.Window, raw string, 
 	base := page.BaseURL(root, doc.URL)
 	child := protocol.Window{
 		URL: doc.URL.String(), Base: base.String(), Policies: doc.Policies,
-		ChallengeHosts: w.ChallengeHosts, UserAgent: w.UserAgent, TraceAPIs: w.TraceAPIs, TrustedFontsOnly: w.TrustedFontsOnly, ReducedMotion: w.ReducedMotion, Driver: w.Driver,
+		ChallengeHosts: w.ChallengeHosts, UserAgent: w.UserAgent, TraceAPIs: w.TraceAPIs, TrustedFontsOnly: w.TrustedFontsOnly, ScriptRestrictions: w.ScriptRestrictions, ReducedMotion: w.ReducedMotion, Driver: w.Driver,
 		FetchLimit: w.FetchLimit, ImportLimit: w.ImportLimit,
 	}
 	var scripts []protocol.Script

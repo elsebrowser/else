@@ -24,6 +24,16 @@ final class Application: NSObject, NSApplicationDelegate {
         get { defaults.bool(forKey: "CookieOptOut") }
         set { defaults.set(newValue, forKey: "CookieOptOut") }
     }
+    var scriptRestrictions: Request.ScriptRestrictions {
+        get {
+            .init(inlineHandlers: !defaults.bool(forKey: "AllowInlineHandlers"),
+                  dynamicCode: defaults.bool(forKey: "BlockDynamicCode"))
+        }
+        set {
+            defaults.set(!newValue.inlineHandlers, forKey: "AllowInlineHandlers")
+            defaults.set(newValue.dynamicCode, forKey: "BlockDynamicCode")
+        }
+    }
     var trustedFontsOnly: Bool {
         get { defaults.bool(forKey: "TrustedFontsOnly") }
         set { defaults.set(newValue, forKey: "TrustedFontsOnly") }

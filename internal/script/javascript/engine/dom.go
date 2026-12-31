@@ -569,7 +569,7 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 	case "trustedPolicy":
 		return csp.Parse(d.window.Policies).TrustedPolicy(key, args[3].Bool()), nil
 	case "handlers":
-		return csp.Parse(d.window.Policies).Handlers(), nil
+		return !d.window.ScriptRestrictions.InlineHandlers && csp.Parse(d.window.Policies).Handlers(), nil
 	case "driver":
 		return d.window.Driver, nil
 	case "hit":

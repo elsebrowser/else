@@ -868,3 +868,54 @@ func TestImageLoadHandlerPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestScriptRestrictions(t *testing.T) {
+	const code = `
+const btn = document.querySelector("button");
+btn.addEventListener("click", () => console.log("listener"));
+btn.click();
+btn.setAttribute("onclick", "console.log('changed')");
+btn.click();
+btn.onclick = () => console.log("property");
+btn.click();
+const popup = open("");
+for (const compile of [
+    () => eval("1"), () => Function("return 1")(),
+    () => (async () => {}).constructor("return 1"),
+    () => (function*(){}).constructor("return 1"),
+    () => (async function*(){}).constructor("return 1"),
+    () => popup.eval("1"), () => popup.Function("return 1")()
+]) {
+    try { compile(); console.log("compiled"); }
+    catch (e) { console.log(e.name); }
+}`
+	for _, handlers := range []bool{false, true} {
+		for _, dynamic := range []bool{false, true} {
+			root, err := html.Parse(strings.NewReader(`<button onclick="console.log('original')">Test</button>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := protocol.Window{URL: "https://example.org/", Policies: []string{"script-src 'unsafe-inline' 'unsafe-eval'"},
+				ScriptRestrictions: content.ScriptRestrictions{InlineHandlers: handlers, DynamicCode: dynamic}}
+			var got []string
+			_, err = Start(t.Context(), protocol.Inline([]string{code}), root, w, func(err error) { t.Error(err) }, func(n protocol.Note) { got = append(got, n.Text) }, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"original", "listener", "changed", "listener", "listener", "property"}
+			if handlers {
+				want = []string{"listener", "listener", "listener", "property"}
+			}
+			result := "compiled"
+			if dynamic {
+				result = "EvalError"
+			}
+			for range 7 {
+				want = append(want, result)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("restrictions %+v: got %q, want %q", w.ScriptRestrictions, got, want)
+			}
+		}
+	}
+}
