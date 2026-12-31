@@ -93,3 +93,69 @@ extension Application {
         NSApp.mainMenu = menu
     }
 }
+
+extension Application: NSMenuDelegate {
+    var currentBrowser: Browser? { browsers.first { $0.window === NSApp.keyWindow } }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if menu.title == "Privacy" {
+            menu.addItem(withTitle: "Clear Browsing Data…", action: #selector(clearBrowsingData), keyEquivalent: "").target = self
+            menu.addItem(.separator())
+            let toggle = menu.addItem(withTitle: "Allow Cookies", action: #selector(toggleCookies), keyEquivalent: "")
+            toggle.target = self
+            toggle.state = allowCookies ? .on : .off
+            menu.addItem(withTitle: "Clear HTTP Cache", action: #selector(clearCache), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Clear Cookies", action: #selector(clearCookies), keyEquivalent: "").target = self
+            return
+        }
+        if menu.title == "History" {
+            addSessionItems(to: menu)
+            menu.addItem(withTitle: "Show History", action: #selector(showHistory), keyEquivalent: "").target = self
+            let remember = menu.addItem(withTitle: "Remember History", action: #selector(toggleHistory), keyEquivalent: "")
+            remember.target = self
+            remember.state = rememberHistory ? .on : .off
+            let clear = menu.addItem(withTitle: "Clear History…", action: #selector(clearHistory), keyEquivalent: "")
+            clear.target = self
+            clear.isEnabled = !history.entries.isEmpty
+            appendPages(history, to: menu)
+            return
+        }
+        let browser = currentBrowser
+        let toggle = menu.addItem(withTitle: browser?.favouriteAction ?? "Add to Favourites",
+                                  action: #selector(toggleBookmark), keyEquivalent: "d")
+        toggle.target = self
+        toggle.isEnabled = browser?.canFavourite == true
+        let show = menu.addItem(withTitle: "Show Favourites", action: #selector(showFavourites), keyEquivalent: "")
+        show.target = self
+        show.isEnabled = browser != nil
+        menu.addItem(withTitle: "Show RSS Feeds", action: #selector(showRSS), keyEquivalent: "").target = self
+        appendPages(bookmarks, to: menu)
+    }
+
+    @objc private func showHistory(_ sender: Any) { currentBrowser?.openAddress("else:history") }
+
+    private func appendPages(_ pages: SavedPages, to menu: NSMenu) {
+        menu.addItem(.separator())
+        if pages.readError != nil {
+            menu.addItem(withTitle: "Couldn’t read \(menu.title)", action: nil, keyEquivalent: "").isEnabled = false
+        }
+        for page in pages.entries where SavedPages.webPage(page.address) {
+            let title = page.title.isEmpty ? page.address : page.title
+            let item = menu.addItem(withTitle: String(title.prefix(90)), action: #selector(openSaved), keyEquivalent: "")
+            item.target = self
+            item.representedObject = page.address
+            item.toolTip = page.address
+        }
+    }
+
+    @objc private func openSaved(_ item: NSMenuItem) {
+        if let address = item.representedObject as? String { currentBrowser?.openAddress(address) }
+    }
+
+    @objc private func showRSS(_ sender: Any) { currentBrowser?.openAddress("else:rss") }
+
+    @objc private func showFavourites(_ sender: Any) { currentBrowser?.showFavourites() }
+
+    @objc private func toggleBookmark(_ sender: Any) { currentBrowser?.toggleFavourite() }
+}

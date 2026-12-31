@@ -78,3 +78,39 @@ extension Browser {
         navigate("reload")
     }
 }
+
+extension Application {
+    func toggleFavourite(in browser: Browser) {
+        guard browser.canFavourite else { return }
+        let address = browser.displayedURL
+        if !browser.isSaved, let url = URL(string: address),
+            browser.formNavigation || url.query != nil || url.fragment != nil {
+            let alert = NSAlert()
+            alert.messageText = "Save this full address?"
+            alert.informativeText = browser.document.feed != nil ? "This feed address may contain access tokens. Else saves it on this Mac and checks it automatically only if you enable scheduled refresh." : "The address or page title may contain personal information or access tokens. Favourites are saved on this Mac."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: browser.favouriteAction)
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        guard browser.canFavourite, browser.displayedURL == address else { return }
+        if let feed = browser.document.feed {
+            changeSubscription(address, feed: feed, in: browser)
+            return
+        }
+        changeFavourite(.init(title: browser.window.title, address: address), in: browser)
+    }
+
+    func changeFavourite(_ entry: SavedPages.Entry, in browser: Browser) {
+        do {
+            try bookmarks.toggle(entry)
+            for tab in browsers {
+                tab.updateFavourite()
+                if tab.displayedURL == "else:favourites" { tab.refreshLibrary() }
+            }
+            if browser.displayedURL != "else:favourites" {
+                browser.showResult(bookmarks.contains(entry.address) ? "Added to Favourites" : "Removed from Favourites",
+                                   pageTitle(entry.title), temporary: true)
+            }
+        } catch { browser.showResult("Couldn’t save favourites", error.localizedDescription) }
+    }
+}
