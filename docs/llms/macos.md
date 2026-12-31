@@ -124,7 +124,11 @@ Use Privacy → Clear Cookies to remove saved and in-memory cookies. Turning off
 
 ### Local bug reports
 
-Click the bug in the toolbar to write an optional note. Choose **Save Report** to save your selections immediately on this Mac. Nothing is uploaded. Clear Browsing Data leaves saved reports in place.
+Click the bug in the toolbar, choose **Help → Report a Bug…** or type `!bug`.
+
+In packaged builds, **Copy Details** copies the Else version and build, macOS version and CPU architecture. **Open GitHub Issues** opens a blank issue in your default browser. Else saves no report and sends no details. GitHub issues are public, so leave out personal information.
+
+In local development builds, you can write an optional note. Choose **Save Report** to save your selections immediately on this Mac. Nothing is uploaded. Clear Browsing Data leaves saved reports in place.
 
 **Standard** reports include the note, app version, build, Git revision and local change flag when available, macOS version, architecture, app uptime and memory use, viewport, zoom, scale, JavaScript setting and renderer startup status. They use event types and relative timings for up to 200 recent events on this page. They omit addresses, element names, pointer coordinates, raw errors, console text and screenshots unless you put those details in your note.
 
@@ -141,10 +145,8 @@ Review these details for private information before sharing either file.
 Local development builds (`make run` and `make mac`) save reports in the checkout’s ignored `log/` directory. Continuous activity logging is off by default. Use `make run-log` to build and launch with logging enabled. This build writes `activity.log` as you browse outside private windows, even if you never save a report. It includes interaction details across pages and, while “Trace browser API access in Console” is on, console messages. With API tracing on, regular tabs also log HTTP status, protocol when available, media type, cache use, cookie counts and script activity. The last 32 redacted HTML and JavaScript excerpts rotate through `log/responses/`. Each comes from at most the first 128 KiB read for a document, frame, classic script or module. The log distinguishes the literal phrase “Access is temporarily restricted” in source from its presence in HTML text before scripts run. Snapshots mask arbitrary text, attribute values, script identifiers and data. They are diagnostic text files, unsuitable for replay. Selecting Standard does not change this developer log.
 
 - Use `make run` to rebuild with logging off. Reopening the same app with `make open-mac` keeps its build setting. Existing log files are retained.
-- `BUG_REPORTS` selects the directory for reports and any enabled log. Set it to an absolute path or leave it empty (`BUG_REPORTS=`) to use the app’s own folder.
-- `make package-mac` defaults to the app’s own folder with continuous logging off.
-
-The sandboxed app’s own folder is `~/Library/Containers/com.elsebrowser.Else/Data/Library/Application Support/Else/BugReports/`.
+- Set `BUG_REPORTS` to an absolute path for developer reports or use `BUG_REPORTS=` to try the public dialog.
+- `make package-mac` defaults to the public dialog with continuous logging off.
 
 ### Downloads
 

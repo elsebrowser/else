@@ -40,6 +40,13 @@ struct BugReport: Codable, Equatable {
         let macOS: String
         let architecture: String
 
+        var publicDetails: String {
+            var version = "Else"
+            if let appVersion { version += " \(appVersion)" }
+            if let buildNumber { version += " (\(buildNumber))" }
+            return "\(version)\nmacOS \(macOS)\n\(architecture)"
+        }
+
         init(info: [String: Any]) {
             appVersion = info["CFBundleShortVersionString"] as? String
             buildNumber = info["CFBundleVersion"] as? String
@@ -61,10 +68,8 @@ struct BugReport: Codable, Equatable {
         let date: Date
     }
 
-    // A local build names a folder in its project. Others use the app's own.
-    static let directory = (Bundle.main.object(forInfoDictionaryKey: "ElseBugReports") as? String)
+    static let developerDirectory = (Bundle.main.object(forInfoDictionaryKey: "ElseBugReports") as? String)
         .map { URL(fileURLWithPath: $0, isDirectory: true) }
-        ?? URL.applicationSupportDirectory.appendingPathComponent("Else/BugReports")
 
     struct Files {
         let name = UUID().uuidString
@@ -81,7 +86,7 @@ struct BugReport: Codable, Equatable {
             json = try encoder.encode(copy)
         }
 
-        func save(in directory: URL = BugReport.directory) throws {
+        func save(in directory: URL) throws {
             let files = FileManager.default
             try files.createDirectory(at: directory, withIntermediateDirectories: true,
                                       attributes: [.posixPermissions: 0o700])
@@ -167,6 +172,10 @@ extension Browser {
     @objc func reportBug() {
         suggestions.dismiss()
         Task { @MainActor in
+            guard let directory = BugReport.developerDirectory else {
+                await showPublicBugReport()
+                return
+            }
             let source = generation
             let form = ReportForm(address: currentURL, isPrivate: isPrivate)
             while await form.edit(in: window) {
@@ -196,7 +205,7 @@ extension Browser {
                         continue
                     }
                     let picture = options.screenshot ? try scroll.contentView.picture() : nil
-                    try BugReport.Files(report, picture: picture).save()
+                    try BugReport.Files(report, picture: picture).save(in: directory)
                     status.stringValue = "Bug report saved on this Mac"
                     return
                 } catch {

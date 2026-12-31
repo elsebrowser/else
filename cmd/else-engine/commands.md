@@ -8,6 +8,10 @@ complete its name or **Escape** to dismiss the suggestions.
 
 Open the offline Else manual in a new tab. Choose a topic in the sidebar. Type `else:commands` for this command reference.
 
+## !bug
+
+Open **Help → Report a Bug…**. The bug button in the toolbar opens the same dialog.
+
 ## !cert
 
 Show the current page’s HTTPS certificate, including its issuer, validity dates and SHA-256 fingerprint. Clicking the lock in the address bar opens the same panel.

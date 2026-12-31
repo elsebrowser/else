@@ -91,3 +91,34 @@ final class ReportForm: NSObject {
         await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 }
+
+extension Browser {
+    func showPublicBugReport() async {
+        let alert = NSAlert()
+        alert.messageText = "Report a Bug"
+        alert.icon = NSImage(systemSymbolName: "ant", accessibilityDescription: nil)
+        alert.informativeText = """
+        Describe what you did, what you expected and what happened. GitHub issues are public. Leave out personal information.
+
+        Else doesn’t save a report or send these details to GitHub.
+
+        \(appEnvironment.publicDetails)
+        """
+        alert.accessoryView = NSButton(title: "Copy Details", target: self, action: #selector(copyBugDetails(_:)))
+        alert.addButton(withTitle: "Open GitHub Issues")
+        alert.addButton(withTitle: "Cancel")
+        guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
+        let url = URL(string: "https://github.com/elsebrowser/else/issues/new")!
+        if !NSWorkspace.shared.open(url) {
+            showResult("Couldn’t open GitHub Issues", url.absoluteString)
+        }
+    }
+
+    @objc private func copyBugDetails(_ sender: NSButton) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        if board.setString(appEnvironment.publicDetails, forType: .string) {
+            sender.title = "Copied"
+        }
+    }
+}

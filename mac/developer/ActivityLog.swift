@@ -30,7 +30,9 @@ final class ActivityLog {
     }
 
     static let local = Bundle.main.object(forInfoDictionaryKey: "ElseActivityLog") as? Bool == true
-        ? BugReport.directory.appendingPathComponent("activity.log") : nil
+        ? logDirectory.appendingPathComponent("activity.log") : nil
+    private static let logDirectory = BugReport.developerDirectory
+        ?? URL.applicationSupportDirectory.appendingPathComponent("Else/BugReports")
 
     func reset() {
         events.removeAll()

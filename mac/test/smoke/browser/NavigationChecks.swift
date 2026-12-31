@@ -216,11 +216,14 @@ extension Smoke {
         let app = Application(directory: directory, defaults: defaults) { NavigationPeer() }
         let previous = NSApp.mainMenu
         let windows = NSApp.windowsMenu
+        let help = NSApp.helpMenu
         app.installMenus()
+        precondition(NSApp.helpMenu?.item(withTitle: "Report a Bug…")?.action == #selector(Browser.reportBug))
         defer {
             for tab in app.browsers { tab.window.close() }
             NSApp.mainMenu = previous
             NSApp.windowsMenu = windows
+            NSApp.helpMenu = help
             try? FileManager.default.removeItem(at: directory)
         }
         let browser = app.makeBrowser()

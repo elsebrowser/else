@@ -112,6 +112,7 @@ extension Smoke {
         let info: [String: Any] = ["CFBundleShortVersionString": "0.2", "CFBundleVersion": "17",
                                    "ElseGitCommit": "abcd1234", "ElseGitDirty": true]
         let environment = BugReport.Environment(info: info)
+        precondition(environment.publicDetails == "Else 0.2 (17)\nmacOS \(environment.macOS)\n\(environment.architecture)")
         precondition(environment.appVersion == "0.2" && environment.buildNumber == "17")
         precondition(environment.gitCommit == "abcd1234" && environment.gitDirty == true)
         precondition(!environment.macOS.isEmpty && !environment.architecture.isEmpty)

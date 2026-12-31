@@ -379,7 +379,7 @@ extension Smoke {
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
-        precondition(editor.string == "!cert" && list.superview == nil && !browser.loading)
+        precondition(editor.string == "!bug" && list.superview == nil && !browser.loading)
         type("!se")
         editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
         precondition(editor.string == "!settings")

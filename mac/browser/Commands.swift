@@ -1,7 +1,7 @@
 import AppKit
 
 enum BrowserCommand: String, CaseIterable {
-    case help, cert, cookies, count, favourites, history, images, links, network, remind, rss, settings, tabs
+    case help, bug, cert, cookies, count, favourites, history, images, links, network, remind, rss, settings, tabs
 
     static let displayOrder = [BrowserCommand.help] + allCases.filter { $0 != .help }.sorted { $0.rawValue < $1.rawValue }
 
@@ -10,6 +10,7 @@ enum BrowserCommand: String, CaseIterable {
     var summary: String {
         switch self {
         case .help: "Open the Else manual"
+        case .bug: "Report a bug"
         case .cert: "Show the page certificate"
         case .cookies: "Manage cookies"
         case .count: "Count paragraphs, words and letters"
@@ -27,7 +28,7 @@ enum BrowserCommand: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .help, .cert, .cookies, .favourites, .history, .images, .rss, .settings: "\(name) — \(summary)."
+        case .help, .bug, .cert, .cookies, .favourites, .history, .images, .rss, .settings: "\(name) — \(summary)."
         case .count: "\(name) — \(summary) for the selection or page."
         case .remind: "Try !remind 2h Read this or !remind to see pending reminders."
         case .network: "\(name) [filter] — \(summary)."
@@ -114,6 +115,8 @@ extension Browser {
         let view = (scroll.documentView as? PageView).flatMap { $0.isHidden ? nil : $0 }
         let plain = scroll.documentView as? NSTextView
         switch command {
+        case .bug:
+            reportBug()
         case .cert:
             showCertificate()
         case .cookies, .settings:

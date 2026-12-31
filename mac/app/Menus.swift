@@ -44,6 +44,7 @@ extension Application {
                     ("Move Tab to New Window", "moveTabToNewWindow:", ""),
                 ]
             ),
+            ("Help", [("Report a Bug…", "reportBug", "")]),
         ] {
             let submenu = NSMenu(title: name)
             menu.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = submenu
@@ -59,6 +60,7 @@ extension Application {
                 submenu.addItem(.separator())
             }
             if name == "Window" { NSApp.windowsMenu = submenu }
+            if name == "Help" { NSApp.helpMenu = submenu }
             for (title, action, key) in entries {
                 let item = submenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
                 if action == "newTab:" || action == "newWindow:" { item.target = self }
@@ -87,7 +89,7 @@ extension Application {
                     }
                     submenu.addItem(.separator())
                 }
-                if name == "Go" || name == "View" { commands.append(item) }
+                if name == "Go" || name == "View" || name == "Help" { commands.append(item) }
             }
         }
         NSApp.mainMenu = menu
