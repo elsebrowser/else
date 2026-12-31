@@ -198,9 +198,9 @@ func (g *groups) enter(c *Canvas, group *paint.Group, origin image.Point, factor
 		}
 	}
 	over := under
-	if size := area.Dx() * area.Dy(); g.storage+size <= maxGroupStorage {
+	if area.Empty() || fitsPixels(area.Size(), maxGroupStorage-g.storage) {
 		over = &Canvas{g.surface(area)}
-		g.storage += size
+		g.storage += len(over.Image.Pix) / 4
 		if group.Through {
 			for y := area.Min.Y; y < area.Max.Y; y++ {
 				copy(row(over.Image, area, y), row(under.Image, area, y))
@@ -225,6 +225,9 @@ func (g *groups) surface(area image.Rectangle) *image.RGBA {
 type rgbaBuffer []byte
 
 func (buf *rgbaBuffer) surface(area image.Rectangle) *image.RGBA {
+	if area.Empty() || !fitsPixels(area.Size(), math.MaxInt/4) {
+		return &image.RGBA{}
+	}
 	size := 4 * area.Dx() * area.Dy()
 	if size > 16<<20 {
 		return image.NewRGBA(area)
@@ -245,8 +248,7 @@ func (g *groups) leave() {
 	if top.over == top.under {
 		return
 	}
-	area := top.over.Image.Rect
-	g.storage -= area.Dx() * area.Dy()
+	g.storage -= len(top.over.Image.Pix) / 4
 	if top.soft != nil {
 		blur.Enlarge(top.over.Image, top.area, top.soft.small, top.soft.n, top.origin)
 	} else if len(top.Filters) > 0 {

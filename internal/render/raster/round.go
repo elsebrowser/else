@@ -84,6 +84,9 @@ func (a *alphaBuffer) round(clip *paint.RoundClip, area image.Rectangle, origin 
 		return a.mask(r, b, area)
 	}
 	out := a.resize(area)
+	if out.Rect.Empty() {
+		return out
+	}
 	w, h := float64(clip.Bounds.Dx()), float64(clip.Bounds.Dy())
 	r := corners(clip.Corners).fit(image.Rectangle{Max: clip.Bounds.Size()})
 	const steps = 16 // lines in a quarter turn

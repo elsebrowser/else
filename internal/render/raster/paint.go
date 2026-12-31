@@ -16,6 +16,11 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
+// fitsPixels checks the budget before multiplying the dimensions.
+func fitsPixels(size image.Point, remaining int) bool {
+	return size.X > 0 && size.Y > 0 && size.X <= remaining/size.Y
+}
+
 // Painter belongs to one worker. A retained list is immutable for its lifetime.
 type Painter struct {
 	background     tileBackground
@@ -93,7 +98,7 @@ func (p *Painter) paint(ctx context.Context, list *paint.List, region image.Rect
 	origin := point(region.Min)
 	size := point(region.Max).Sub(origin)
 	// Bound the output allocation to 128 MiB. Tall pages can be painted in tiles.
-	if size.X <= 0 || size.Y <= 0 || size.X > (32<<20)/size.Y {
+	if !fitsPixels(size, 32<<20) {
 		return nil, fmt.Errorf("paint region exceeds 32 megapixels")
 	}
 
@@ -199,7 +204,7 @@ func (p *Painter) paintTile(ctx context.Context, c *Canvas, region image.Rectang
 		if expanded != region {
 			start := scaledPoint(expanded.Min, factor)
 			dimensions := scaledPoint(expanded.Max, factor).Sub(start)
-			if dimensions.X <= (32<<20)/dimensions.Y {
+			if fitsPixels(dimensions, 32<<20) {
 				temp := &Canvas{p.expanded.surface(image.Rectangle{Max: dimensions})}
 				p.replay(ctx, temp, expanded, start, factor)
 				bounds := c.Image.Bounds()

@@ -6,19 +6,27 @@ import (
 	"math"
 )
 
+// A record has a fixed header, four bytes per position and the text itself.
+// Check each part against the remaining space before computing its size.
+func geometryRecordFits(remaining, positions, text uint64) bool {
+	return remaining >= 32 && text <= remaining-32 && positions <= (remaining-32-text)/4
+}
+
 // Little-endian run, link and cursor counts followed by text runs, link
 // fragments and then cursor areas.
 // Each record has four signed bounds and four unsigned fields (group, flags,
 // UTF-8 byte count, end count), signed x positions per UTF-16 unit, then unpadded text.
 func EncodeGeometry(runs, links, cursors []Run) ([]byte, error) {
 	groups := [...][]Run{runs, links, cursors}
+	limit := min(uint64(math.MaxUint32), uint64(math.MaxInt))
 	size := uint64(12)
 	for _, group := range groups {
 		for _, r := range group {
-			size += 32 + 4*uint64(len(r.Ends)) + uint64(len(r.Text))
-			if size > math.MaxUint32 || size > math.MaxInt {
+			positions, text := uint64(len(r.Ends)), uint64(len(r.Text))
+			if !geometryRecordFits(limit-size, positions, text) {
 				return nil, errors.New("layout geometry too large")
 			}
+			size += 32 + 4*positions + text
 		}
 	}
 	data := make([]byte, 0, size)

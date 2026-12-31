@@ -53,7 +53,7 @@ func (c *Canvas) backdrop(ctx context.Context, b image.Rectangle, filter *paint.
 		pad = 0
 	}
 	padded := area.Inset(-pad)
-	if padded.Dx() > maxGroupStorage/padded.Dy() {
+	if !fitsPixels(padded.Size(), maxGroupStorage) {
 		return
 	}
 	over := &Canvas{image.NewRGBA(padded)}

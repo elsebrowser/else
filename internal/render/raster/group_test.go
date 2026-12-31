@@ -202,3 +202,25 @@ func TestBlurKeptBetweenFrames(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupRemainingPixels(t *testing.T) {
+	b := image.Rect(0, 0, 4, 3)
+	c := &Canvas{Image: image.NewRGBA(b)}
+	group := &paint.Group{Alpha: 1}
+	for _, left := range []int{0, 11, 12, 13} {
+		used := maxGroupStorage - left
+		g := groups{storage: used, bounds: map[*paint.Group]image.Rectangle{group: b}}
+		over := g.enter(c, group, image.Point{}, 1)
+		want := used
+		if left >= 12 {
+			want += 12
+		}
+		if (over != c) != (left >= 12) || g.storage != want {
+			t.Fatalf("%d pixels left: separate layer %t, storage %d", left, over != c, g.storage)
+		}
+		g.leave()
+		if g.storage != used {
+			t.Errorf("storage after release = %d, want %d", g.storage, used)
+		}
+	}
+}

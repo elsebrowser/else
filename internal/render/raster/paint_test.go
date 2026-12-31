@@ -3,6 +3,7 @@ package raster
 import (
 	"image"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/elsebrowser/else/internal/css/colour"
@@ -147,5 +148,38 @@ func TestBackdropGradientMask(t *testing.T) {
 		if d := int(c.Image.RGBAAt(x, 0).R) - want; d < -1 || d > 1 {
 			t.Fatal(x, d)
 		}
+	}
+}
+
+func TestPixelBudgets(t *testing.T) {
+	for _, tc := range []struct {
+		x, y, limit int
+		want        bool
+	}{
+		{500, 2000, 1000000, true}, {501, 2000, 1000000, false},
+		{0, 1, 10, false}, {1, 0, 10, false}, {-1, 1, 10, false}, {1, 1, -1, false},
+		{math.MaxInt, 1, math.MaxInt, true}, {math.MaxInt, 2, math.MaxInt, false},
+	} {
+		if got := fitsPixels(image.Pt(tc.x, tc.y), tc.limit); got != tc.want {
+			t.Errorf("%dx%d with %d pixels left: got %t, want %t", tc.x, tc.y, tc.limit, got, tc.want)
+		}
+	}
+}
+
+func TestScratchBufferSizes(t *testing.T) {
+	var rgba rgbaBuffer
+	var alpha alphaBuffer
+	if got := rgba.surface(image.Rect(0, 0, math.MaxInt/4+1, 1)); !got.Rect.Empty() || len(got.Pix) != 0 {
+		t.Fatal("unrepresentable RGBA byte count accepted")
+	}
+	if got := alpha.mask(corners{}, image.Rect(0, 0, 1, 1), image.Rect(0, 0, math.MaxInt, 2)); !got.Rect.Empty() || len(got.Pix) != 0 {
+		t.Fatal("unrepresentable alpha byte count accepted")
+	}
+	b := image.Rect(-2, 3, 2, 6)
+	if got := rgba.surface(b); got.Rect != b || len(got.Pix) != 48 || got.Stride != 16 {
+		t.Fatal("incorrect RGBA layout")
+	}
+	if got := alpha.resize(b); got.Rect != b || len(got.Pix) != 12 || got.Stride != 4 {
+		t.Fatal("incorrect alpha layout")
 	}
 }

@@ -66,7 +66,7 @@ func (p *Painter) soften(ctx context.Context, group *paint.Group, factor float64
 	s := &softCopy{inside: p.groups.inside[group], sigma: group.Filters[0].Blur * factor, factor: factor}
 	s.n = blur.CellSize(s.sigma)
 	area := image.Rectangle{Min: scaledPoint(s.inside.Min, factor), Max: scaledPoint(s.inside.Max, factor)}
-	if s.n == 1 || area.Empty() || area.Dx() > maxSoftSource/area.Dy() {
+	if s.n == 1 || area.Empty() || !fitsPixels(area.Size(), maxSoftSource) {
 		return nil
 	}
 	for _, i := range members {

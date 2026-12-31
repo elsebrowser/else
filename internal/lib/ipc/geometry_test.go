@@ -33,3 +33,21 @@ func TestGeometryWireBytes(t *testing.T) {
 		t.Fatal("silently truncated text position")
 	}
 }
+
+func TestGeometryRecordFits(t *testing.T) {
+	for _, tc := range []struct {
+		remaining, positions, text uint64
+		want                       bool
+	}{
+		{31, 0, 0, false}, {32, 0, 0, true},
+		{49, 3, 5, true}, {48, 3, 5, false},
+		{32, 0, 1, false},
+		{math.MaxUint32, 0, math.MaxUint32 - 32, true},
+		{math.MaxUint32, math.MaxInt, 0, false},
+		{math.MaxUint32, 0, math.MaxInt, false},
+	} {
+		if got := geometryRecordFits(tc.remaining, tc.positions, tc.text); got != tc.want {
+			t.Errorf("geometryRecordFits(%d, %d, %d) = %t, want %t", tc.remaining, tc.positions, tc.text, got, tc.want)
+		}
+	}
+}

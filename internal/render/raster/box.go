@@ -29,6 +29,9 @@ type alphaBuffer struct{ image.Alpha }
 const maxMaskStorage = 1 << 20
 
 func (a *alphaBuffer) resize(area image.Rectangle) *image.Alpha {
+	if area.Empty() || !fitsPixels(area.Size(), math.MaxInt) {
+		return &image.Alpha{}
+	}
 	n := area.Dx() * area.Dy()
 	if n > maxMaskStorage {
 		return image.NewAlpha(area)
@@ -77,7 +80,7 @@ func (r corners) expand(d int, b image.Rectangle) corners {
 func (a *alphaBuffer) mask(r corners, b, area image.Rectangle) *image.Alpha {
 	m := a.resize(area)
 	clear(m.Pix)
-	if b.Empty() {
+	if m.Rect.Empty() || b.Empty() {
 		return m
 	}
 	visible := b.Intersect(area)
@@ -326,6 +329,9 @@ func (c boxPainter) shadowRegion(b image.Rectangle, r corners, sh paint.Shadow, 
 		for x := region.Min.X; x < region.Max.X; x += 1024 {
 			dst := image.Rect(x, y, min(x+1024, region.Max.X), min(y+1024, region.Max.Y))
 			mask := c.shadowMask(silhouette, shape, dst, kernel)
+			if mask.Rect.Empty() {
+				continue
+			}
 			overlap := dst.Intersect(b)
 			if !overlap.Empty() {
 				cut := c.work.mask(r, b, overlap)
@@ -366,11 +372,17 @@ func (c *maskBuffers) shadowMask(r corners, shape, dst image.Rectangle, kernel b
 	// A second mask is only worthwhile for a substantial reduction.
 	if small.Dx()*small.Dy()*2 > dst.Dx()*dst.Dy() {
 		mask := c.shape.mask(r, shape, dst.Inset(-halo))
+		if mask.Rect.Empty() {
+			return mask
+		}
 		kernel.AlphaWithScratch(mask, c.work.resize(mask.Rect).Pix)
 		return mask
 	}
 	shape.Max = shape.Max.Sub(skip)
 	mask := c.shape.mask(r, shape, small.Inset(-halo))
+	if mask.Rect.Empty() {
+		return mask
+	}
 	kernel.AlphaWithScratch(mask, c.work.resize(mask.Rect).Pix)
 	out := c.expanded.resize(dst)
 	for y := dst.Min.Y; y < dst.Max.Y; y++ {

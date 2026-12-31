@@ -84,7 +84,7 @@ func (c *vectorCache) sample(img image.Image, src image.Rectangle, as svg.Drawin
 func (c *vectorCache) draw(v *svg.Scalable, as svg.Drawing) *image.RGBA {
 	key, size := vectorKey{v, as}, as.Pixels
 	r, found := c.images[key]
-	if !found && len(c.images) < 32 && c.pixels+size.X*size.Y <= 1<<22 {
+	if !found && len(c.images) < 32 && fitsPixels(size, (1<<22)-c.pixels) {
 		if c.images == nil {
 			c.images = make(map[vectorKey]*image.RGBA)
 		}
