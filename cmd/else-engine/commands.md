@@ -71,6 +71,10 @@ Use `!remind` to see or cancel pending reminders.
 macOS stores the full address with the local notification. Else asks before
 saving a private page or an address containing a query or fragment.
 
+## !rss
+
+Open `about:rss` to read saved feeds, filter unread articles or import and export subscriptions as OPML. Open an RSS or Atom feed directly or choose **RSS** in a site’s format menu. In the feed view, click the star or press **⌘D** to subscribe or unsubscribe.
+
 ## !settings
 
 Open `about:settings` in a new tab to manage history, session restoration,

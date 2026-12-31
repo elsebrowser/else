@@ -183,6 +183,7 @@ extension Browser {
                 metrics.update = ProcessInfo.processInfo.systemUptime - updateStart
                 if request.initial && displayedSettings != nil { refreshSettings() }
                 if request.initial && displayedLibrary != nil { refreshLibrary() }
+                if request.initial && displayedRSS != nil { refreshRSS() }
                 if request.initial || displayed == -1 {
                     panel?.pageChanged()
                 } else if !request.pixelsOnly {

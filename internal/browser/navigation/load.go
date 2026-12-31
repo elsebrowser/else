@@ -66,7 +66,7 @@ func (l *Loader) Load(ctx context.Context, address string, form *document.Page, 
 	var err error
 	if l.Remote != nil && address == "about:commands" {
 		doc = content.Document{URL: &url.URL{Scheme: "about", Opaque: "commands"}, MediaType: "text/markdown"}
-	} else if l.Remote != nil && (weburl.IsHelpPage(address) || address == "about:welcome" || address == "about:else" || address == "about:settings" || address == "about:favourites" || address == "about:history") {
+	} else if l.Remote != nil && (weburl.IsHelpPage(address) || address == "about:welcome" || address == "about:else" || address == "about:settings" || address == "about:favourites" || address == "about:rss" || address == "about:history") {
 		doc = content.Document{URL: &url.URL{Scheme: "about", Opaque: strings.TrimPrefix(address, "about:")}, MediaType: "text/html"}
 	} else if next.FromForm {
 		// History stores the final address only. Never replay a POST.
@@ -165,6 +165,9 @@ func (l *Loader) Prepare(ctx context.Context, doc content.Document, next *Respon
 func (l *Loader) parse(ctx context.Context, doc content.Document) (document.Page, error) {
 	page := document.Page{URL: doc.URL, BaseURL: doc.URL}
 	var err error
+	if content.FeedType(doc.MediaType) {
+		return reader.FeedPage(doc, nil)
+	}
 	switch doc.MediaType {
 	case "text/html":
 		media.WarmImages(doc.Body)

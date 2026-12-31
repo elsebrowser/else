@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>RSS feeds</title>
+<style>
+main { max-width:760px; margin:0 auto; padding:32px 24px }
+h1 { margin:0 0 16px }
+nav { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+select { max-width:100%; width:320px; font-size:15px }
+button { padding:6px 12px; font-size:14px; overflow-wrap:anywhere }
+article { border-top:1px solid #d9dce0; padding:20px 0 }
+article p { font:18px/1.6 serif; white-space:pre-wrap; overflow-wrap:anywhere }
+h2 { margin:6px 0; font-size:23px; overflow-wrap:anywhere }
+a { color:#24598d; text-decoration:none }
+a:hover { text-decoration:underline }
+small, .read a { color:#646b76 }
+</style>
+<main>
+<h1>RSS feeds</h1>
+{{if .Failed}}<p>Couldn’t read saved feeds.</p>{{else}}
+<nav>
+<button type="button" name="import">Import OPML</button>
+{{if .Feeds}}
+<button type="button" name="export">Export OPML</button>
+{{if .Refreshing}}Updating…{{else}}<button type="button" name="refresh">Refresh</button>{{end}}
+{{end}}
+</nav>
+{{if .Feeds}}
+<nav>
+<select name="feeds" aria-label="Choose a feed">
+<option>All feeds</option>
+{{range $i,$name := .Feeds}}<option {{if eq $i $.SelectedIndex}}selected{{end}}>{{$name}}</option>{{end}}
+</select>
+</nav>
+<h2>{{if .Selected}}{{.Selected}}{{else}}All feeds{{end}} · {{if .Unread}}Unread{{else}}All articles{{end}}</h2>
+<nav>
+<button type="button" name="filter">{{if .Unread}}Show all articles{{else}}Show unread{{end}}</button>
+{{if .Selected}}<button type="button" name="open">Open feed</button><button type="button" name="remove">Unsubscribe</button>{{end}}
+</nav>
+{{range $i,$item := .Rows}}
+<article{{if .Read}} class="read"{{end}}>
+<small>{{.Source}}{{if .Date}} · {{.Date}}{{end}}{{if not .Read}} · Unread{{end}}</small>
+<h2>{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
+<p>{{.Text}}</p>
+<button type="button" name="read-{{$i}}">{{if .Read}}Mark unread{{else}}Mark as read{{end}}</button>
+</article>
+{{else}}<p>{{if .Unread}}No unread articles.{{else}}No articles yet. Refresh to check for new articles.{{end}}</p>{{end}}
+<nav>
+{{if .Previous}}<button type="button" name="previous">Newer</button>{{end}}
+{{if .Next}}<button type="button" name="next">Older</button>{{end}}
+</nav>
+{{else}}
+<p>Open an RSS or Atom feed and click the star to subscribe. On pages that advertise a feed, choose RSS in the format menu.</p>
+{{end}}
+{{end}}
+</main>

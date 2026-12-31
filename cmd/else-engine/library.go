@@ -24,3 +24,17 @@ func libraryPage(state *ipc.LibraryPage, history bool) ([]byte, error) {
 	}{state, history})
 	return page.Bytes(), err
 }
+
+//go:embed rss.html
+var rssHTML string
+
+var rssTemplate = template.Must(template.New("rss").Parse(builtinStyles(rssHTML)))
+
+func rssPage(state *ipc.RSSPage) ([]byte, error) {
+	if state == nil {
+		state = &ipc.RSSPage{}
+	}
+	var out bytes.Buffer
+	err := rssTemplate.Execute(&out, state)
+	return out.Bytes(), err
+}

@@ -80,6 +80,7 @@ struct Request: Encodable, Equatable, Sendable {
         let previous, next, failed: Bool
         let rows: [SavedPages.Entry]
     }
+    var rss: RSSPage?
     var history: LibraryPage?
     var favourites: LibraryPage?
     var settings: Settings?
@@ -284,6 +285,8 @@ struct Frame: Decodable, Sendable {
     var libraryStats: LibraryStats?
     var rendererStartup: RendererStartup?
     var motion: FrameChange?
+    var feed: Feed?
+    var feedURL: String?
     var formats: [String]?
     var scrollers: [ScrollBox]?
     var cookieChanges: [StoredCookie]?

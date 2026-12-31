@@ -224,6 +224,8 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 		builtIn, err = settingsPage(m.Request)
 	case "about:favourites":
 		builtIn, err = libraryPage(m.Request.Favourites, false)
+	case "about:rss":
+		builtIn, err = rssPage(m.Request.RSS)
 	case "about:history":
 		builtIn, err = libraryPage(m.Request.History, true)
 	}
@@ -244,6 +246,14 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 		m.Media = "text/markdown"
 	}
 	switch m.Media {
+	default:
+		if !content.FeedType(m.Media) {
+			return errors.New("invalid document type")
+		}
+		page, err = reader.FeedPage(content.Document{URL: u, Body: body}, m.Request.ReaderCSS)
+		if err != nil {
+			return err
+		}
 	case "text/html":
 		if !m.Request.DisableDomainBlocking && builtIn == nil && len(body) > 0 {
 			go graphics.WarmCosmeticRules(u)
@@ -281,8 +291,6 @@ code { background:#e6e8ed; padding:2px 5px }`)
 	case "text/plain":
 		page.Body = []document.Block{{Text: document.PlainText(body), Preformatted: true}}
 	case "":
-	default:
-		return errors.New("invalid document type")
 	}
 	page.Source, page.MediaType, page.BodyBytes = body, m.Media, len(body)
 	if m.Request.Format == "TXT" {
@@ -293,7 +301,7 @@ code { background:#e6e8ed; padding:2px 5px }`)
 	}
 	e.timing.Parse = time.Since(start)
 	start = time.Now()
-	if builtIn != nil || m.Search != nil || synthesise {
+	if builtIn != nil || m.Search != nil || synthesise || page.Feed != nil {
 		e.prepared, err = graphics.PrepareOffline(context.Background(), &page, pageDisplay(*m.Request))
 	} else {
 		var filter graphics.MediaFilter
@@ -367,6 +375,19 @@ func renderDocument(p rendererpipe.Pipe) error {
 				return errors.New("missing document")
 			}
 
+			if r.Type == "rss" {
+				u, err := url.Parse(m.URL)
+				if err != nil {
+					return err
+				}
+				h := event{Type: "rss", RequestID: r.RequestID}
+				h.Feed, err = reader.ParseFeed(body, u)
+				if err != nil {
+					h = failure(r.RequestID, err)
+				}
+				reply.Event = &h
+				return p.Send(reply, nil)
+			}
 			loader.formats = m.Formats
 			if err := e.bind(m, body, loader); err != nil {
 				h := failure(r.RequestID, err)
@@ -426,6 +447,9 @@ func renderDocument(p rendererpipe.Pipe) error {
 			return loader.err
 		}
 		h.RequestID = r.RequestID
+		if serial == 1 {
+			h.Feed = e.prepared.Page.Feed
+		}
 		reply.Event = &h
 		reply.Note, loader.note = loader.note, ""
 		if r.Type == "layout" {

@@ -224,6 +224,7 @@ func (c *Client) fetch(ctx context.Context, method, address string, post *FormBo
 	if strings.HasSuffix(strings.ToLower(req.URL.Path), ".md") {
 		accept = "text/markdown, text/html, text/plain"
 	}
+	accept += ", application/rss+xml;q=0.8, application/atom+xml;q=0.8"
 	if c.OnDownload != nil || c.OfferDownloads {
 		accept += ", */*;q=0.1"
 	}

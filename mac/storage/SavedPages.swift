@@ -95,15 +95,14 @@ extension Application: NSMenuDelegate {
             return
         }
         let browser = currentBrowser
-        let address = browser?.displayedURL ?? ""
-        let saved = bookmarks.contains(address)
-        let toggle = menu.addItem(withTitle: saved ? "Remove from Favourites" : "Add to Favourites",
+        let toggle = menu.addItem(withTitle: browser?.favouriteAction ?? "Add to Favourites",
                                   action: #selector(toggleBookmark), keyEquivalent: "d")
         toggle.target = self
         toggle.isEnabled = browser?.canFavourite == true
         let show = menu.addItem(withTitle: "Show Favourites", action: #selector(showFavourites), keyEquivalent: "")
         show.target = self
         show.isEnabled = browser != nil
+        menu.addItem(withTitle: "Show RSS Feeds", action: #selector(showRSS), keyEquivalent: "").target = self
         appendPages(bookmarks, to: menu)
     }
 
@@ -136,7 +135,7 @@ extension Application: NSMenuDelegate {
         defer { refreshSettings() }
         let alert = NSAlert()
         alert.messageText = "Clear browsing data in all tabs?"
-        alert.informativeText = "This clears website settings, the saved session, crash recovery data, history, Back and Forward lists, saved and in-memory cookies, HTTP cache and JavaScript cache totals. Open windows and favourites will stay."
+        alert.informativeText = "This clears website settings, the saved session, crash recovery data, history, Back and Forward lists, saved and in-memory cookies, HTTP cache and JavaScript cache totals. Open windows, favourites and saved feeds will stay."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Clear Browsing Data")
         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -148,6 +147,10 @@ extension Application: NSMenuDelegate {
 
     func clearData(_ command: String, label: String) {
         if command == "clearData" { libraryTotals.clear() }
+        if command != "clearCookies" {
+            feedEngine?.close()
+            feedEngine = nil
+        }
         if command == "clearData" || command == "clearCookies" {
             do { try cookieStore.clear() }
             catch { NSAlert(error: error).runModal() }
@@ -224,6 +227,8 @@ extension Application: NSMenuDelegate {
         if let address = item.representedObject as? String { currentBrowser?.openAddress(address) }
     }
 
+    @objc private func showRSS(_ sender: Any) { currentBrowser?.openAddress("about:rss") }
+
     @objc private func showFavourites(_ sender: Any) { currentBrowser?.showFavourites() }
 
     @objc private func toggleBookmark(_ sender: Any) { currentBrowser?.toggleFavourite() }
@@ -231,16 +236,20 @@ extension Application: NSMenuDelegate {
     func toggleFavourite(in browser: Browser) {
         guard browser.canFavourite else { return }
         let address = browser.displayedURL
-        if !bookmarks.contains(address), let url = URL(string: address),
+        if !browser.isSaved, let url = URL(string: address),
             browser.formNavigation || url.query != nil || url.fragment != nil {
             let alert = NSAlert()
             alert.messageText = "Save this full address?"
-            alert.informativeText = "The address or page title may contain personal information or access tokens. Favourites are saved on this Mac."
+            alert.informativeText = browser.feed != nil ? "This feed address may contain access tokens. Else saves it on this Mac and checks it automatically." : "The address or page title may contain personal information or access tokens. Favourites are saved on this Mac."
             alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Add to Favourites")
+            alert.addButton(withTitle: browser.favouriteAction)
             guard alert.runModal() == .alertSecondButtonReturn else { return }
         }
         guard browser.canFavourite, browser.displayedURL == address else { return }
+        if let feed = browser.feed {
+            changeSubscription(address, feed: feed, in: browser)
+            return
+        }
         changeFavourite(.init(title: browser.window.title, address: address), in: browser)
     }
 

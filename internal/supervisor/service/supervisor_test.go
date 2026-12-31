@@ -911,7 +911,7 @@ func TestDownloadApproval(t *testing.T) {
 	}
 }
 
-// Back and forward supply all three local snapshots because the native app
+// Back and forward supply all local snapshots because the native app
 // doesn't know which document the supervisor will select.
 func TestLocalPageIsolation(t *testing.T) {
 	prior := worker.Open
@@ -920,8 +920,9 @@ func TestLocalPageIsolation(t *testing.T) {
 	req := ipc.Request{Type: "layout", Action: "back", Native: true, Width: 320, Scale: 1, Zoom: 1,
 		Settings:   &ipc.Settings{UserAgent: "private-setting"},
 		Favourites: &ipc.LibraryPage{Query: "private-favourite"},
+		RSS:        &ipc.RSSPage{Selected: "private-feed"},
 		History:    &ipc.LibraryPage{Query: "private-history"}}
-	for _, address := range []string{"about:settings", "about:favourites", "about:history", "about:welcome", "https://example.invalid/"} {
+	for _, address := range []string{"about:settings", "about:favourites", "about:history", "about:rss", "about:welcome", "https://example.invalid/"} {
 		t.Run(address, func(t *testing.T) {
 			u, _ := url.Parse(address)
 			doc := &content.Document{URL: u, MediaType: "text/html"}
@@ -944,6 +945,7 @@ func TestLocalPageIsolation(t *testing.T) {
 				r := m.Request
 				if (r.Settings != nil) != (serial == 1 && address == "about:settings") ||
 					(r.Favourites != nil) != (serial == 1 && address == "about:favourites") ||
+					(r.RSS != nil) != (serial == 1 && address == "about:rss") ||
 					(r.History != nil) != (serial == 1 && address == "about:history") ||
 					(m.ScriptAgent != "") != (serial == 1 && u.Scheme == "https") {
 					t.Fatalf("wrong local data or script permission on command %d", serial)

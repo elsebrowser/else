@@ -72,7 +72,52 @@ extension Smoke {
         browser.commandPanel?.dismiss()
     }
 
+    static func checkFeeds() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let app = Application(directory: directory) { SuggestionEngine() }
+        let browser = app.makeBrowser()
+        defer { browser.window.close() }
+        let url = "https://example.invalid/feed"
+        let article = Feed.Article(id: "a", title: "First", link: "https://example.invalid/a", text: "Body", date: 123)
+        let feed = Feed(title: "News & notes", items: [article])
+        browser.displayedURL = url
+        browser.currentURL = url
+        browser.feed = feed
+        browser.displayed = browser.generation
+        let star = browser.controls.bar.star
+        precondition(star.toolTip == "Subscribe to Feed (⌘D)")
+        star.performClick(nil)
+        precondition(star.toolTip == "Unsubscribe from Feed (⌘D)" && app.bookmarks.entries.isEmpty)
+        precondition(FeedStore(directory: directory).subscriptions.first?.feed == feed)
+        browser.submitAddress("!rss")
+        precondition(browser.currentURL == "about:rss")
+        browser.displayedURL = browser.currentURL
+        browser.feed = nil
+        browser.displayedRSS = browser.rssPage()
+        browser.displayed = browser.generation
+        browser.rssAction("read-0")
+        let reopened = FeedStore(directory: directory)
+        precondition(reopened.subscriptions.first?.read == ["a"])
+        let newer = Feed.Article(id: "b", title: "Second", link: "", text: "More", date: 456)
+        try reopened.change { $0[0].merge(Feed(title: feed.title, items: [newer, article])) }
+        var offset = 0
+        let unread = reopened.page(selection: nil, unread: true, offset: &offset)
+        precondition(unread.rows.map(\.id) == ["b"])
+        let imported = FeedStore(directory: directory.appendingPathComponent("imported"))
+        try imported.importOPML(reopened.opml())
+        try imported.importOPML(reopened.opml())
+        precondition(imported.subscriptions.count == 1 && imported.subscriptions[0].feed.title == feed.title)
+        precondition(imported.contains(url) && imported.subscriptions[0].feed.items.isEmpty)
+        browser.displayedURL = url
+        browser.feed = feed
+        browser.displayed = browser.generation
+        browser.toggleFavourite()
+        precondition(app.feeds.subscriptions.isEmpty && app.bookmarks.entries.isEmpty)
+    }
+
     static func checkFavourites() throws {
+        try checkFeeds()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let app = Application(directory: directory) { SuggestionEngine() }
         let browser = app.makeBrowser()

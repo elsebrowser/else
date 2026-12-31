@@ -1,7 +1,7 @@
 import AppKit
 
 enum BrowserCommand: String, CaseIterable {
-    case help, cert, cookies, count, favourites, history, images, links, network, remind, settings, tabs
+    case help, cert, cookies, count, favourites, history, images, links, network, remind, rss, settings, tabs
 
     static let displayOrder = [BrowserCommand.help] + allCases.filter { $0 != .help }.sorted { $0.rawValue < $1.rawValue }
 
@@ -14,6 +14,7 @@ enum BrowserCommand: String, CaseIterable {
         case .cookies: "Manage cookies"
         case .count: "Count paragraphs, words and letters"
         case .favourites: "Show saved sites"
+        case .rss: "Read saved feeds"
         case .settings: "Open settings"
         case .history: "Search browsing history"
         case .images: "Browse loaded images"
@@ -26,7 +27,7 @@ enum BrowserCommand: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .help, .cert, .cookies, .favourites, .history, .images, .settings: "\(name) — \(summary)."
+        case .help, .cert, .cookies, .favourites, .history, .images, .rss, .settings: "\(name) — \(summary)."
         case .count: "\(name) — \(summary) for the selection or page."
         case .remind: "Try !remind 2h Read this or !remind to see pending reminders."
         case .network: "\(name) [filter] — \(summary)."
@@ -117,6 +118,8 @@ extension Browser {
             showCertificate()
         case .cookies, .settings:
             owner?.openSettings(from: self, cookies: command == .cookies)
+        case .rss:
+            openAddress("about:rss")
         case .favourites:
             showFavourites()
         case .history:

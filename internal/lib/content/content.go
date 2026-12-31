@@ -68,6 +68,9 @@ func MediaType(header string) (string, error) {
 	if err != nil {
 		return "", errors.New("invalid Content-Type")
 	}
+	if FeedType(kind) {
+		return kind, nil
+	}
 	switch kind {
 	case "text/html", "text/plain", "text/markdown":
 		return kind, nil

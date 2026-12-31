@@ -28,7 +28,7 @@ extension Browser {
         do {
             let page = try result.get()
             switch page {
-            case .snapshot, .download, .downloadOffer, .source, .images, .tree, .boxes, .network, .tileStats, .sessionCookies, .rendererFailure, .frame: throw CocoaError(.fileReadCorruptFile)
+            case .feed, .snapshot, .download, .downloadOffer, .source, .images, .tree, .boxes, .network, .tileStats, .sessionCookies, .rendererFailure, .frame: throw CocoaError(.fileReadCorruptFile)
             case .text(let text):
                 showText(text)
                 loadBar.finish()
@@ -73,6 +73,9 @@ extension Browser {
                     currentURL = frame.url
                     displayedURL = frame.url
                     certificate = frame.certificate
+                    feed = frame.feed
+                    feedURL = frame.feedURL
+                    displayedRSS = frame.url == "about:rss" ? request.rss : nil
                     displayedLibrary = frame.url == "about:favourites" ? request.favourites : (frame.url == "about:history" ? request.history : nil)
                     displayedSettings = frame.url == "about:settings" ? request.settings : nil
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true

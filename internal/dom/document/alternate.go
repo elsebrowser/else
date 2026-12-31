@@ -5,11 +5,12 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/weburl"
 )
 
 // AddAlternate keeps the first advertised URL for each supported type.
-// The address bar continues to identify the original document.
+// RSS opens as a link. Inline representations must share the page origin.
 func (p *Page) AddAlternate(base *url.URL, rel, typ, href string) {
 	if p.URL == nil || strings.TrimSpace(href) == "" {
 		return
@@ -21,6 +22,8 @@ func (p *Page) AddAlternate(base *url.URL, rel, typ, href string) {
 		media, _, _ := mime.ParseMediaType(typ)
 		var format string
 		switch media {
+		case "application/rss+xml", "application/atom+xml":
+			format = "RSS"
 		case "text/markdown":
 			format = "MD"
 		case "application/json":
@@ -32,7 +35,7 @@ func (p *Page) AddAlternate(base *url.URL, rel, typ, href string) {
 			return
 		}
 		u := weburl.Resolve(base, href)
-		if !weburl.SameOrigin(p.URL, u) {
+		if u == nil || u.User != nil || (format != "RSS" && !weburl.SameOrigin(p.URL, u)) {
 			return
 		}
 		if p.Alternates == nil {
@@ -48,6 +51,9 @@ func (p *Page) Formats() []string {
 	if p == nil || p.URL == nil {
 		return nil
 	}
+	if content.FeedType(p.MediaType) {
+		return []string{"RSS"}
+	}
 	switch p.MediaType {
 	case "text/markdown":
 		return []string{"MD", "TXT"}
@@ -60,6 +66,9 @@ func (p *Page) Formats() []string {
 	formats := []string{"HTML", "MD", "TXT"}
 	if p.Alternates["JSON"] != "" {
 		formats = append(formats, "JSON")
+	}
+	if p.Alternates["RSS"] != "" {
+		formats = append(formats, "RSS")
 	}
 	return formats
 }

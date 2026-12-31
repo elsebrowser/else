@@ -321,6 +321,10 @@ extension Browser: NSToolbarDelegate {
 
     @objc fileprivate func changeFormat() {
         guard let label = formats.titleOfSelectedItem, label != (format ?? formats.itemTitles.first) else { return }
+        if label == "RSS", let feedURL {
+            follow(feedURL)
+            return
+        }
         currentURL = displayedURL
         address.stringValue = displayedURL
         navigate("load", format: label)

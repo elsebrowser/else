@@ -38,6 +38,7 @@ extension Browser {
             scheduling: tiled ? TileLayout.scheduling : nil, native: true, fixedLayers: tiled ? true : nil, stickyLayers: tiled ? true : nil,
             stickyBands: tiled ? true : nil, backdropLayers: tiled ? true : nil,
             staged: tiled ? true : nil,
+            rss: displayed != generation && (traversal || currentURL == "about:rss") ? rssPage() : nil,
             history: displayed != generation && (traversal || currentURL == "about:history") ? libraryPage(history: true) : nil,
             favourites: displayed != generation && (traversal || currentURL == "about:favourites") ? libraryPage(history: false) : nil,
             settings: displayed != generation && (traversal || currentURL == "about:settings") ? pageSettings : nil,

@@ -15,10 +15,11 @@ import (
 
 // Page retains the original DOM alongside a snapshot of the readable content.
 type Page struct {
+	Feed                 *content.Feed
 	Certificate          *content.Certificate `json:"-"`
 	Search               *content.Search
 	Upgrade              weburl.Upgrade
-	Alternates           map[string]string // Same-origin representations keyed by toolbar format.
+	Alternates           map[string]string // Advertised URLs keyed by toolbar format.
 	UserCSS              []string          // Browser styles, kept outside the script-visible DOM.
 	ScriptSheets         map[string]*content.Document
 	ScriptRequests       int

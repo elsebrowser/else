@@ -65,6 +65,7 @@ type Use struct {
 type Request struct {
 	UserActivated bool         `json:"userActivated,omitempty"`
 	History       *LibraryPage `json:"history,omitempty"`
+	RSS           *RSSPage     `json:"rss,omitempty"`
 	Favourites    *LibraryPage `json:"favourites,omitempty"`
 	Settings      *Settings    `json:"settings,omitempty"`
 	// Motion says that the reader will ask for frames of what moves. Time is
@@ -190,12 +191,14 @@ type Event struct {
 	LibraryStats    *LibraryStats    `json:"libraryStats,omitempty"`
 	RendererStartup *RendererStartup `json:"rendererStartup,omitempty"`
 
-	Motion            *Motion  `json:"motion,omitempty"`
-	Backdrop          bool     `json:"backdrop,omitempty"`
-	ReuseDocumentFrom int64    `json:"reuseDocumentFrom,omitempty"`
-	StableScroll      *[2]int  `json:"stableScroll,omitempty"`
-	ScrollDependent   bool     `json:"scrollDependent,omitempty"`
-	Formats           []string `json:"formats,omitempty"`
+	Motion            *Motion       `json:"motion,omitempty"`
+	Backdrop          bool          `json:"backdrop,omitempty"`
+	ReuseDocumentFrom int64         `json:"reuseDocumentFrom,omitempty"`
+	StableScroll      *[2]int       `json:"stableScroll,omitempty"`
+	ScrollDependent   bool          `json:"scrollDependent,omitempty"`
+	Feed              *content.Feed `json:"feed,omitempty"`
+	FeedURL           string        `json:"feedURL,omitempty"`
+	Formats           []string      `json:"formats,omitempty"`
 
 	Scrollers     []Scroller     `json:"scrollers,omitempty"`
 	CookieChanges []StoredCookie `json:"cookieChanges,omitempty"`

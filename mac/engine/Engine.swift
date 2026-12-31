@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum Page: Sendable {
+    case feed(Feed)
     case snapshot(Data)
     case download(String)
     case downloadOffer(name: String, host: String, size: Int?)

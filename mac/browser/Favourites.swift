@@ -5,10 +5,19 @@ extension Browser {
         displayed == generation && SavedPages.webPage(displayedURL)
     }
 
+    var isSaved: Bool {
+        feed != nil ? owner?.feeds.contains(displayedURL) == true : owner?.bookmarks.contains(displayedURL) == true
+    }
+
+    var favouriteAction: String {
+        if feed != nil { return isSaved ? "Unsubscribe from Feed" : "Subscribe to Feed" }
+        return isSaved ? "Remove from Favourites" : "Add to Favourites"
+    }
+
     func updateFavourite() {
         let star = controls.bar.star
-        let saved = owner?.bookmarks.contains(displayedURL) == true
-        let action = saved ? "Remove from Favourites" : "Add to Favourites"
+        let saved = isSaved
+        let action = favouriteAction
         star.image = NSImage(systemSymbolName: saved ? "star.fill" : "star", accessibilityDescription: action)
         star.setAccessibilityLabel(action)
         star.toolTip = action + " (⌘D)"

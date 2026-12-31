@@ -328,6 +328,10 @@ final class FormViews: NSObject {
     private func tellChoice(_ id: Int) {
         guard let page, !page.holdingPage, fields.indices.contains(id) else { return }
         let now = selection(fields[id])
+        if origin?.absoluteString == "about:rss", fields[id].name == "feeds", let index = now.first {
+            page.browser?.chooseFeed(index)
+            return
+        }
         if page.browser?.controlChosen(id, now) == true { chosen[id] = now }
     }
 
@@ -471,6 +475,11 @@ final class FormViews: NSObject {
                   views[f.id] === sender, !f.disabled, f.kind == "button",
                   isHelpPage(f.name), url != f.name else { return }
             browser.openAddress(f.name)
+            return
+        }
+        if origin?.absoluteString == "about:rss" {
+            guard views[f.id] === sender, !f.disabled, f.kind == "button" else { return }
+            page?.browser?.rssAction(f.name)
             return
         }
         if origin?.absoluteString == "about:favourites" || origin?.absoluteString == "about:history" {

@@ -175,6 +175,9 @@ final class ReplyReader: @unchecked Sendable {
         if let firstByte { reply.transfer = ProcessInfo.processInfo.systemUptime - firstByte }
         let page: Page
         switch reply.type {
+        case "rss":
+            guard count == 0, let feed = reply.feed else { throw CocoaError(.fileReadCorruptFile) }
+            page = .feed(feed)
         case "snapshotFinish":
             guard count <= 48 << 20 else { throw CocoaError(.fileReadCorruptFile) }
             page = .snapshot(payload)

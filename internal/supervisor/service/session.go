@@ -91,7 +91,7 @@ func (t *tab) restore(ctx context.Context, page *document.Page) bool {
 
 func (t *tab) revisit(ctx context.Context, page *document.Page) bool {
 	c := t.saved
-	if c == nil || c.trustedFontsOnly != t.request.TrustedFontsOnly || c.view.Width == 0 || c.view != t.request.View() {
+	if c == nil || c.resources == nil || c.trustedFontsOnly != t.request.TrustedFontsOnly || c.view.Width == 0 || c.view != t.request.View() {
 		return false
 	}
 	var ok bool
@@ -237,6 +237,9 @@ func (t *tab) takeRenderer(ctx context.Context) (*child, error) {
 }
 
 func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page, error) {
+	if t.request.Type == "rss" && !content.FeedType(doc.MediaType) {
+		return document.Page{}, errors.New("expected a feed")
+	}
 	// The longer deadline for streaming a file ends with the upload. Bound
 	// all document work, including worker fetches, by the usual page timeout.
 	ctx, cancel := context.WithTimeout(ctx, client.ResourceTimeout)
@@ -266,10 +269,14 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	// The supervisor binds every request and redirect to the top-level
 	// document's resource policy. The renderer cannot choose its own origin.
 	resources := t.checked
-	if resources == nil {
-		resources = t.client.Resources(doc.URL)
+	if content.FeedType(doc.MediaType) {
+		resources = nil
+	} else {
+		if resources == nil {
+			resources = t.client.Resources(doc.URL)
+		}
+		defer resources.Close()
 	}
-	defer resources.Close()
 	c.onConsole = t.onConsole
 	f, msg, err := c.call(ctx, t.request, &doc, resources)
 	c.onConsole = nil
@@ -282,6 +289,9 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	c.hints = msg.Hints
 	t.first = f
 	page := document.Page{Title: f.h.Title, FormActions: msg.Rules, Alternates: msg.Alternates}
+	if content.FeedType(doc.MediaType) {
+		page.Feed = f.h.Feed
+	}
 	if doc.MediaType == "text/html" && content.SearchProvider(doc.URL) != "" {
 		page.Search = msg.Search
 	}
@@ -337,7 +347,7 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	}
 	ctx = client.WithNavigation(ctx, nav)
 	t.client.SetCookies(r.Cookies, previous)
-	t.client.SetCache(r.Native, action == "reload")
+	t.client.SetCache(r.Native, action == "reload" || r.Type == "rss")
 	t.client.SetScriptCache("")
 	if r.Native && r.PersistentScripts {
 		t.client.SetScriptCache(os.Getenv("ELSE_SCRIPT_CACHE"))
@@ -544,6 +554,10 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	}
 	f.h.Title = page.Title
 	f.h.Formats = page.Formats()
+	f.h.Feed, f.h.FeedURL = nil, page.Alternates["RSS"]
+	if r.Initial {
+		f.h.Feed = page.Feed
+	}
 	f.h.FromForm = page.FromForm
 	f.h.Back, f.h.Forward = t.session.CanGoBack(), t.session.CanGoForward()
 	if f.h.Timing != nil && !t.restored {
@@ -615,6 +629,22 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		payload = consoleView(t.current.console)
 	case "tileStats":
 		h.Stats = &t.stats
+	case "rss":
+		// Refresh through the usual link policy and HTTP cache. A background
+		// reader needs neither a retained renderer nor browsing history.
+		defer func() {
+			if t.candidate != nil {
+				t.candidate.close()
+				t.candidate = nil
+			}
+			t.first, t.request = frame{}, ipc.Request{}
+			t.session.ClearHistory()
+			t.discardLaunches()
+		}()
+		if err := t.navigate(ctx, r, "follow", w); err != nil {
+			return frame{}, err
+		}
+		h.Feed = t.session.Page().Feed
 	case "layout", "load", "follow", "back", "forward", "reload":
 		return t.render(ctx, r, w)
 	case "images", "typography", "digest", "dom", "boxes", "styles", "source", "tile", "frame":

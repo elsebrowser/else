@@ -103,6 +103,12 @@ final class Browser: NSObject, NSWindowDelegate {
         }
     }
     var certificate: PageCertificate?
+    var feed: Feed?
+    var feedURL: String?
+    var displayedRSS: RSSPage?
+    var rssSelection: String?
+    var rssUnread = false
+    var rssOffset = 0
     var libraryQuery = ""
     var libraryOffset = 0
     var displayedLibrary: Request.LibraryPage?

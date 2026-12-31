@@ -274,6 +274,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	action := r.Action
 	var readerCSS *string
 	var userCSS []string
+	var rss *ipc.RSSPage
 	var settings *ipc.Settings
 	var history, favourites *ipc.LibraryPage
 	if serial == 1 && doc != nil && doc.URL != nil {
@@ -281,10 +282,12 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			userCSS = userStyles(r, doc.URL)
 			c.userCSS = userCSS
 		}
-		if (doc.MediaType == "text/markdown" || r.Format == "MD") && doc.URL.Scheme != "about" && r.Format != "TXT" {
+		if (content.FeedType(doc.MediaType) || doc.MediaType == "text/markdown" || r.Format == "MD") && doc.URL.Scheme != "about" && r.Format != "TXT" {
 			readerCSS = r.ReaderCSS
 		}
 		switch doc.URL.String() {
+		case "about:rss":
+			rss = r.RSS
 		case "about:settings":
 			settings = r.Settings
 		case "about:history":
@@ -295,7 +298,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	}
 	r = ipc.Request{
 		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS, UserCSS: userCSS,
-		TrustedFontsOnly: c.trustedFontsOnly, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
+		TrustedFontsOnly: c.trustedFontsOnly, RSS: rss, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
 		Staged: r.Staged, PreviewVideos: r.PreviewVideos, DisableDomainBlocking: r.DisableDomainBlocking,
 		DisableCrossSiteBlocking: r.DisableCrossSiteBlocking,
 		Format:                   r.Format, Scrolled: r.Scrolled,
@@ -647,6 +650,9 @@ func valid(r ipc.Request, h ipc.Event, n int) bool {
 	}
 	if h.Type != r.Type {
 		return false
+	}
+	if h.Type == "rss" {
+		return n == 0 && h.Feed != nil
 	}
 	if h.Type == "frame" {
 		return n == 0 && h.LayoutID > 0 && h.Motion != nil && len(h.Motion.Told) <= ipc.MaxTold && len(h.Motion.Changed) <= ipc.MaxChanged && len(h.Motion.Fixed) <= ipc.MaxChanged
