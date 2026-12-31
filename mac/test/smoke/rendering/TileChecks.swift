@@ -476,11 +476,18 @@ extension Smoke {
          "url":"","title":"","top":0,"target":0,"back":false,"forward":false,
          "documentHeight":8192,"documentWidth":1280,"background":[255,255,255,255],
          "prefetch":{"maxInFlight":4,"retainedBytes":167772160,"flightBytes":33554432,
-                     "horizonMS":160,"normalRows":2,"fastRows":5,"normalBytes":100663296,"fastBytes":134217728},
+                     "idleMS":160,"sampleHz":120,"bands":[
+                       {"above":0,"rows":2,"bytes":100663296},{"above":5625,"rows":2,"bytes":134217728},
+                       {"above":6400,"rows":3,"bytes":134217728},{"above":9600,"rows":4,"bytes":134217728},
+                       {"above":12800,"rows":5,"bytes":134217728}]},
          "scheduling":"concurrent-v1","grid":{"tileSize":512,"columns":3,"rows":16}}
         """
         let header = try JSONDecoder().decode(Frame.self, from: Data(article.utf8))
         let load = Request(scheduling: TileLayout.scheduling, type: "layout", url: "", width: 1280, scale: 2)
+        guard let plan = header.prefetch else { throw CocoaError(.fileReadCorruptFile) }
+        precondition(plan.band(at: 5625).bytes == 96 << 20)
+        precondition(plan.band(at: 5626).bytes == 128 << 20)
+        precondition(plan.band(at: 6400).rows == 2 && plan.band(at: 6401).rows == 3)
         let long = TileSurface(layout: try TileLayout(header, request: load, session: 1), memory: TileMemory())
         let screen = CGRect(x: 0, y: 160, width: 1280, height: 900)
         for row in 0...8 {

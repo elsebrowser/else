@@ -290,14 +290,20 @@ type Run struct {
 }
 
 type Prefetch struct {
-	MaxInFlight   int `json:"maxInFlight"`
-	RetainedBytes int `json:"retainedBytes"`
-	FlightBytes   int `json:"flightBytes"`
-	HorizonMS     int `json:"horizonMS"`
-	NormalRows    int `json:"normalRows"`
-	FastRows      int `json:"fastRows"`
-	NormalBytes   int `json:"normalBytes"`
-	FastBytes     int `json:"fastBytes"`
+	MaxInFlight   int          `json:"maxInFlight"`
+	RetainedBytes int          `json:"retainedBytes"`
+	FlightBytes   int          `json:"flightBytes"`
+	IdleMS        int          `json:"idleMS"`
+	SampleHz      int          `json:"sampleHz"`
+	Bands         []ScrollBand `json:"bands"`
+}
+
+// Above is an exclusive speed threshold in CSS pixels per second.
+// The first band also applies while stationary.
+type ScrollBand struct {
+	Above float64 `json:"above"`
+	Rows  int     `json:"rows"`
+	Bytes int     `json:"bytes"`
 }
 
 type TileGrid struct {

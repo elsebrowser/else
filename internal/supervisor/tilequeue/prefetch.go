@@ -12,9 +12,24 @@ func Prefetch(viewport int, grid ipc.TileGrid) *ipc.Prefetch {
 		return nil
 	}
 	rows := func(height int) int { return min(grid.Rows-1, (height+grid.TileSize-1)/grid.TileSize) }
-	return &ipc.Prefetch{
+	// Send the speed thresholds with the layout so a scroll never waits
+	// for another round trip. Grow the budget after one screen of projected
+	// travel and add a row at each tile boundary up to 2.5 screens.
+	const horizonMS = 160
+	normal, fast := rows(viewport), rows((5*viewport+1)/2)
+	plan := &ipc.Prefetch{
 		MaxInFlight: PixelSlots, RetainedBytes: 160 << 20, FlightBytes: 32 << 20,
-		HorizonMS: 160, NormalRows: rows(viewport), FastRows: rows((5*viewport + 1) / 2),
-		NormalBytes: 96 << 20, FastBytes: 128 << 20,
+		IdleMS: horizonMS, SampleHz: 120,
+		Bands: []ipc.ScrollBand{{Rows: normal, Bytes: 96 << 20}},
 	}
+	add := func(distance, count int) {
+		plan.Bands = append(plan.Bands, ipc.ScrollBand{Above: float64(distance) * 1000 / horizonMS, Rows: count, Bytes: 128 << 20})
+	}
+	if normal == fast || viewport < normal*grid.TileSize {
+		add(viewport, normal)
+	}
+	for n := normal; n < fast; n++ {
+		add(n*grid.TileSize, n+1)
+	}
+	return plan
 }

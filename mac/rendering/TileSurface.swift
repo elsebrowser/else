@@ -45,11 +45,11 @@ final class TileSurface: NSView {
     }
     private let customBudget: Int?
     private var lastMovement: TimeInterval = 0
-    private var projectedTravel: CGFloat = 0
+    private var scrollSpeed: Double = 0
     private var budget: Int {
         if let customBudget { return customBudget }
         guard let plan = layoutInfo.prefetch else { return 96 << 20 }
-        return projectedTravel > viewport.height ? plan.fastBytes : plan.normalBytes
+        return plan.band(at: scrollSpeed).bytes
     }
     let memory: TileMemory
     private(set) var lastUse: TimeInterval = 0
@@ -134,16 +134,17 @@ final class TileSurface: NSView {
                 now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let previousBudget = budget
         let delta = rect.minY - viewport.minY
-        let horizon = Double(layoutInfo.prefetch?.horizonMS ?? 0) / 1000
-        if viewport.isEmpty || rect.size != viewport.size || !prefetch {
-            projectedTravel = 0
+        if let plan = layoutInfo.prefetch, prefetch, !viewport.isEmpty, rect.size == viewport.size {
+            if delta != 0 {
+                let elapsed = max(now - lastMovement, 1 / Double(plan.sampleHz))
+                scrollSpeed = abs(Double(delta)) / elapsed
+                lastMovement = now
+            } else if now - lastMovement > Double(plan.idleMS) / 1000 {
+                scrollSpeed = 0
+            }
+        } else {
+            scrollSpeed = 0
             lastMovement = now
-        } else if delta != 0 {
-            let elapsed = max(now - lastMovement, 1.0 / 120)
-            projectedTravel = abs(delta) * horizon / elapsed
-            lastMovement = now
-        } else if now - lastMovement > horizon {
-            projectedTravel = 0
         }
         if !viewport.isEmpty && delta != 0 { direction = delta > 0 ? 1 : -1 }
         viewport = rect
@@ -181,7 +182,7 @@ final class TileSurface: NSView {
         let size = CGFloat(layoutInfo.grid.tileSize)
         let rows: Int
         if let plan = layoutInfo.prefetch {
-            rows = min(plan.fastRows, max(plan.normalRows, Int(ceil(projectedTravel / size))))
+            rows = plan.band(at: scrollSpeed).rows
         } else {
             rows = Int(ceil(viewport.height / size))
         }

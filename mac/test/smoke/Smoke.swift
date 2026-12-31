@@ -34,6 +34,11 @@ struct Smoke {
             try await checkSiteScripts()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--tile-scheduler-check"] {
+            try await checkScheduler(pipePeer)
+            print("PASS tile scheduler")
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--common-checks"] {
             try await checkCommon()
             return

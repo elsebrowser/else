@@ -110,9 +110,10 @@ struct TileLayout: Sendable {
         }
         fixedKeys = keys
         if let plan = frame.prefetch {
-            guard (1...1000).contains(plan.horizonMS), plan.normalRows > 0,
-                  plan.fastRows >= plan.normalRows, plan.fastRows < grid.rows,
-                  plan.normalBytes > 0, plan.normalBytes <= plan.fastBytes, plan.fastBytes <= plan.retainedBytes,
+            guard (1...1000).contains(plan.idleMS), (1...1000).contains(plan.sampleHz),
+                  plan.bands.first?.above == 0,
+                  plan.bands.allSatisfy({ $0.rows > 0 && $0.rows < grid.rows && $0.bytes > 0 && $0.bytes <= plan.retainedBytes }),
+                  zip(plan.bands, plan.bands.dropFirst()).allSatisfy({ $0.above < $1.above }),
                   plan.retainedBytes <= 160 << 20, (1...Self.maxInFlight).contains(plan.maxInFlight),
                   ((4 << 20)...(32 << 20)).contains(plan.flightBytes)
             else { throw CocoaError(.fileReadCorruptFile) }

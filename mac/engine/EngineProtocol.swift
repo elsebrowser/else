@@ -298,7 +298,16 @@ struct PageCertificate: Decodable, Sendable {
 
 struct Prefetch: Decodable, Sendable {
     let maxInFlight, retainedBytes, flightBytes: Int
-    let horizonMS, normalRows, fastRows, normalBytes, fastBytes: Int
+    let idleMS, sampleHz: Int
+    struct Band: Decodable, Sendable {
+        let above: Double
+        let rows, bytes: Int
+    }
+    let bands: [Band]
+
+    func band(at speed: Double) -> Band {
+        bands.last { speed > $0.above } ?? bands[0]
+    }
 }
 
 struct Frame: Decodable, Sendable {
