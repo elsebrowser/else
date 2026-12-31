@@ -22,9 +22,43 @@ extension Smoke {
                 type: "layout", url: "https://consent.example.org/save", width: 128, scale: 1))
             fatalError("Expected the test peer to stop after both cookie queries")
         } catch { precondition(error.localizedDescription == "checked form redirect cookies") }
+        let shared = store.records(for: "https://search.example.org", epoch: store.currentEpoch)
+        precondition(shared.map(\.value) == ["updated"])
+    }
+
+    static func checkDomainCookies() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let key = SymmetricKey(size: .bits256)
+        let expiry = Int64(Date().timeIntervalSince1970 * 1000) + 3600000
+        func cookie(_ host: String, _ value: String, domain: String = "example.org") -> StoredCookie {
+            StoredCookie(origin: "https://" + host, name: "choice", domain: domain, path: "/",
+                         value: value, quoted: false, secure: true, httpOnly: false, strict: false, expires: expiry)
+        }
+        // Write a legacy archive directly so both per-host copies survive until migration.
+        let local = cookie("www.example.org", "local", domain: "")
+        let old = [cookie("www.example.org", "old"), local, cookie("consent.example.org", "new")]
+        let box = try AES.GCM.seal(JSONEncoder().encode(old), using: key)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try box.combined!.write(to: dir.appendingPathComponent("Cookies.v1"))
+        let store = CookieStore(directory: dir) { _ in key }
+        let epoch = store.currentEpoch
+        let shared = cookie("example.org", "new")
+        precondition(store.records(for: "https://www.example.org", epoch: epoch) == [local, shared])
+        precondition(store.records(for: "https://example.org", epoch: epoch) == [shared])
+        precondition(store.records(for: "https://a.b.example.org", epoch: epoch) == [shared])
+        precondition(store.records(for: "https://badexample.org", epoch: epoch).isEmpty)
+        precondition(store.records(for: "https://www.example.org:8443", epoch: epoch).isEmpty)
+        store.apply([cookie("other.example.org", "updated")], epoch: epoch)
+        let restarted = CookieStore(directory: dir) { _ in key }
+        let updated = cookie("example.org", "updated")
+        precondition(restarted.snapshot(since: nil).records == [local, updated])
+        try restarted.remove(updated.info, expires: expiry)
+        precondition(restarted.snapshot(since: nil).records == [local])
     }
 
     static func checkCookieStore(_ executable: URL) async throws {
+        try checkDomainCookies()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let file = dir.appendingPathComponent("Cookies.v1")
         let key = SymmetricKey(size: .bits256)

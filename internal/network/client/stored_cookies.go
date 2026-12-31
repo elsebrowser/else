@@ -3,6 +3,7 @@ package client
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/elsebrowser/else/internal/lib/ipc"
@@ -22,9 +23,9 @@ type CookieSnapshot map[storedKey]StoredCookie
 
 func (c *Client) snapshot() CookieSnapshot {
 	s := make(CookieSnapshot)
-	for origin, jars := range c.cookies {
+	for _, jars := range c.cookies {
 		for key, cookie := range jars.saved {
-			s[storedKey{origin, key}] = cookie
+			s[storedKey{cookie.Origin, key}] = cookie
 		}
 	}
 	return s
@@ -76,23 +77,32 @@ func (c *Client) ScopeCookies(lookup func(string) ([]StoredCookie, error)) Cooki
 		if err != nil {
 			return err
 		}
-		loaded[origin] = true
-		// A layout without a fetch must leave credentials available for
-		// delayed images. Replace the baseline only when we consult Swift.
-		c.dropSaved(origin)
+		// Refresh each shared scope once. A sibling redirect must not
+		// restore an older archive value over a Set-Cookie from this hop.
+		var fresh []string
+		for _, scope := range cookieScopes(u) {
+			if loaded[scope] {
+				continue
+			}
+			loaded[scope] = true
+			fresh = append(fresh, scope)
+			c.dropSaved(scope)
+		}
 		for key := range before {
-			if key.origin == origin {
+			if slices.Contains(fresh, cookieScope(key.origin, key.key.domain)) {
 				delete(before, key)
 			}
 		}
 		for _, record := range records {
-			if record.Origin == origin {
+			if slices.Contains(fresh, cookieScope(record.Origin, record.Domain)) {
 				c.restoreCookies([]StoredCookie{record})
 			}
 		}
-		if pair := c.cookies[origin]; pair != nil {
-			for key, cookie := range pair.saved {
-				before[storedKey{origin, key}] = cookie
+		for _, scope := range fresh {
+			if pair := c.cookies[scope]; pair != nil {
+				for key, cookie := range pair.saved {
+					before[storedKey{cookie.Origin, key}] = cookie
+				}
 			}
 		}
 		return nil
@@ -104,20 +114,21 @@ func (c *Client) ScopeCookies(lookup func(string) ([]StoredCookie, error)) Cooki
 // delayed assets. Session cookies are tab-local and survive navigation.
 func (c *Client) FinishCookies(current *url.URL) {
 	c.loadCookies = nil
-	for origin := range c.cookies {
-		if origin != originKey(current) {
-			c.dropSaved(origin)
+	keep := cookieScopes(current)
+	for scope := range c.cookies {
+		if !slices.Contains(keep, scope) {
+			c.dropSaved(scope)
 		}
 	}
 }
 
-func (c *Client) dropSaved(origin string) {
-	pair := c.cookies[origin]
+func (c *Client) dropSaved(scope string) {
+	pair := c.cookies[scope]
 	if pair == nil {
 		return
 	}
-	u, _ := url.Parse(origin)
-	for key := range pair.saved {
+	for key, saved := range pair.saved {
+		u, _ := url.Parse(saved.Origin)
 		c.cookies.store(u, []*http.Cookie{{Name: key.name, Domain: key.domain, Path: key.path, Secure: true, HttpOnly: true, MaxAge: -1}})
 	}
 }
@@ -153,7 +164,7 @@ func (c *Client) SessionCookieInfo() []CookieInfo {
 }
 
 func (c *Client) RemoveSessionCookie(info CookieInfo) {
-	pair := c.cookies[info.Origin]
+	pair := c.cookies[cookieScope(info.Origin, info.Domain)]
 	if pair == nil {
 		return
 	}

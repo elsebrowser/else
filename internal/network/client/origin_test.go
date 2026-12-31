@@ -67,6 +67,7 @@ func TestCrossOriginResources(t *testing.T) {
 	c.SetCache(true, false)
 	cdn, _ := url.Parse("https://cdn.example.org")
 	c.cookies.store(cdn, []*http.Cookie{{Name: "id", Value: "secret", Path: "/", Secure: true}})
+	c.cookies.store(page, []*http.Cookie{{Name: "shared", Value: "secret", Domain: "example.org", Path: "/", Secure: true}})
 	var asked []string // the page that each image request to /none says it is for
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		path := req.URL.Path
@@ -74,6 +75,7 @@ func TestCrossOriginResources(t *testing.T) {
 			t.Error("leaked credentials", path)
 		}
 		w.Header().Set("Set-Cookie", "foreign=bad; Secure; Path=/")
+		w.Header().Add("Set-Cookie", "shared=bad; Domain=example.org; Secure; Path=/")
 		switch req.Header.Get("Accept") {
 		case "text/css":
 			w.Header().Set("Content-Type", "text/css")
@@ -148,6 +150,9 @@ func TestCrossOriginResources(t *testing.T) {
 	other, _ := url.Parse("https://other.invalid/site")
 	if r.Load(t.Context(), other, Image) != nil {
 		t.Error("ignored same-site")
+	}
+	if got := r.DocumentCookie(false, ""); got != "shared=secret" {
+		t.Errorf("foreign resource modified shared cookies: %q", got)
 	}
 	if len(c.cookies[originKey(cdn)].all.Cookies(cdn)) != 1 {
 		t.Error("stored third-party cookie")

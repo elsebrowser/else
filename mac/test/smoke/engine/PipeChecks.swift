@@ -115,7 +115,11 @@ extension Smoke {
                 let records = reply["storedCookies"] as? [[String: Any]]
                 precondition(records?.count == 1 && records?.first?["Value"] as? String == host)
             }
-            output.write(try header(layout, ["type": "error", "text": "checked form redirect cookies"]))
+            let shared: [String: Any] = ["Origin": "https://example.org", "Domain": "example.org",
+                "Path": "/", "Name": "choice", "Value": "updated", "Quoted": false, "Secure": true,
+                "HTTPOnly": false, "Strict": false, "Expires": 253402300799999]
+            output.write(try header(layout, ["type": "error", "text": "checked form redirect cookies",
+                                             "cookieChanges": [shared]]))
             return
         }
         if layout["url"] as? String == "https://cookies.invalid/" {

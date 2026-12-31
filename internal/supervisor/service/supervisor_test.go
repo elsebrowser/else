@@ -638,12 +638,19 @@ func TestRendererBoundaryDeferredRequests(t *testing.T) {
 func TestSupervisedCookieReply(t *testing.T) {
 	const origin = "https://one.example"
 	for _, tc := range []struct {
-		id  int64
-		url string
-		ok  bool
-	}{{7, origin, true}, {6, origin, false}, {7, "https://two.example", false}} {
+		id    int64
+		url   string
+		count int
+		ok    bool
+	}{
+		{7, origin, 0, true},
+		{7, origin, 51, true},
+		{7, origin, client.MaxStoredCookies + 1, false},
+		{6, origin, 0, false},
+		{7, "https://two.example", 0, false},
+	} {
 		var in, out bytes.Buffer
-		json.NewEncoder(&in).Encode(ipc.Request{Type: "cookieReply", RequestID: tc.id, URL: tc.url})
+		json.NewEncoder(&in).Encode(ipc.Request{Type: "cookieReply", RequestID: tc.id, URL: tc.url, StoredCookies: make([]ipc.StoredCookie, tc.count)})
 		_, err := lookupCookies(ipc.NewReader(&in), ipc.NewWriter(&out), 7, origin)
 		var query ipc.Event
 		if (err == nil) != tc.ok || json.Unmarshal(out.Bytes(), &query) != nil || query.Type != "cookieQuery" || query.RequestID != 7 || query.URL != origin {

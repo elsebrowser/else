@@ -248,7 +248,7 @@ func TestCrossOriginPostRedirect(t *testing.T) {
 }
 
 // A consent form saves on its own origin and sends the browser back to
-// another host on the site. Only the destination's own cookies go with it.
+// another host on the site. Each host keeps its own host-only cookie.
 func TestFormSeeOther(t *testing.T) {
 	origin, _ := url.Parse("https://consent.example.org/save")
 	const home = "https://www.example.org"
@@ -365,17 +365,16 @@ func TestFormSeeOtherLimits(t *testing.T) {
 
 func TestFormSeeOtherCookies(t *testing.T) {
 	origin, _ := url.Parse("https://consent.example.org/save")
-	for _, tc := range []struct {
-		name, host, prior, want, counts string
-	}{
-		{"fresh", "www.example.org", "", "choice=new", "matched=1 sent=1 conflicts=0"},
-		{"same-key", "www.example.org:443", "choice=old; Domain=example.org", "choice=new", "matched=1 sent=1 conflicts=0"},
-		{"host-only", "www.example.org", "choice=old", "choice=old", "matched=1 sent=0 conflicts=1"},
-		{"strict", "www.example.org", "choice=old; Domain=example.org; SameSite=Strict", "", "matched=1 sent=0 conflicts=1"},
-		{"no-match", "www.example.org", "", "", "matched=0 sent=0 conflicts=0"},
-		{"different-port", "www.example.org:8443", "", "", ""},
-		{"disabled", "www.example.org", "", "", ""},
-		{"logging-off", "www.example.org", "", "choice=new", ""},
+	const shared = "existing=secret; choice=new; plain=secret; changed=secret"
+	for _, tc := range []struct{ name, host, prior, want string }{
+		{"fresh", "www.example.org", "", shared},
+		{"same-key", "www.example.org:443", "choice=old; Domain=example.org", shared},
+		{"host-only", "www.example.org", "choice=old", "choice=old; " + shared},
+		{"replace-strict", "www.example.org", "choice=old; Domain=example.org; SameSite=Strict", shared},
+		{"no-match", "www.example.org", "", "existing=secret; plain=secret; changed=secret"},
+		{"different-port", "www.example.org:8443", "", ""},
+		{"disabled", "www.example.org", "", ""},
+		{"logging-off", "www.example.org", "", shared},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, _ := url.Parse("https://" + tc.host + "/")
@@ -410,11 +409,7 @@ func TestFormSeeOtherCookies(t *testing.T) {
 					resp.Header.Set("Location", "/again")
 					resp.Body = io.NopCloser(strings.NewReader("<html>redirect</html>"))
 				case 3:
-					want, _, _ := strings.Cut(tc.prior, ";")
-					if tc.name == "strict" {
-						want = ""
-					}
-					if req.Header.Get("Cookie") != want {
+					if req.Header.Get("Cookie") != tc.want {
 						t.Fatalf("cookies on next hop: %q", req.Header.Get("Cookie"))
 					}
 				default:
@@ -440,7 +435,7 @@ func TestFormSeeOtherCookies(t *testing.T) {
 			if _, err := c.FetchForm(t.Context(), origin, origin.String(), post, nil); err != nil || calls != 3 || len(events) != 3 {
 				t.Fatalf("calls=%d events=%d err=%v", calls, len(events), err)
 			}
-			for i, event := range events {
+			for _, event := range events {
 				if !c.LogResponses {
 					if event.LocalResponse != nil {
 						t.Fatal("trace while disabled")
@@ -448,28 +443,23 @@ func TestFormSeeOtherCookies(t *testing.T) {
 					continue
 				}
 				summary := event.LocalResponse.Summary
-				if i == 1 && tc.counts != "" {
-					if !strings.HasPrefix(summary, "303 domain cookies "+tc.counts+" script tags ") {
-						t.Fatal(summary)
-					}
-				} else if strings.Contains(summary, "303 domain cookies") {
+				if strings.Contains(summary, "303 domain cookies") {
 					t.Fatal("unexpected redirect counts", summary)
 				}
 				if strings.Contains(summary, "choice") || strings.Contains(summary, "secret") {
 					t.Fatal("cookie data in log")
 				}
 			}
-			if strings.Contains(c.Resources(home).DocumentCookie(false, ""), "choice=new") {
-				t.Fatal("redirect cookie visible to destination script")
-			}
-			if pair := c.cookies[originKey(home)]; pair != nil && len(pair.saved) != 0 {
-				t.Fatal("persisted redirect cookie at destination")
+			resources := c.Resources(home)
+			defer resources.Close()
+			if got := resources.DocumentCookie(false, ""); strings.Contains(got, "choice=new") != strings.Contains(tc.want, "choice=new") {
+				t.Fatalf("unexpected script cookies: %q", got)
 			}
 		})
 	}
 }
 
-func TestFormSeeOtherConsumesCookiesOnFirstHop(t *testing.T) {
+func TestFormDomainCookieSurvivesIntermediateHop(t *testing.T) {
 	origin, _ := url.Parse("https://example.org/save")
 	for _, direct := range []bool{true, false} {
 		calls := 0
@@ -491,7 +481,7 @@ func TestFormSeeOtherConsumesCookiesOnFirstHop(t *testing.T) {
 				resp.StatusCode = 302
 				resp.Header.Set("Location", home)
 			case "/":
-				if got := req.Header.Get("Cookie"); direct && got != "choice=yes" || !direct && got != "" {
+				if got := req.Header.Get("Cookie"); got != "choice=yes" {
 					t.Fatalf("direct=%v got %q", direct, got)
 				}
 			default:

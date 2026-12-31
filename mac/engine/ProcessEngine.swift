@@ -314,7 +314,8 @@ final class ProcessEngine: Engine, @unchecked Sendable {
             }, cookies: { id, changes in
                 self.writer.sync {
                     guard self.stream === source, let epoch = self.sent[id]?.cookieEpoch else { return }
-                    guard changes.allSatisfy({ self.sent[id]?.cookieOrigins.contains($0.origin) == true }) else { return }
+                    guard let origins = self.sent[id]?.cookieOrigins,
+                          changes.allSatisfy({ cookie in origins.contains(where: cookie.applies(to:)) }) else { return }
                     self.cookieStore?.apply(changes, epoch: epoch)
                 }
             }, libraries: { delta in

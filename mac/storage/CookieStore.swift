@@ -5,13 +5,37 @@ import Security
 // The helper already validates Set-Cookie and computes the effective path.
 // Keep the wire keys identical to the Go StoredCookie fields.
 struct StoredCookie: Codable, Equatable, Sendable {
-    let origin, name, domain, path, value: String
+    var origin: String
+    let name, domain, path, value: String
     let quoted, secure, httpOnly, strict: Bool
     let expires: Int64
 
     enum CodingKeys: String, CodingKey {
         case origin = "Origin", name = "Name", domain = "Domain", path = "Path", value = "Value"
         case quoted = "Quoted", secure = "Secure", httpOnly = "HTTPOnly", strict = "Strict", expires = "Expires"
+    }
+
+    // Older archives keyed Domain cookies by the host that set them.
+    // Use the same domain and HTTPS port as the supervisor's shared jar.
+    var scoped: Self? {
+        guard !domain.isEmpty else { return self }
+        guard let scope = domainOrigin(for: origin) else { return nil }
+        var cookie = self
+        cookie.origin = scope
+        return cookie
+    }
+
+    // Use the same boundary for records sent to the supervisor and
+    // changes accepted back from a navigation.
+    func applies(to target: String) -> Bool {
+        if domain.isEmpty { return origin == target }
+        return origin == domainOrigin(for: target)
+    }
+
+    private func domainOrigin(for target: String) -> String? {
+        guard let url = URL(string: target), url.scheme == "https", let host = url.host,
+              host == domain || host.hasSuffix("." + domain) else { return nil }
+        return "https://" + domain + (url.port.flatMap { $0 == 443 ? nil : ":\($0)" } ?? "")
     }
 
     func matches(_ other: Self) -> Bool {
@@ -133,7 +157,12 @@ final class CookieStore: @unchecked Sendable {
         let saved = try JSONDecoder().decode([StoredCookie].self, from: clear)
         guard saved.count <= 1600, saved.allSatisfy({ $0.valid && $0.expires > 0 })
         else { throw CocoaError(.fileReadCorruptFile) }
-        records = saved
+        // The archive appends updates in order. Keep the last choice
+        // when multiple hosts previously saved the same Domain cookie.
+        for cookie in saved.compactMap(\.scoped) {
+            if !cookie.domain.isEmpty { records.removeAll { $0.matches(cookie) } }
+            records.append(cookie)
+        }
         unavailable = false
         loaded = true
     }
@@ -172,7 +201,7 @@ final class CookieStore: @unchecked Sendable {
     func records(for origin: String, epoch started: Int) -> [StoredCookie] {
         let saved = snapshot(since: nil)
         guard saved.epoch == started else { return [] }
-        return saved.records?.filter { $0.origin == origin } ?? []
+        return saved.records?.filter { $0.applies(to: origin) } ?? []
     }
 
     static func origin(_ address: String) -> String? {
@@ -204,7 +233,8 @@ final class CookieStore: @unchecked Sendable {
             guard started == epoch, loaded, !changes.isEmpty else { return }
             let cutoff = Int64(now.timeIntervalSince1970 * 1000)
             records.removeAll { $0.expires <= cutoff }
-            for cookie in changes where cookie.valid {
+            for change in changes where change.valid {
+                guard let cookie = change.scoped else { continue }
                 records.removeAll { $0.matches(cookie) }
                 guard cookie.expires > cutoff else { continue }
                 let sameOrigin = records.indices.filter { records[$0].origin == cookie.origin }

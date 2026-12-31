@@ -860,7 +860,7 @@ func lookupCookies(reader *ipc.Reader, writer *ipc.Writer, id int64, origin stri
 	}
 	var reply ipc.Request
 	if !reader.Next() || reader.Decode(&reply) != nil || reply.Type != "cookieReply" ||
-		reply.RequestID != id || reply.URL != origin || len(reply.StoredCookies) > 50 {
+		reply.RequestID != id || reply.URL != origin || len(reply.StoredCookies) > client.MaxStoredCookies {
 		return nil, errors.New("invalid cookie reply")
 	}
 	return reply.StoredCookies, nil

@@ -116,7 +116,7 @@ func TestStoredCookieReplacement(t *testing.T) {
 		t.Fatal("missing HTTPS deletion")
 	}
 	before = c.SyncCookies(saved)
-	set("auth=temporary; Secure; Domain=.EXAMPLE.INVALID")
+	set("auth=temporary; Secure")
 	delta := c.CookieChanges(before)
 	if len(delta) != 1 || delta[0].Expires != 0 || delta[0].Value != "" {
 		t.Fatal("session replacement must erase saved value")
@@ -250,5 +250,93 @@ func TestScopedCookieNavigation(t *testing.T) {
 	c.FinishCookies(nil)
 	if len(c.snapshot()) != 0 {
 		t.Fatal("saved cookies survived release")
+	}
+}
+
+func TestSharedDomainCookieNavigation(t *testing.T) {
+	consent, _ := url.Parse("https://consent.example.org/save")
+	home, _ := url.Parse("https://www.example.org/search")
+	c := New()
+	archive := []StoredCookie{{
+		Origin: "https://example.org", Domain: "example.org", Path: "/", Name: "choice",
+		Value: "old", Secure: true, Expires: time.Now().Add(time.Hour).UnixMilli(),
+	}}
+	lookup := func(string) ([]StoredCookie, error) { return archive, nil }
+	before := c.ScopeCookies(lookup)
+	page := c.Resources(consent)
+	defer page.Close()
+	page.DocumentCookie(true, "choice=new; Domain=.EXAMPLE.ORG; Path=/; Max-Age=600")
+	page.DocumentCookie(true, "local=secret; Path=/")
+	check := func(c *Client, u *url.URL, want string) {
+		t.Helper()
+		r := c.Resources(u)
+		defer r.Close()
+		if got := r.DocumentCookie(false, ""); got != want {
+			t.Fatalf("script at %v: %q want %q", u, got, want)
+		}
+		req, _ := http.NewRequest("GET", u.String(), nil)
+		req, _ = c.cookies.withCookies(req, false)
+		if got := req.Header.Get("Cookie"); got != want {
+			t.Fatalf("request at %v: %q want %q", u, got, want)
+		}
+	}
+	check(c, home, "choice=new")
+	check(c, consent, "local=secret; choice=new")
+	archive = c.CookieChanges(before)
+	if len(archive) != 1 || archive[0].Origin != "https://example.org" || archive[0].Value != "new" {
+		t.Fatal("missing shared update")
+	}
+	c.FinishCookies(home)
+	check(c, home, "choice=new")
+	c = New()
+	before = c.ScopeCookies(lookup)
+	for _, host := range []string{"badexample.org", "example.org:8443", "example.net"} {
+		check(c, &url.URL{Scheme: "https", Host: host}, "")
+	}
+	check(c, home, "choice=new")
+	check(c, &url.URL{Scheme: "https", Host: "example.org"}, "choice=new")
+	r := c.Resources(home)
+	defer r.Close()
+	r.DocumentCookie(true, "choice=; Domain=example.org; Max-Age=0; Path=/")
+	check(c, consent, "")
+	if changes := c.CookieChanges(before); len(changes) != 1 || changes[0].Expires != 0 || changes[0].Domain != "example.org" {
+		t.Fatal("missing shared deletion")
+	}
+}
+
+func TestDomainCookieIsolation(t *testing.T) {
+	c := New()
+	c.SetCookies(true, nil)
+	apex, _ := url.Parse("https://example.org/")
+	child, _ := url.Parse("https://a.example.org/private/page")
+	c.cookies.store(apex, []*http.Cookie{
+		{Name: "host", Value: "local", Secure: true},
+		{Name: "token", Value: "hidden", Domain: "example.org", HttpOnly: true, Secure: true, Path: "/private"},
+		{Name: "visible", Value: "shared", Domain: "example.org", Secure: true},
+	})
+	r := c.Resources(child)
+	defer r.Close()
+	r.DocumentCookie(true, "token=overwritten; Domain=example.org; Path=/private")
+	r.DocumentCookie(true, "host=; Domain=example.org; Path=/; Max-Age=0")
+	if got := r.DocumentCookie(false, ""); got != "visible=shared" {
+		t.Fatal(got)
+	}
+	req, _ := http.NewRequest("GET", child.String(), nil)
+	req, _ = c.cookies.withCookies(req, false)
+	if got := req.Header.Get("Cookie"); got != "token=hidden; visible=shared" {
+		t.Fatal(got)
+	}
+	req, _ = http.NewRequest("GET", apex.String(), nil)
+	req, _ = c.cookies.withCookies(req, false)
+	if got := req.Header.Get("Cookie"); got != "host=local; visible=shared" {
+		t.Fatal(got)
+	}
+	for _, info := range c.SessionCookieInfo() {
+		if info.Name == "visible" {
+			c.RemoveSessionCookie(info)
+		}
+	}
+	if got := r.DocumentCookie(false, ""); got != "" {
+		t.Fatal(got)
 	}
 }
