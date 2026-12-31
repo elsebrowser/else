@@ -1,8 +1,10 @@
 # Else Browser CSS scoresheet
 
-[GitHub Actions run #1](https://github.com/elsebrowser/else/actions/runs/52873713271) · [Tested revision](https://github.com/elsebrowser/else/commit/2d686b57adeac149fc64f8b7f9fd5e1f3a6810898eae6abfdda89826fe683e7d)
+[GitHub Actions run #2](https://github.com/elsebrowser/else/actions/runs/52937289542) · [Tested revision](https://github.com/elsebrowser/else/commit/a2c44109f87e4557a773892e2a60864499d514bcda836413d72886eb78ca0d54)
 
 ## Web Platform Tests
+
+This run tested 4479 pages and reused 32286 earlier passes.
 
 Each page or query variant counts once. **All pages** includes failures, skips and errors. **Scored pages** uses the runner’s narrower selection. It counts shared features and passing limited-support tests, excluding untagged pages, quirks mode and designated skips.
 
