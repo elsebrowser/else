@@ -249,7 +249,7 @@ extension Browser {
             return
         }
         view.invalidateOverlay()
-        surface.update(scroll.documentVisibleRect, prepared: view.preparedContentRect, prefetch: true)
+        surface.update(scroll.documentVisibleRect, prepared: view.preparedContentRect, prefetch: !resourcesPending)
         if !resourcesPending && displayed == generation { loadBar.painted(surface) }
         if let scheduler {
             scheduler.refresh()

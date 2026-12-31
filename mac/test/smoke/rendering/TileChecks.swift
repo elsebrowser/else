@@ -421,6 +421,7 @@ extension Smoke {
             precondition(started.count == count && active == 4)
         }
         move(0)
+        precondition(surface.demand.map(\.row) == [0, 0, 0, 1, 1, 1])
         move(12)
         let operation = Task { try await scheduler.run() }
         try await waitFor(4)
@@ -452,6 +453,19 @@ extension Smoke {
         precondition(pool.retained == pool.retainedLimit && surface.missing == nil && second.missing == nil)
         second.discard(hidden: true)
         precondition(pool.retained == surface.retainedBytes)
+        // A quick first gesture can cross two tile boundaries before a reply.
+        let warm = TileSurface(layout: layout, memory: TileMemory())
+        let viewport = CGRect(x: 0, y: 0, width: 192, height: 120)
+        warm.update(viewport, prefetch: true)
+        let warmup = TileScheduler(surface: warm, engine: engine) { tile, key in
+            try await paint(tile, key, on: warm)
+        }
+        try await warmup.run()
+        warm.update(viewport.offsetBy(dx: 0, dy: 128), prefetch: true)
+        precondition(warm.hasViewport && warm.cacheHits == 6 && warm.cacheMisses == 6)
+        precondition(warm.demand.suffix(6).map(\.row) == [4, 4, 4, 5, 5, 5])
+        warm.update(viewport.offsetBy(dx: 0, dy: 64), prefetch: true)
+        precondition(warm.demand.suffix(3).allSatisfy { $0.row == 0 })
         let limited = TileSurface(layout: layout, budget: 3 * 16384)
         limited.update(CGRect(x: 0, y: 0, width: 192, height: 48))
         limited.update(CGRect(x: 0, y: 12, width: 192, height: 48), prefetch: true)

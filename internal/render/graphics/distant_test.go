@@ -212,3 +212,37 @@ func TestSmallImageScheduling(t *testing.T) {
 		})
 	}
 }
+
+func TestProgressiveSpacers(t *testing.T) {
+	origin, _ := url.Parse("https://example.org/")
+	const spacer = `<img width=80 height=1 src="/space">`
+	for _, tc := range []struct {
+		name, extra string
+		pending     bool
+	}{
+		{"shared background", `<style>div{background-image:url(/arrow)}</style>`, false},
+		{"cross origin", `<img width=12 height=12 src="https://other.example/icon">`, true},
+		{"large image", `<img width=400 height=300 src="/hero">`, true},
+		{"many backgrounds", `<style>div{background-image:url(/a),url(/b),url(/c)}</style>`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := html.ParseAt([]byte(`<div>`+strings.Repeat(spacer, 100)+tc.extra+`</div>`), origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := distantPNG(t)
+			r := imageRequests{remoteImages{"/space": doc, "/arrow": doc}, map[string]bool{}}
+			d := Display{Width: 400, Height: 300, Density: 1, OnDemand: true, ProgressiveImages: true}
+			page, updates, err := PrepareRemote(t.Context(), r, &p, d, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if updates.ImagesPending() != tc.pending {
+				t.Fatalf("pending=%t, paths=%v", updates.ImagesPending(), r.paths)
+			}
+			if !tc.pending && (page.Images[p.Images[99].Node] == nil || !r.paths["/arrow"]) {
+				t.Fatal("missing first-pass image", r.paths)
+			}
+		})
+	}
+}

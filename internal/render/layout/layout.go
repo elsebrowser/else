@@ -277,7 +277,7 @@ func (p *Prepared) scrollers(computed styles.Map, hidden map[*html.Node]bool) ma
 		id++
 		// The reader's scrolling replaces that of scripts.
 		offset, moved := p.Scrolled[id]
-		if !moved {
+		if _, marked := state.Attr(n, state.ScrollMark); !moved && marked {
 			offset, moved = state.Scrolled(n, p.Styles.ScrollZoom(n)*cmp.Or(p.enlarged, 1))
 		}
 		if c := computed[n]; !hidden[n] && (moved || c.Scrolls()) {

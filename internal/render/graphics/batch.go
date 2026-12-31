@@ -100,6 +100,7 @@ type resourcePlan struct {
 	hints             map[hintKey]int
 	staged            bool
 	progressiveImages bool
+	smallImages       bool
 }
 
 func (p *resourcePlan) add(t task, deferLoad bool) {

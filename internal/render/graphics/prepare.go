@@ -169,7 +169,8 @@ func (b *decodeBudget) prepare(ctx context.Context, resources Loader, p *documen
 	// deferring fonts or requiring a second paint of the same viewport.
 	needPreview := staged && (len(rules) > 0 || len(p.Images) > 0)
 	if !staged && top && d.OnDemand && len(p.Images) > 0 {
-		needPreview = updates == nil || !updates.eagerSmallImages || !smallImageSet(page)
+		plan.smallImages = updates != nil && updates.eagerSmallImages && smallImageSet(page)
+		needPreview = !plan.smallImages
 	}
 	if needPreview {
 		plan.view = preview(*page, d)

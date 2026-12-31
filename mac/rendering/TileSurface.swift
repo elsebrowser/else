@@ -52,20 +52,21 @@ final class TileSurface: NSView {
     private(set) var retainedBytes = 0
     private(set) var visible: [TileIndex] = []
     private var viewport = CGRect.zero
-    private var direction = 0
+    private var direction = 1
     private var ahead: [TileIndex] = []
-    private var aheadPriority = 2
+    private var preparedArea = CGRect.zero
     var demand: [TileIndex] { visible + ahead }
     var needsTiles: Bool { demand.contains { layers[$0] == nil } }
     func containsTile(_ key: TileIndex) -> Bool { layers[key] != nil }
     func priority(of key: TileIndex) -> Int? {
         if visible.contains(key) { return 0 }
-        return ahead.contains(key) ? aheadPriority : nil
+        guard ahead.contains(key) else { return nil }
+        return preparedArea.intersects(layoutInfo.tile(key).css.rect) ? 1 : 2
     }
     var hasViewport: Bool { !visible.isEmpty && missing == nil }
     var missing: TileIndex? { visible.first { layers[$0] == nil } }
 
-    init(layout: TileLayout, budget: Int = 32 << 20, memory: TileMemory = .shared) {
+    init(layout: TileLayout, budget: Int = 64 << 20, memory: TileMemory = .shared) {
         self.memory = memory
         layoutInfo = layout
         self.budget = budget
@@ -129,7 +130,8 @@ final class TileSurface: NSView {
         viewport = rect
         let document = layoutInfo.visible(in: rect)
         let keys = document + layoutInfo.fixedKeys
-        let newAhead = prefetch && layoutInfo.concurrent ? nextRow(document, prepared: prepared) : []
+        preparedArea = prepared
+        let newAhead = prefetch && layoutInfo.concurrent ? nextRows(document) : []
         guard keys != visible || ahead != newAhead else { return }
         lastUse = ProcessInfo.processInfo.systemUptime
         for key in keys where !visible.contains(key) {
@@ -144,17 +146,11 @@ final class TileSurface: NSView {
         CATransaction.commit()
     }
 
-    // Look at most one row ahead. AppKit's prepared area outranks speculation.
-    // Only reserve space that remains after pinning every visible tile.
-    private func nextRow(_ keys: [TileIndex], prepared: CGRect) -> [TileIndex] {
-        guard direction != 0, let edge = direction > 0 ? keys.last : keys.first else { return [] }
-        let row = edge.row + direction
-        guard (0..<layoutInfo.grid.rows).contains(row) else { return [] }
-        let boundary = CGFloat((direction > 0 ? row : row + 1) * layoutInfo.grid.tileSize)
-        let gap = direction > 0 ? boundary - viewport.maxY : viewport.minY - boundary
-        let preparedRow = !prepared.isEmpty && (direction > 0 ? prepared.maxY > boundary : prepared.minY < boundary)
-        guard preparedRow || gap <= min(viewport.height / 3, 256) else { return [] }
-        aheadPriority = preparedRow ? 1 : 2
+    // Warm the first downward scroll before a gesture establishes direction.
+    // Keep up to one viewport ahead, nearest row first, after reserving all
+    // visible pixels in both the tab and shared budgets.
+    private func nextRows(_ keys: [TileIndex]) -> [TileIndex] {
+        guard let edge = direction > 0 ? keys.last : keys.first else { return [] }
         func cost(_ key: TileIndex) -> Int {
             let rect = layoutInfo.tile(key).pixels.rect
             return Int(rect.width * rect.height) * 4
@@ -162,10 +158,15 @@ final class TileSurface: NSView {
         let pinned = (keys + layoutInfo.fixedKeys).reduce(0) { $0 + cost($1) }
         var free = min(budget, max(0, memory.retainedLimit - memory.retained + retainedBytes)) - pinned
         var result: [TileIndex] = []
-        for key in keys where key.row == edge.row {
-            let next = TileIndex(column: key.column, row: row)
-            let bytes = cost(next)
-            if free >= bytes {
+        let columns = keys.filter { $0.row == edge.row }
+        let rows = Int(ceil(viewport.height / CGFloat(layoutInfo.grid.tileSize)))
+        for offset in 0..<rows {
+            let row = edge.row + (offset + 1) * direction
+            guard (0..<layoutInfo.grid.rows).contains(row) else { break }
+            for key in columns {
+                let next = TileIndex(column: key.column, row: row)
+                let bytes = cost(next)
+                guard free >= bytes else { return result }
                 result.append(next)
                 free -= bytes
             }
@@ -305,7 +306,7 @@ final class TileSurface: NSView {
         if hidden {
             visible = []
             viewport = .zero
-            direction = 0
+            direction = 1
         }
         trim(to: 0)
         updatePlaceholder()

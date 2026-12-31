@@ -108,6 +108,25 @@ func sizedImage(n *html.Node, c style.Computed) bool {
 	return fixed("width", c.Width) && fixed("height", c.Height)
 }
 
+// A long table can repeat a spacer in every row. Avoid a second layout
+// for the same few icons, including a CSS background shared by the rows.
+func (b resourceBatch) repeatedImages(origin *url.URL) bool {
+	if len(b) <= 32 {
+		return false
+	}
+	seen := make(map[string]bool)
+	for _, t := range b {
+		if t.kind != resource.Image || !weburl.SameOrigin(origin, t.u) {
+			return false
+		}
+		seen[t.u.String()] = true
+		if len(seen) > 3 {
+			return false
+		}
+	}
+	return true
+}
+
 func loadImages(ctx context.Context, r Loader, p *layout.Prepared, plan *resourcePlan, remaining *int, density float64, updates *PageResources) {
 	width := p.Width
 	if density > 0 {
@@ -453,6 +472,10 @@ func loadImages(ctx context.Context, r Loader, p *layout.Prepared, plan *resourc
 				plan.eager = append(plan.eager, next)
 			}
 		})
+	}
+	if plan.progressiveImages && plan.smallImages && plan.deferred.repeatedImages(p.Page.URL) {
+		plan.eager = append(plan.eager, plan.deferred...)
+		plan.deferred = nil
 	}
 	plan.eager.run(ctx, r, decoder, plan.slots())
 	if plan.afterFonts != nil {
