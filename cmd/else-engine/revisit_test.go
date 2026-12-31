@@ -140,7 +140,11 @@ func TestStaticRevisit(t *testing.T) {
 			frame := func(title string, top int) event {
 				t.Helper()
 				h, _ := readFrame(t, rd)
-				if h.Type != "layout" || h.Title != title || h.Target != top || h.LayoutID <= last || h.Timing == nil || h.ReuseDocumentFrom != 0 {
+				var reuse int64
+				if mode == "reload" {
+					reuse = last
+				}
+				if h.Type != "layout" || h.Title != title || h.Target != top || h.LayoutID <= last || h.Timing == nil || h.ReuseDocumentFrom != reuse {
 					t.Fatalf("got %q %q %s top %d id %d after %d", h.Type, h.Title, h.Text, h.Target, h.LayoutID, last)
 				}
 				last = h.LayoutID
@@ -167,8 +171,9 @@ func TestStaticRevisit(t *testing.T) {
 			if mode == "changed-css" && h.DocumentHeight < 4000 || mode == "failed-css" && h.DocumentHeight >= 2000 {
 				t.Fatalf("stale CSS, height %d", h.DocumentHeight)
 			}
-			if (h.Timing.Prepare == 0 && h.Timing.Parse == 0 && h.Timing.Layout == 0) != fast || h.Timing.Fetch == 0 {
-				t.Fatalf("wanted reuse %v, got %+v", fast, h.Timing)
+			wantReuse := fast || mode == "reload"
+			if (h.Timing.Prepare == 0 && h.Timing.Parse == 0 && h.Timing.Layout == 0) != wantReuse || h.Timing.Fetch == 0 {
+				t.Fatalf("wanted reuse %v, got %+v", wantReuse, h.Timing)
 			}
 			if fast {
 				frame("Away", 123)
@@ -238,5 +243,78 @@ func TestDecodedRevisit(t *testing.T) {
 	}
 	if hits.Load() != 2 || decoder.calls != 3 {
 		t.Fatalf("fetches %d, decodes %d", hits.Load(), decoder.calls)
+	}
+}
+
+func TestReloadLayoutKey(t *testing.T) {
+	for _, mode := range []string{"same", "body", "query", "policy", "resize", "style", "clear", "no-store", "css"} {
+		t.Run(mode, func(t *testing.T) {
+			var docs atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/style" {
+					w.Header().Set("Content-Type", "text/css")
+					w.Header().Set("Cache-Control", "max-age=0")
+					if mode == "css" && docs.Load() > 1 {
+						io.WriteString(w, "p{height:4000px}")
+					} else {
+						io.WriteString(w, "p{height:2000px}")
+					}
+					return
+				}
+				n := docs.Add(1)
+				if mode == "query" && n == 2 {
+					http.Redirect(w, r, "/item?id=2", http.StatusFound)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html")
+				w.Header().Set("Cache-Control", "private; max-age=0")
+				if n == 2 && mode == "policy" {
+					w.Header().Set("Content-Security-Policy", "form-action 'none'")
+				}
+				if mode == "no-store" {
+					w.Header().Set("Cache-Control", "no-store")
+				}
+				io.WriteString(w, "<link rel=stylesheet href=/style><p>article")
+				if n == 2 && mode == "body" {
+					io.WriteString(w, "<p>new comment")
+				}
+			}))
+			defer srv.Close()
+			tab := newTab(t)
+			r := request{Type: "layout", Action: "load", URL: srv.URL + "/item?id=1", Native: true, Initial: true, RequestID: 1, Generation: 1, Motion: true, Width: 480, Viewport: 300, FixedLayers: true, Scale: 1, Geometry: binaryGeometry}
+			first, err := tab.layoutReply(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := tab.render(request{Type: "frame", RequestID: 2, Generation: 1, LayoutID: first.LayoutID, Scale: 1, Time: 1}); err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "resize":
+				r.Width++
+			case "style":
+				r.WebStyles = map[string]string{"": "p{color:red}"}
+			case "clear":
+				tab.exchange(request{Type: "clearCache"})
+			}
+			r.Action, r.RequestID, r.Generation = "reload", 3, 2
+			h, err := tab.layoutReply(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if docs.Load() < 2 || h.LayoutID <= first.LayoutID || h.Timing == nil {
+				t.Fatal("reload skipped the document check or reused the old navigation ID")
+			}
+			if mode == "same" {
+				if h.ReuseDocumentFrom != first.LayoutID || h.Timing.Layout != 0 || h.Timing.Parse != 0 || h.Timing.Prepare != 0 {
+					t.Fatalf("miss: %+v", h.Timing)
+				}
+			} else if h.ReuseDocumentFrom != 0 || h.Timing.Layout == 0 {
+				t.Fatal("stale layout")
+			}
+			if (mode == "body" || mode == "css") && h.DocumentHeight < 4000 {
+				t.Fatal("missing change")
+			}
+		})
 	}
 }

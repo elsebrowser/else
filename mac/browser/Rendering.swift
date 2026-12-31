@@ -200,7 +200,8 @@ extension Browser {
 
     private func prepareViewport(_ layout: TileLayout, for request: Request, target: Int) async throws -> TileSurface {
         let surface = TileSurface(layout: layout)
-        if request.pixelsOnly || motion.refreshing, displayed == generation, let old = (scroll.documentView as? PageView)?.tiles {
+        let reload = request.initial && request.action == "reload" && layout.reuseDocumentFrom != nil
+        if reload || ((request.pixelsOnly || motion.refreshing) && displayed == generation), let old = (scroll.documentView as? PageView)?.tiles {
             surface.reuseDocument(from: old)
         }
         while request == latest {

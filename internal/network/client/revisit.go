@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"slices"
 	"time"
 )
 
@@ -10,7 +11,7 @@ import (
 // changes, give the new renderer that loader so it consumes the response
 // once, including errors, cookie changes and the page's transfer charges.
 func (r *Resources) Revalidate(ctx context.Context) (*Resources, bool) {
-	if r.userAgent != r.client.userAgent {
+	if r.userAgent != r.client.userAgent || !slices.Equal(r.filter.denyRules, r.client.DenyRules) || !slices.Equal(r.ChallengeHosts, r.client.ChallengeHosts) {
 		return nil, false
 	}
 	sheets, ok := r.staleSheets(nil)

@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/elsebrowser/else/internal/browser/session"
 	"github.com/elsebrowser/else/internal/dom/html"
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/ipc"
@@ -55,7 +56,7 @@ func sandboxCommand(ctx context.Context, path string, args ...string) (*exec.Cmd
 
 type child struct {
 	hints              memo.Hints
-	documentHash       [32]byte
+	layoutKey          session.LayoutKey
 	view               ipc.View
 	userCSS            []string
 	disableJavaScript  bool
@@ -268,7 +269,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		c.trustedFontsOnly = r.TrustedFontsOnly
 		c.scriptRestrictions = r.ScriptRestrictions
 		c.disableJavaScript = r.DisableJavaScript
-	} else if r.Type == "frame" || (r.Type == "layout" || r.Type == "load") && r.View() != c.view {
+	} else if (r.Type == "layout" || r.Type == "load") && r.View() != c.view {
 		c.view = ipc.View{}
 	}
 	// The authority to run scripts exists for one initial HTML bind only.
@@ -470,6 +471,13 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 					c.fixed = image.Rect(0, 0, r.Width, r.Viewport)
 				}
 			case "frame":
+				// The app polls even static pages once after display. A no-op
+				// frame does not invalidate the initial layout.
+				if h.LayoutID != c.layout || h.Motion.Relayout || h.Motion.Wake != nil || h.Motion.Moved ||
+					len(h.Motion.Changed)+len(h.Motion.Fixed) > 0 || len(r.Uses) > 0 ||
+					r.Pointer != nil && (r.Pointer.Clicked || r.Pointer.Pressed) {
+					c.view = ipc.View{}
+				}
 				// A renderer cannot request arbitrary navigation or manufacture a click.
 				if dest := h.Motion.OpenTab; dest != "" && (r.Pointer == nil || !r.Pointer.Clicked || !weburl.AllowedTab(dest)) {
 					return frame{}, m, errProtocol

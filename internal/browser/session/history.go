@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/url"
 	"slices"
@@ -137,7 +138,24 @@ func (s *Session) pruneSources() {
 	}
 }
 
+// LayoutKey identifies the original HTML, including the final URL's query and fragment.
+// View settings, response policies and external resources are checked separately.
+type LayoutKey struct {
+	URL, Body [sha256.Size]byte
+}
+
+func KeyFor(doc *content.Document) LayoutKey {
+	return LayoutKey{sha256.Sum256([]byte(doc.URL.String())), sha256.Sum256(doc.Body)}
+}
+
+// ReloadMatching fetches the document as usual. Only an identical response
+// can use the current renderer, after the caller checks its dependencies.
+func (s *Session) ReloadMatching(ctx context.Context, key LayoutKey, ready func(context.Context, *document.Page) bool) error {
+	return s.navigate(ctx, reload, "", nil, &restorePage{key: &key, ready: ready})
+}
+
 type restorePage struct {
+	key     *LayoutKey
 	saved   *Snapshot
 	ready   func(context.Context, *document.Page) bool
 	rebuild func(int)
@@ -168,8 +186,15 @@ func (s *Session) revisit(ctx context.Context, reuse *restorePage, doc *content.
 		return nil
 	}
 	src := old.source
-	if src.URL.String() != doc.URL.String() || src.MediaType != doc.MediaType || src.HistoryCookies != doc.HistoryCookies ||
-		!slices.Equal(src.Links, doc.Links) || !slices.Equal(src.Policies, doc.Policies) || !bytes.Equal(src.Body, doc.Body) ||
+	if reuse.key != nil {
+		if KeyFor(doc) != *reuse.key {
+			return nil
+		}
+	} else if src.URL.String() != doc.URL.String() || !bytes.Equal(src.Body, doc.Body) {
+		return nil
+	}
+	if src.MediaType != doc.MediaType || src.HistoryCookies != doc.HistoryCookies ||
+		!slices.Equal(src.Links, doc.Links) || !slices.Equal(src.Policies, doc.Policies) ||
 		!s.loader.Client.HistoryCookiesMatch(doc.URL, doc.HistoryCookies) || !reuse.ready(ctx, old.page) {
 		return nil
 	}
@@ -188,7 +213,7 @@ func (s *Session) Traverse(ctx context.Context, forwards bool, saved *Snapshot, 
 	if forwards {
 		action = forward
 	}
-	return s.navigate(ctx, action, "", nil, &restorePage{saved, ready, rebuild})
+	return s.navigate(ctx, action, "", nil, &restorePage{saved: saved, ready: ready, rebuild: rebuild})
 }
 
 func (s *Session) traverse(ctx context.Context, target *entry, restore *restorePage) (*document.Page, error) {
@@ -246,6 +271,9 @@ func (s *Session) navigateFrom(ctx context.Context, source *document.Page, actio
 		}
 		address = s.history[index].address
 		next = s.history[index]
+		if action == reload && restore != nil && next.Source != nil {
+			restore.saved = &Snapshot{source: next.Source, blocking: next.Blocking, page: s.page}
+		}
 	}
 	if s.cancel != nil {
 		s.cancel()
@@ -272,7 +300,7 @@ func (s *Session) navigateFrom(ctx context.Context, source *document.Page, actio
 
 	// Never hold the session lock during network I/O, callbacks or parsing.
 	var err error
-	if restore != nil && action != openPage && page == nil {
+	if restore != nil && (action == back || action == forward) && page == nil {
 		page, err = s.traverse(ctx, &next, restore)
 		restore = nil
 	}

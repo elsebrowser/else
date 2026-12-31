@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,6 +80,7 @@ func (t *tab) clearSnapshots() {
 	t.forget()
 	if t.current != nil {
 		t.current.hints = nil
+		t.current.view = ipc.View{}
 	}
 	t.session.ClearSnapshots()
 }
@@ -90,13 +90,19 @@ func (t *tab) restore(ctx context.Context, page *document.Page) bool {
 }
 
 func (t *tab) revisit(ctx context.Context, page *document.Page) bool {
-	c := t.saved
+	return t.validRendering(ctx, t.saved, page) && t.resume(ctx, page, false)
+}
+
+func (t *tab) validRendering(ctx context.Context, c *child, page *document.Page) bool {
 	if c == nil || c.resources == nil || c.trustedFontsOnly != t.request.TrustedFontsOnly || c.scriptRestrictions != t.request.ScriptRestrictions || c.view.Width == 0 || c.view != t.request.View() {
+		return false
+	}
+	if page.MediaType == "text/html" && !slices.Equal(c.userCSS, userStyles(t.request, page.URL)) {
 		return false
 	}
 	var ok bool
 	t.checked, ok = c.resources.Revalidate(ctx)
-	return ok && t.resume(ctx, page, false)
+	return ok
 }
 
 func (t *tab) resume(ctx context.Context, page *document.Page, history bool) bool {
@@ -144,8 +150,8 @@ func (c *child) inheritHints(old *child, r ipc.Request, doc content.Document) {
 	if doc.MediaType != "text/html" || !r.Native {
 		return
 	}
-	c.documentHash = sha256.Sum256(doc.Body)
-	if r.Action == "reload" && old != nil && sameDocument(old.origin, doc.URL) && old.documentHash == c.documentHash {
+	c.layoutKey = session.KeyFor(&doc)
+	if r.Action == "reload" && old != nil && old.layoutKey == c.layoutKey {
 		c.hints = old.hints
 	}
 }
@@ -388,6 +394,11 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 			t.request.Initial = false
 		})
 	case "reload":
+		if c := t.current; c != nil && c.layout != 0 && c.view.Width != 0 && !t.alternate && r.Type == "layout" && r.Initial && page != nil && page.MediaType == "text/html" {
+			return t.session.ReloadMatching(ctx, c.layoutKey, func(ctx context.Context, page *document.Page) bool {
+				return t.validRendering(ctx, c, page)
+			})
+		}
 		return t.session.Reload(ctx)
 	case "", "load":
 		if r.Submission != nil {
@@ -433,6 +444,7 @@ func (t *tab) observeLoad(r ipc.Request, w *ipc.Writer) {
 
 func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, error) {
 	var f frame
+	var reusedReload bool
 	action := r.Action
 	if r.Type != "layout" {
 		action = r.Type
@@ -489,6 +501,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			t.first = frame{}
 			return f, err
 		}
+		reusedReload = action == "reload" && t.candidate == nil && r.Format == ""
 		if t.candidate != nil {
 			if leaving != nil {
 				t.current.leave()
@@ -508,7 +521,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		return f, errors.New("renderer unavailable, reload the page")
 	}
 	if f.h.Type == "" {
-		// Only fragment navigation or a relayout may reuse this document.
+		// A matching reload, fragment navigation or relayout keeps the renderer.
 		var err error
 		target := page.URL
 		if t.alternate {
@@ -540,7 +553,15 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		} else {
 			f.h.ReuseDocumentFrom = 0
 		}
-		if f.h.LayoutID != t.current.layout {
+		// Give the new navigation its own ID even if the child kept its
+		// display list. Only that exact list can supply the previous pixels.
+		if reusedReload && f.h.LayoutID == t.current.layout {
+			f.h.ReuseDocumentFrom = t.layout
+			if timing := f.h.Timing; timing != nil {
+				f.h.Timing = &ipc.Timing{Geometry: timing.Geometry}
+			}
+		}
+		if reusedReload || f.h.LayoutID != t.current.layout {
 			t.layout++
 			t.current.layout = f.h.LayoutID
 		}

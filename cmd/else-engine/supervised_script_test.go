@@ -225,6 +225,7 @@ func TestSupervisedJavaScriptToggle(t *testing.T) {
 		{"follow", "/next", false, "scripted"},
 		{"back", "", true, "static"},
 		{"reload", "", false, "scripted"},
+		{"reload", "", false, "scripted"}, // Identical HTML still runs startup scripts.
 		{"reload", "", true, "static"},
 	} {
 		r := request{Type: "layout", Generation: i + 1, RequestID: int64(i + 1), Action: step.action, Width: 400, Scale: 1, Native: true, Initial: true, DisableJavaScript: step.disabled}
@@ -236,8 +237,8 @@ func TestSupervisedJavaScriptToggle(t *testing.T) {
 			t.Fatalf("step %d: title %q want %q, %v", i, h.Title, step.title, err)
 		}
 	}
-	if len(*launches) != 3 {
-		t.Fatalf("started %d workers, want 3", len(*launches))
+	if len(*launches) != 4 {
+		t.Fatalf("started %d workers, want 4", len(*launches))
 	}
 }
 
