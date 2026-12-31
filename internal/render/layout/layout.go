@@ -24,7 +24,9 @@ import (
 	"github.com/elsebrowser/else/internal/dom/state"
 	"github.com/elsebrowser/else/internal/lib/weburl"
 	"github.com/elsebrowser/else/internal/render/box"
+	"github.com/elsebrowser/else/internal/render/decoration"
 	"github.com/elsebrowser/else/internal/render/paint"
+	"github.com/elsebrowser/else/internal/render/typography"
 
 	"golang.org/x/net/html"
 )
@@ -872,4 +874,26 @@ func (p *Prepared) ContainerMetrics(width int, base styles.Map) map[*html.Node]s
 		return metrics
 	}
 	return nil
+}
+
+// DisplaySnapshot binds a flat layout to this renderer's own document.
+func (p *Prepared) DisplaySnapshot() paint.Snapshot {
+	if p.HiddenNotice != nil || len(p.Frames) != 0 || p.Motion != nil && !math.IsInf(p.Motion.Wake(), 1) || len(p.Scrolled) != 0 {
+		return paint.Snapshot{}
+	}
+	bg := make(map[string]image.Image, len(p.Backgrounds))
+	for key, img := range p.Backgrounds {
+		if key.Src == "" || bg[key.Src] != nil {
+			return paint.Snapshot{}
+		}
+		bg[key.Src] = img
+	}
+	// The empty source is reserved for the built-in resize handle.
+	bg[""] = decoration.ResizeGrip(nil, image.Rectangle{}).Image
+	return paint.Snapshot{Root: p.Page.DOM, Backgrounds: bg, Font: func(n *html.Node) typography.Style {
+		if n.Type == html.TextNode {
+			n = n.Parent
+		}
+		return p.Styles[n].Style
+	}, Images: p.Images, Link: p.resolveLinks(true)}
 }
