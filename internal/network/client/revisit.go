@@ -97,7 +97,8 @@ func (r *Resources) staleSheets(checked *Resources) ([]Transfer, bool) {
 			}
 		}
 		if ref != nil {
-			if ref.cache.Value() != c {
+			c := ref.cache.Value()
+			if c == nil || c != r.client.cache && c != r.client.SharedAssets.cache() {
 				return nil, false
 			}
 			if ref.key != ref.key.public() && ref.key.partition == originKey(doc.URL) && !r.client.cookiesMatch(doc.URL, ref.key.cookies, false) {

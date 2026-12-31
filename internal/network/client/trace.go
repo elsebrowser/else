@@ -70,7 +70,17 @@ func (c *Client) doTracked(h *http.Client, req *http.Request, kind string, top *
 			}
 		}
 		reload := c.reload || kind == "Document" && navigation(req.Context()).Reload
-		traced.Transport = cacheTransport{traced.Transport, c.cache, originKey(top), kind, record, reload, dir, c.script}
+		var shared *httpCache
+		if c.WrapTransport == nil && top != nil && top.Scheme == "https" && !LocalDestination(top) {
+			switch kind {
+			case "Stylesheet", "Image", "SharedImage", "Font", "Script", "Module":
+				shared = c.SharedAssets.cache()
+			}
+		}
+		if req.Method != http.MethodGet && c.WrapTransport == nil && c.SharedAssets != nil {
+			c.SharedAssets.Clear()
+		}
+		traced.Transport = cacheTransport{traced.Transport, c.cache, shared, originKey(top), kind, record, reload, dir, c.script}
 	}
 	if c.cookies != nil {
 		traced.Transport = &cookieTransport{RoundTripper: traced.Transport, jars: c.cookies, mu: c.cookieMu, load: c.loadCookies, top: originKey(top), document: kind == "Document"}

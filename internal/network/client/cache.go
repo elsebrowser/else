@@ -18,7 +18,7 @@ import (
 
 // The response headers and encoded body are immutable after publication.
 type cacheKey struct {
-	partition, kind, address, accept, variant string
+	partition, kind, address, accept, variant, agent string
 	// Zero denotes an explicitly public response. Even an empty Cookie
 	// header has a nonzero digest, keeping anonymous variants separate.
 	cookies [sha256.Size]byte
@@ -49,6 +49,38 @@ type httpCache struct {
 	tick         uint64
 }
 
+// AssetCache belongs to one supervisor. Only explicitly public assets
+// enter it. Swapping on clear also detaches outstanding response bodies.
+type AssetCache struct {
+	mu      sync.Mutex
+	current *httpCache
+}
+
+func (p *AssetCache) Clear() {
+	p.mu.Lock()
+	if p.current != nil {
+		p.current.clear()
+	}
+	p.current = nil
+	p.mu.Unlock()
+}
+
+func (p *AssetCache) cache() *httpCache {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.current == nil {
+		p.current = newHTTPCache()
+	}
+	return p.current
+}
+
+func newHTTPCache() *httpCache {
+	return &httpCache{entries: make(map[cacheKey]*cacheEntry), budget: 16 << 20}
+}
+
 func (c *Client) SetCache(enabled, reload bool) {
 	c.reload = reload
 	if !enabled {
@@ -57,7 +89,7 @@ func (c *Client) SetCache(enabled, reload bool) {
 		}
 		c.cache = nil
 	} else if c.cache == nil {
-		c.cache = &httpCache{entries: make(map[cacheKey]*cacheEntry), budget: 16 << 20}
+		c.cache = newHTTPCache()
 	}
 }
 
@@ -97,7 +129,7 @@ func (c *httpCache) put(k cacheKey, h http.Header, data []byte, until time.Time,
 		c.drop(k.public())
 		c.drop(k)
 	}
-	size := len(k.cookies) + len(data) + len(k.address) + len(k.partition) + len(k.kind) + len(k.accept) + len(k.variant)
+	size := len(k.cookies) + len(data) + len(k.address) + len(k.partition) + len(k.kind) + len(k.accept) + len(k.variant) + len(k.agent)
 	for name, values := range h {
 		size += len(name)
 		for _, v := range values {
@@ -161,12 +193,12 @@ func (c *Client) cookiesMatch(u *url.URL, saved [sha256.Size]byte, crossed bool)
 
 type cacheTransport struct {
 	http.RoundTripper
-	cache     *httpCache
-	top, kind string
-	record    func(*cacheRef)
-	reload    bool
-	diskDir   string
-	script    *scriptTransfer
+	cache, shared *httpCache
+	top, kind     string
+	record        func(*cacheRef)
+	reload        bool
+	diskDir       string
+	script        *scriptTransfer
 }
 
 type cachedBody struct {
@@ -203,10 +235,33 @@ func (t cacheTransport) reuse(e *cacheEntry, req *http.Request, h http.Header, v
 	return e.response(req, h, validated)
 }
 
+func (c *httpCache) lookup(key cacheKey) *cacheEntry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.entries[key]
+	if e == nil {
+		e = c.entries[key.public()]
+	}
+	if e != nil {
+		c.tick++
+		e.used = c.tick
+	}
+	return e
+}
+
+// A response that sets cookies stays with the requesting tab, even when
+// explicitly public. No other tab may skip that first exchange.
+func (t cacheTransport) destination(key cacheKey, h http.Header) *httpCache {
+	if t.shared != nil && key == key.public() && len(h.Values("Set-Cookie")) == 0 && len(h.Values("Set-Cookie2")) == 0 {
+		return t.shared
+	}
+	return t.cache
+}
+
 func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	c := t.cache
 	if req.Method != http.MethodGet {
-		// A submission may change related URLs in the same tab.
+		// A submission may change related URLs.
 		c.clear()
 		return t.RoundTripper.RoundTrip(req)
 	}
@@ -225,23 +280,24 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		variant: requestVariant(req.Header),
 		cookies: sha256.Sum256([]byte(strings.Join(req.Header.Values("Cookie"), "\n"))),
 	}
+	if t.shared != nil {
+		if req.URL.Scheme != "https" || LocalDestination(req.URL) {
+			t.shared = nil
+		} else {
+			key.agent = req.UserAgent()
+		}
+	}
 	file := t.file(req, key)
-	c.mu.Lock()
-	old := c.entries[key]
-	if old == nil {
-		old = c.entries[key.public()]
+	old := c.lookup(key)
+	if old == nil && t.shared != nil {
+		old = t.shared.lookup(key.public())
 	}
 	if old == nil && file != "" {
-		c.mu.Unlock()
 		old = file.read()
-		c.mu.Lock()
 	}
 	outbound := req
 	if old != nil {
 		if !t.reload && time.Now().Before(old.until) {
-			c.tick++
-			old.used = c.tick
-			c.mu.Unlock()
 			if t.record != nil {
 				t.record(old.ref)
 			}
@@ -259,7 +315,6 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			old = nil
 		}
 	}
-	c.mu.Unlock()
 	if t.reload {
 		if outbound == req {
 			outbound = req.Clone(req.Context())
@@ -277,10 +332,21 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	c.drop(key)
-	c.drop(key.public())
-	c.mu.Unlock()
+	// Snapshot decoded pixels under the owning cache's lock. A second
+	// tab can finish decoding while this one waits for a validator.
+	var decoded decodedImage
+	for _, store := range []*httpCache{c, t.shared} {
+		if store == nil {
+			continue
+		}
+		store.mu.Lock()
+		if old != nil && old.ref != nil && old.ref.cache.Value() == store {
+			decoded = old.decoded
+		}
+		store.drop(key)
+		store.drop(key.public())
+		store.mu.Unlock()
+	}
 	if file != "" {
 		os.Remove(string(file))
 	}
@@ -303,11 +369,11 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		if until, ok := key.cachePolicy(h, start); ok && t.script.check(old.body) {
 			file.write(h, old.body, until, old.encoded)
-			ref := c.put(key, h, old.body, until, old.encoded, documentTLS)
+			ref := t.destination(key, h).put(key, h, old.body, until, old.encoded, documentTLS)
 			// The validator confirmed the same bytes. Only carry pixels
 			// forward within the same public or cookie-specific variant.
-			if ref != nil && old.ref != nil && old.ref.key == key && old.decoded.img != nil {
-				ref.Store(old.decoded.width, old.decoded.img)
+			if ref != nil && old.ref != nil && old.ref.key == key && decoded.img != nil {
+				ref.Store(decoded.width, decoded.img)
 			}
 			if t.record != nil {
 				t.record(ref)
@@ -319,7 +385,7 @@ func (t cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if resp.StatusCode == http.StatusOK && !isChallenge(resp) && resp.ContentLength <= int64(c.budget) {
 		if until, ok := key.cachePolicy(resp.Header, start); ok {
-			resp.Body = &captureBody{documentTLS: documentTLS, file: file, script: t.script, ReadCloser: resp.Body, cache: c, key: key, record: t.record, header: resp.Header.Clone(), until: until}
+			resp.Body = &captureBody{documentTLS: documentTLS, file: file, script: t.script, ReadCloser: resp.Body, cache: t.destination(key, resp.Header), key: key, record: t.record, header: resp.Header.Clone(), until: until}
 		}
 	}
 	return resp, nil

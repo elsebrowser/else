@@ -52,7 +52,8 @@ type Client struct {
 	DisableDomainBlocking    bool
 	DisableCrossSiteBlocking bool
 	// ImageAccept lets the supervisor negotiate images before starting a decoder.
-	ImageAccept string
+	ImageAccept  string
+	SharedAssets *AssetCache // regular native tabs only
 
 	external     func() *http.Transport
 	fontDir      string

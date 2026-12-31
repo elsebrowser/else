@@ -7,6 +7,7 @@ import (
 
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/worker"
+	"github.com/elsebrowser/else/internal/network/client"
 	"github.com/elsebrowser/else/internal/render/media"
 )
 
@@ -33,6 +34,7 @@ func (d *dependencies) decoder() content.ImageDecoder {
 // Application owns tab lifetimes. An endpoint is a unique capability for
 // one tab, never recycled across closes or supervisor restarts.
 type Application struct {
+	assets  client.AssetCache
 	layouts layoutPool
 	mu      sync.Mutex
 	tabs    map[*Tab]struct{}
@@ -81,6 +83,7 @@ func (a *Application) Open(parent context.Context, in io.ReadCloser, out io.Writ
 		images, shutdown := media.NewDecoder(open)
 		t := tab{workers: &dependencies{open, images}, control: h}
 		t.layouts.pool = &a.layouts
+		t.assets = &a.assets
 		t.serve(ctx, in, out)
 		cancel()
 		<-released
@@ -124,6 +127,7 @@ func (h *Tab) begin(parent context.Context, id int64) (context.Context, context.
 
 // Trim drops all parked layouts, even for tabs blocked on host I/O.
 func (a *Application) Trim() {
+	a.assets.Clear()
 	a.layouts.sources.Clear()
 	a.layouts.update(nil, 0, savedLayout{})
 }

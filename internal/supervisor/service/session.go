@@ -52,6 +52,7 @@ type tab struct {
 	failure                       atomic.Pointer[rendererFailure]
 	command                       func() (*exec.Cmd, error)
 	client                        *client.Client
+	assets                        *client.AssetCache
 	session                       *session.Session
 	current                       *child
 	layouts                       layoutCache
@@ -312,6 +313,10 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	ctx = client.WithNavigation(ctx, nav)
 	t.client.SetCookies(r.Cookies, previous)
 	t.client.SetCache(r.Native, r.Type == "rss")
+	t.client.SharedAssets = nil
+	if r.Native && r.ShareSource {
+		t.client.SharedAssets = t.assets
+	}
 	t.client.SetScriptCache("")
 	if r.Native && r.PersistentScripts {
 		t.client.SetScriptCache(os.Getenv("ELSE_SCRIPT_CACHE"))
@@ -597,6 +602,9 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	var payload any
 	if (r.Type == "clearData" || r.Type == "clearCache") && t.control != nil {
 		t.layouts.pool.sources.Clear()
+		if t.assets != nil {
+			t.assets.Clear()
+		}
 	}
 	switch r.Type {
 	case "snapshotChunk", "snapshotStart", "snapshotFinish":
