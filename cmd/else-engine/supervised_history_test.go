@@ -437,3 +437,49 @@ func TestSupervisedHistoryDepth(t *testing.T) {
 		t.Fatalf("got %d requests, want 13", hits.Load())
 	}
 }
+
+// Both documents reference the same cacheable stylesheet. A visible link
+// distinguishes a blocked sheet from an allowed one even on a cache hit.
+func TestHistoryStylesheetPolicy(t *testing.T) {
+	var pages, sheets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/style.css" {
+			sheets.Add(1)
+			w.Header().Set("Content-Type", "text/css")
+			w.Header().Set("Cache-Control", "max-age=3600")
+			io.WriteString(w, "a { display: none }")
+			return
+		}
+		pages.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Cache-Control", "private, max-age=0")
+		if r.URL.Path == "/blocked" {
+			w.Header().Set("Content-Security-Policy", "style-src 'none'")
+		}
+		fmt.Fprintf(w, `<title>%s</title><link rel="stylesheet" href="/style.css"><body><a href="/test">Visible</a>`, r.URL.Path)
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	for i, s := range []struct {
+		action, path, title string
+		links               int
+	}{
+		{"load", "/allowed", "/allowed", 0},
+		{"follow", "/blocked", "/blocked", 1},
+		{"back", "", "/allowed", 0},
+		{"forward", "", "/blocked", 1},
+		{"back", "", "/allowed", 0},
+	} {
+		r := request{Type: "layout", Action: s.action, Generation: i + 1, RequestID: int64(i + 1), URL: srv.URL + s.path, Native: true, Initial: true, DisableJavaScript: true, Width: 400, Scale: 1, Viewport: 300}
+		if i >= 3 {
+			r.Width = 500
+		}
+		f := tab.exchange(r).header
+		if f.Type != "layout" || f.Title != s.title || len(f.Links) != s.links {
+			t.Fatalf("%s: %s %q, %d links, want %s with %d links: %s", s.action, f.Type, f.Title, len(f.Links), s.title, s.links, f.Text)
+		}
+	}
+	if pages.Load() != 2 || sheets.Load() != 1 {
+		t.Fatalf("got %d documents and %d stylesheets, want 2 and 1", pages.Load(), sheets.Load())
+	}
+}
