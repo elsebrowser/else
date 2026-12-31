@@ -59,6 +59,13 @@ func TestPageFormats(t *testing.T) {
 		if h.Type != "layout" || h.Back || h.Forward || h.URL != r.URL || h.Title != "Article" || !slices.Equal(h.Formats, []string{"HTML", "MD", "TXT", "JSON"}) {
 			t.Fatal(format, h)
 		}
+		preferred := format
+		if format == "HTML" {
+			preferred = ""
+		}
+		if h.SelectedFormat != format || h.PreferredFormat != preferred {
+			t.Fatalf("format %q: got %q, preference %q", format, h.SelectedFormat, h.PreferredFormat)
+		}
 		switch format {
 		case "":
 			if requests.Load() != 1 {
@@ -229,7 +236,7 @@ func TestPreferredFormatNavigation(t *testing.T) {
 			r.URL = srv.URL + step.path
 		}
 		h := tab.exchange(r).header
-		if h.Type != "layout" || h.URL != srv.URL+step.path {
+		if h.Type != "layout" || h.URL != srv.URL+step.path || h.SelectedFormat != step.preferred || h.PreferredFormat != step.preferred {
 			t.Fatalf("%+v: %s %s %s", step, h.Type, h.URL, h.Text)
 		}
 		var source struct{ Text string }
@@ -240,5 +247,20 @@ func TestPreferredFormatNavigation(t *testing.T) {
 		if !strings.Contains(src, step.want) || step.preferred == "TXT" && strings.Contains(src, "<h1>") {
 			t.Fatalf("%+v: %q", step, src)
 		}
+	}
+}
+
+// Bundled pages keep the reader preference for the next site. A second
+// initial layout of the same generation must report the same decision.
+func TestBundledFormatPreference(t *testing.T) {
+	tab := newTab(t)
+	r := request{Type: "layout", RequestID: 1, Generation: 1, Native: true, Initial: true, URL: "else:welcome", Width: 800, Scale: 1, PreferredFormat: "TXT"}
+	for range 2 {
+		h := tab.exchange(r).header
+		if h.Type != "layout" || h.SelectedFormat != "" || h.PreferredFormat != "TXT" {
+			t.Fatalf("type %s displayed %q preferred %q", h.Type, h.SelectedFormat, h.PreferredFormat)
+		}
+		r.RequestID++
+		r.Width++
 	}
 }

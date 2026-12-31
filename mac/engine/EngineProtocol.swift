@@ -320,6 +320,7 @@ struct Frame: Decodable, Sendable {
     var feed: Feed?
     var feedURL: String?
     var formats: [String]?
+    var selectedFormat, preferredFormat: String?
     var imageRegions: [Run.Box]?
     var scrollers: [ScrollBox]?
     var cookieChanges: [StoredCookie]?

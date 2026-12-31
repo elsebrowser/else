@@ -43,6 +43,8 @@ func (t *tab) collectFailure(r io.ReadCloser) {
 }
 
 type tab struct {
+	selectedFormat                string
+	preferredFormat               string
 	reloadMiss                    string
 	fromCache                     bool
 	scriptReload                  bool
@@ -403,6 +405,25 @@ func (t *tab) observeLoad(r ipc.Request, w *ipc.Writer) {
 	}
 }
 
+// The host remembers the preference across visits, even when this
+// destination cannot display it. An explicit original format clears it.
+func pageFormat(page *document.Page, r ipc.Request) (selected, preferred string) {
+	preferred = r.PreferredFormat
+	if r.Format != "" {
+		preferred = r.Format
+	}
+	if preferred != "MD" && preferred != "TXT" {
+		preferred = ""
+	}
+	if r.Format != "" {
+		return r.Format, preferred
+	}
+	if preferred != "" && slices.Contains(page.Formats(), preferred) && page.URL.Scheme != "else" {
+		return preferred, preferred
+	}
+	return "", preferred
+}
+
 func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, error) {
 	var f frame
 	var reusedReload bool
@@ -446,13 +467,15 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			defer t.discardLaunches()
 		}
 		err := t.navigate(ctx, r, action, w)
+		var selected, preferred string
 		// Navigate first so the destination supplies its own alternates, search
 		// results and history entry. Format alone would reopen the old page.
-		if pref := r.PreferredFormat; err == nil && r.Format == "" && (pref == "MD" || pref == "TXT") {
+		if err == nil {
 			page := t.session.Page()
-			if formats := page.Formats(); len(formats) > 0 && page.URL.Scheme != "else" && slices.Contains(formats[1:], pref) {
-				r.Format = pref
-				err = t.showFormat(ctx, pref)
+			selected, preferred = pageFormat(page, r)
+			if r.Format == "" && selected != "" && selected != page.Formats()[0] {
+				r.Format = selected
+				err = t.showFormat(ctx, selected)
 			}
 		}
 		// A fragment navigation normally reuses the renderer. When leaving
@@ -509,6 +532,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		}
 		formats := t.session.Page().Formats()
 		t.alternate = r.Format != "" && len(formats) > 0 && r.Format != formats[0]
+		t.selectedFormat, t.preferredFormat = selected, preferred
 		t.generation = r.Generation
 	}
 	page := t.session.Page()
@@ -576,6 +600,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	}
 	f.h.Title = page.Title
 	f.h.Formats = page.Formats()
+	f.h.SelectedFormat, f.h.PreferredFormat = t.selectedFormat, t.preferredFormat
 	f.h.Feed, f.h.FeedURL = nil, page.Alternates["RSS"]
 	if r.Initial {
 		f.h.Feed = page.Feed

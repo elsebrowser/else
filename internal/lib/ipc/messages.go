@@ -209,6 +209,8 @@ type Event struct {
 	Feed              *content.Feed `json:"feed,omitempty"`
 	FeedURL           string        `json:"feedURL,omitempty"`
 	Formats           []string      `json:"formats,omitempty"`
+	SelectedFormat    string        `json:"selectedFormat,omitempty"`
+	PreferredFormat   string        `json:"preferredFormat,omitempty"`
 
 	JavaScriptDisabled bool `json:"javaScriptDisabled,omitempty"`
 

@@ -117,12 +117,8 @@ extension Browser {
     func recordFrame(_ frame: Frame, for request: Request) {
         navigation.formNavigation = frame.fromForm == true
         if request.initial {
-            if let selected = request.format {
-                navigation.preferredFormat = selected == "MD" || selected == "TXT" ? selected : nil
-            } else if let preferred = request.preferredFormat, !isBundledPage(frame.url),
-                      frame.formats?.contains(preferred) == true {
-                navigation.format = preferred
-            }
+            navigation.preferredFormat = frame.preferredFormat
+            navigation.format = frame.selectedFormat
             navigation.displayedFormat = navigation.format
             navigation.displayedReaderAI = request.readerAI == true
             updateFormats(frame.formats ?? [])

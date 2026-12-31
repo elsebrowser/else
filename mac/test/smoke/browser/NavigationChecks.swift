@@ -64,6 +64,8 @@ private final class NavigationPeer: Engine {
             "background":[255,255,255,255],"grid":{"columns":\((request.width + 511) / 512),"rows":4,"tileSize":512}
             """)
         header.formats = formats
+        header.selectedFormat = request.format ?? request.preferredFormat
+        header.preferredFormat = header.selectedFormat == "HTML" ? nil : header.selectedFormat
         header.url = redirect ?? request.url
         let site = DomainSettings.domain(for: header.url).flatMap { request.javaScriptSites?[$0] }
         header.javaScriptDisabled = site.map { !$0 } ?? (request.disableJavaScript == true)
