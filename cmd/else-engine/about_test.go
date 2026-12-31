@@ -86,8 +86,8 @@ func TestWelcomeSunrise(t *testing.T) {
 }
 
 func TestHelpManual(t *testing.T) {
-	pages := []string{"about:help", "about:help/tabs", "about:help/reading", "about:help/library", "about:help/privacy", "about:help/commands", "about:help/shortcuts"}
-	phrases := []string{"Open a page", "1,000", "DuckDuckGo", "Reminders", "!cert", "!count", "Zoom out"}
+	pages := []string{"about:help", "about:help/tabs", "about:help/reading", "about:help/library", "about:help/feeds", "about:help/privacy", "about:help/cookies", "about:help/commands", "about:help/shortcuts"}
+	phrases := []string{"Open a page", "1,000", "DuckDuckGo", "Reminders", "OPML", "!cert", "Rejection unconfirmed", "!count", "Zoom out"}
 	for _, width := range []int{390, 1100} {
 		tab := newTab(t)
 		r := request{Type: "load", Width: width, Scale: 1, Native: true, WebStyles: map[string]string{"": "body{display:none!important}"}}

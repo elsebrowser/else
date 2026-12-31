@@ -3,8 +3,8 @@ import Darwin
 
 func isHelpPage(_ address: String) -> Bool {
     switch address {
-    case "about:help", "about:help/tabs", "about:help/reading", "about:help/library",
-         "about:help/privacy", "about:help/commands", "about:help/shortcuts": true
+    case "about:help", "about:help/tabs", "about:help/reading", "about:help/library", "about:help/feeds",
+         "about:help/privacy", "about:help/cookies", "about:help/commands", "about:help/shortcuts": true
     default: false
     }
 }

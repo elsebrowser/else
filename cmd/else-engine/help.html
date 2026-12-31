@@ -15,7 +15,9 @@ main h3 { margin-bottom:8px }
 <button type="button" name="about:help/tabs" {{if eq . "about:help/tabs"}}class="active"{{end}}>Tabs &amp; windows</button>
 <button type="button" name="about:help/reading" {{if eq . "about:help/reading"}}class="active"{{end}}>Reading</button>
 <button type="button" name="about:help/library" {{if eq . "about:help/library"}}class="active"{{end}}>Saved pages</button>
+<button type="button" name="about:help/feeds" {{if eq . "about:help/feeds"}}class="active"{{end}}>RSS feeds</button>
 <button type="button" name="about:help/privacy" {{if eq . "about:help/privacy"}}class="active"{{end}}>Privacy &amp; security</button>
+<button type="button" name="about:help/cookies" {{if eq . "about:help/cookies"}}class="active"{{end}}>Cookies &amp; network</button>
 <button type="button" name="about:help/commands" {{if eq . "about:help/commands"}}class="active"{{end}}>Commands</button>
 <button type="button" name="about:help/shortcuts" {{if eq . "about:help/shortcuts"}}class="active"{{end}}>Keyboard shortcuts</button>
 </nav></aside>
@@ -47,6 +49,7 @@ main h3 { margin-bottom:8px }
 <article>
 <h3>Switch between open pages</h3>
 <p>Open a tab with <strong>⌘T</strong> or a window with <strong>⌘N</strong>. Press <strong>⇧⌘T</strong> or type <code>!tabs</code> to search across windows, most recently used first. Private tabs have a separate list.</p>
+<p>Hold <strong>⌘</strong> while clicking a link to open it in a background tab and keep your place.</p>
 <p>Try <code>!tabs github</code> to filter by title or address. Click a row or use the arrow keys and Return to switch. Use the × beside a tab to close it. Escape dismisses the list.</p>
 </article>
 <article>
@@ -72,7 +75,7 @@ main h3 { margin-bottom:8px }
 </article>
 <article>
 <h3>Search results in Markdown</h3>
-<p>On recognised Google and DuckDuckGo searches, MD puts organic results first. Click a title or the blue domain to visit the page. The AI tab appears only when Else can extract an overview from the search page.</p>
+<p>On recognised Google and DuckDuckGo searches, MD puts organic results first. Click a title or the blue domain to visit the page. Else skips recognised ads. The AI tab appears only when Else can extract an overview from the search page.</p>
 </article>
 <article>
 <h3>Change the look of a page</h3>
@@ -86,13 +89,7 @@ main h3 { margin-bottom:8px }
 <section>
 <article>
 <h3>Favourites</h3>
-<p>Click the star in the address bar or press <strong>⌘D</strong> to add or remove a favourite. Type <code>!favourites</code> to search saved titles and addresses. A favourite saves a link, so opening it still needs a connection.</p>
-</article>
-<article>
-<h3>RSS feeds</h3>
-<p>Open a feed address or choose <strong>RSS</strong> in the format menu on a site that offers a feed. Click the star or press <strong>⌘D</strong> in the RSS view to subscribe or unsubscribe. This leaves your favourites unchanged.</p>
-<p>Type <code>!rss</code> to open <code>about:rss</code>. Read all feeds together or select one, show unread articles and mark them as read. Else saves up to 100 recent items per feed on this Mac for offline reading. Click Refresh to check for new articles. In Settings → General, choose Manual (the default), Hourly, Daily or Weekly. Else checks feeds without cookies. Saved articles remain available if a check fails.</p>
-<p>Import an OPML file to add subscriptions. Export saves subscription addresses to Downloads, including any private tokens in those addresses.</p>
+<p>Click the address bar to reveal the star, then click it or press <strong>⌘D</strong> to add or remove a favourite. Type <code>!favourites</code> to search saved titles and addresses. A favourite saves a link, so opening it still needs a connection.</p>
 </article>
 <article>
 <h3>History</h3>
@@ -105,6 +102,22 @@ main h3 { margin-bottom:8px }
 <p>macOS stores the full address with the notification. Else asks before saving a private page or an address with a query or fragment.</p>
 </article>
 </section>
+{{else if eq . "about:help/feeds"}}
+<h1>RSS feeds</h1>
+<section>
+<article>
+<h3>Subscribe to a feed</h3>
+<p>Open a feed address or choose <strong>RSS</strong> in the format menu on a site that offers a feed. Click the star or press <strong>⌘D</strong> in the RSS view to subscribe or unsubscribe. This leaves your favourites unchanged.</p>
+</article>
+<article>
+<h3>Read and refresh</h3>
+<p>Type <code>!rss</code> to open <code>about:rss</code>. Read all feeds together or select one, show unread articles and mark them as read. Else saves up to 100 recent items per feed on this Mac for offline reading. Click Refresh to check for new articles. In Settings → General, choose Manual (the default), Hourly, Daily or Weekly. Else checks feeds without cookies. Saved articles remain available if a check fails.</p>
+</article>
+<article>
+<h3>Move your subscriptions</h3>
+<p>Import an OPML file to add subscriptions. Export saves subscription addresses to Downloads, including any private tokens in those addresses.</p>
+</article>
+</section>
 {{else if eq . "about:help/privacy"}}
 <h1>Privacy &amp; security</h1>
 <section>
@@ -113,16 +126,40 @@ main h3 { margin-bottom:8px }
 <p>Press <strong>⇧⌘N</strong> to open a private window. Look for the purple Private label. Each private tab has its own temporary cookies and cache. Private pages stay out of saved history and window sessions.</p>
 </article>
 <article>
-<h3>Cookies and site data</h3>
-<p>Type <code>!cookies</code> to search cookies by website or name and remove individual entries. Turning off cookies clears saved and tab-only cookies. In Settings → General, use Clear browsing data to remove stored data while keeping favourites.</p>
-</article>
-<article>
 <h3>Requests and fonts</h3>
 <p>In Settings → Security, Domain blocking filters requests for page resources using bundled rules. You can still visit a listed site directly. Enable <strong>Use trusted fonts only</strong> to prevent websites from supplying their own fonts. Reload open pages after changing these options.</p>
 </article>
 <article>
+<h3>Page isolation and graphics</h3>
+<p>Else renders pages and runs JavaScript in separate sandboxed processes. Else leaves out WebGL and WebGPU to limit hardware fingerprinting. Some maps, games and 3D views may be unavailable.</p>
+</article>
+<article>
 <h3>Check a connection</h3>
 <p>Click the lock or type <code>!cert</code> to check the site’s certificate, issuer and expiry date. A valid certificate doesn’t tell you whether to trust what a page says.</p>
+</article>
+</section>
+{{else if eq . "about:help/cookies"}}
+<h1>Cookies &amp; network</h1>
+<section>
+<article>
+<h3>Opt out once</h3>
+<p>Else blocks third-party cookies on embedded requests. Sites you visit can still use their own cookies for sign-in, shopping carts or analytics.</p>
+<p>In <code>!cookies</code>, check <strong>Opt out of optional cookies and hide cookie notices</strong> once for regular and private windows. On supported OneTrust and Cookiebot banners, Else tries a clear rejection button and checks the site’s reported choice. This needs JavaScript. A site may save your refusal in a cookie. Other banners may stay visible.</p>
+</article>
+<article>
+<h3>Check or change the result</h3>
+<p><strong>Optional cookies rejected</strong> means the provider reported that optional categories were off. <strong>Rejection unconfirmed</strong> means Else tried once and could not verify the result. <strong>Notice hidden · No choice sent</strong> means Else only hid the notice.</p>
+<p>Else can hide the informational notice on pkg.go.dev without sending a choice. Right-click the address bar to check the outcome or choose <strong>Show cookie notice</strong> to pause for that site in this tab. Turning off the setting restores hidden notices. To change a choice already sent, use the site’s cookie settings.</p>
+</article>
+<article>
+<h3>Manage stored cookies</h3>
+<p>Type <code>!cookies</code> to search cookies by website or name and remove individual entries. Turning off cookies clears saved and tab-only cookies. In Settings → General, use Clear browsing data to remove stored data while keeping favourites.</p>
+</article>
+<article>
+<h3>See which domains a page contacted</h3>
+<p>Type <code>!network</code> to see the current page’s activity. Use <code>!network example.org</code> to filter domains. Run it again for newer requests.</p>
+<p>Contacted counts HTTP responses, including redirects. Blocked counts requests stopped by domain rules. Cookie writes blocked counts individual HTTP response cookies refused by policy. One response can try to set several cookies. A blocked request adds none.</p>
+<p>The page total covers all domains, even when filtered. It separates third-party writes from other policy blocks. It excludes malformed headers, local cache hits, JavaScript cookie writes and banner choices.</p>
 </article>
 </section>
 {{else if eq . "about:help/commands"}}
@@ -140,6 +177,7 @@ main h3 { margin-bottom:8px }
 <p><code>!links</code> shows unique links. Try <code>!links example.org</code> to filter them.</p>
 <p><code>!images</code> shows thumbnails and dimensions of images already loaded.</p>
 <p><code>!network</code> lists domains contacted or blocked on this page. Try <code>!network example.org</code> to filter by hostname. Each row counts HTTP responses and requests blocked by domain rules. Local cache hits are excluded.</p>
+<p><strong>Cookie writes blocked</strong> counts individual HTTP response cookies refused by policy. The page total separates third-party writes from other blocks. A blocked request has no response to count. Script writes and banner choices are excluded.</p>
 <p><code>!cert</code> shows the HTTPS certificate.</p>
 </article>
 <article>
@@ -162,13 +200,14 @@ main h3 { margin-bottom:8px }
 <h3>Tabs and windows</h3>
 <p><strong>⌘T</strong> New tab &nbsp; · &nbsp; <strong>⇧⌘T</strong> Search open tabs</p>
 <p><strong>⌘N</strong> New window &nbsp; · &nbsp; <strong>⇧⌘N</strong> New private window</p>
+<p><strong>⌘-click</strong> Open a link in a background tab</p>
 <p><strong>⌘W</strong> Close the current tab or window</p>
 </article>
 <article>
 <h3>Read and customise</h3>
 <p><strong>⌘1</strong> HTML &nbsp; · &nbsp; <strong>⌘2</strong> Markdown &nbsp; · &nbsp; <strong>⌘3</strong> Plain text</p>
 <p><strong>⌘+</strong> Zoom in &nbsp; · &nbsp; <strong>⌘−</strong> Zoom out &nbsp; · &nbsp; <strong>⌘0</strong> Reset zoom</p>
-<p><strong>⌘D</strong> Toggle favourite &nbsp; · &nbsp; <strong>⌘,</strong> Settings</p>
+<p><strong>⌘D</strong> Toggle favourite or RSS subscription &nbsp; · &nbsp; <strong>⌘,</strong> Settings</p>
 <p><strong>⌥⌘I</strong> Toggle the developer panel</p>
 </article>
 </section>

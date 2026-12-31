@@ -14,8 +14,9 @@ Show the current page’s HTTPS certificate, including its issuer, validity date
 
 ## !cookies
 
-Open the Cookies section of Settings in a new tab. Search by site or cookie
-name and remove individual cookies. Cookie values stay hidden.
+Open Settings → Cookies. Search by website or cookie name and remove individual cookies. Cookie values stay hidden.
+
+Check **Opt out of optional cookies and hide cookie notices** once to decline supported banners in regular and private windows. Right-click the address bar for the outcome or choose **Show cookie notice**. Third-party cookies on embedded requests stay blocked either way.
 
 ## !count
 
@@ -60,6 +61,8 @@ Clear the filter to see all links again.
 
 See the domains recorded for the current page. **Contacted** counts HTTP responses, including redirects, revalidations and error responses. **Blocked** counts requests stopped by domain rules. One domain can have both. Local cache hits and attempts without an HTTP response do not count as contacts.
 
+**Cookie writes blocked** counts HTTP response cookies refused by browser policy. The page total includes all domains, even when filtering.
+
 Try `!network example.org` to filter by hostname. Run the command again to include later requests.
 
 ## !remind
@@ -73,13 +76,12 @@ saving a private page or an address containing a query or fragment.
 
 ## !rss
 
-Open `about:rss` to read saved feeds, filter unread articles or import and export subscriptions as OPML. Open an RSS or Atom feed directly or choose **RSS** in a site’s format menu. In the feed view, click the star or press **⌘D** to subscribe or unsubscribe.
+Open `about:rss` to read saved feeds, filter unread articles or import and export subscriptions as OPML. Open an RSS or Atom feed directly or choose **RSS** in a site’s format menu. In the feed view, click the star or press **⌘D** to subscribe or unsubscribe. Click Refresh to check now. Settings → General offers Manual (the default), Hourly, Daily and Weekly checks.
 
 ## !settings
 
-Open `about:settings` in a new tab to manage history, session restoration,
-cookies and domain blocking. You can also press **⌘,**.
+Open `about:settings` in a new tab or press **⌘,**. Choose Reading to edit Markdown and website styles. Use **⌘1**, **⌘2** and **⌘3** to switch between HTML, Markdown and plain text.
 
 ## !tabs
 
-Press **⇧⌘T** or type `!tabs` to search open tabs across windows. Try `!tabs github` to filter by title or address. Click a tab or use the arrow keys and Return to switch. Regular and private tabs have separate lists.
+Press **⇧⌘T** or type `!tabs` to search open tabs across windows. Try `!tabs github` to filter by title or address. Click a tab or use the arrow keys and Return to switch. Regular and private tabs have separate lists. Select an unloaded tab to reload it. **⌘-click** a link to open it in a background tab.
