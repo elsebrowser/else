@@ -3,7 +3,6 @@ package style
 
 func alikeFields(a, b *Computed, known Likeness) bool {
 	return (a.BorderImage == b.BorderImage || sameField(&a.BorderImage, &b.BorderImage, known)) &&
-		a.blockRTL == b.blockRTL &&
 		a.Content == b.Content &&
 		(a.Marker == b.Marker || sameField(&a.Marker, &b.Marker, known)) &&
 		a.Bullet == b.Bullet &&
@@ -11,20 +10,14 @@ func alikeFields(a, b *Computed, known Likeness) bool {
 		(a.Drawn == b.Drawn || sameField(&a.Drawn, &b.Drawn, known)) &&
 		a.WillChange == b.WillChange &&
 		(a.playing == nil && b.playing == nil || sameField(&a.playing, &b.playing, known)) &&
-		a.promised == b.promised &&
-		a.canvas == b.canvas &&
 		a.Translate == b.Translate &&
 		a.Rotate == b.Rotate &&
 		a.Scale == b.Scale &&
 		a.OriginZ == b.OriginZ &&
-		a.Preserve3D == b.Preserve3D &&
-		a.OneSided == b.OneSided &&
 		a.Perspective == b.Perspective &&
-		a.unmoved == b.unmoved &&
 		(a.PerspectiveOrigin == b.PerspectiveOrigin || sameField(&a.PerspectiveOrigin, &b.PerspectiveOrigin, known)) &&
 		(a.Origin == b.Origin || sameField(&a.Origin, &b.Origin, known)) &&
 		a.TransformBox == b.TransformBox &&
-		a.Untransformed == b.Untransformed &&
 		(a.list == b.list || sameField(&a.list, &b.list, known)) &&
 		(a.declared == b.declared || sameField(&a.declared, &b.declared, known)) &&
 		(a.timelineTrees == nil && b.timelineTrees == nil || sameField(&a.timelineTrees, &b.timelineTrees, known)) &&
@@ -34,22 +27,11 @@ func alikeFields(a, b *Computed, known Likeness) bool {
 		a.Bidi == b.Bidi &&
 		a.ScrollbarWidth == b.ScrollbarWidth &&
 		a.Resize == b.Resize &&
-		a.TrimStart == b.TrimStart &&
-		a.TrimEnd == b.TrimEnd &&
 		(a.Outline == b.Outline || sameField(&a.Outline, &b.Outline, known)) &&
-		a.FieldContent == b.FieldContent &&
-		a.NoAppearance == b.NoAppearance &&
-		a.BaseSelect == b.BaseSelect &&
-		a.usualLook == b.usualLook &&
-		a.SelfScrollTimeline == b.SelfScrollTimeline &&
 		a.ContainerNames == b.ContainerNames &&
 		(a.unboxed == b.unboxed || sameField(&a.unboxed, &b.unboxed, known)) &&
-		a.SizeContainer == b.SizeContainer &&
-		a.BlockContainer == b.BlockContainer &&
 		a.QueryPaddingBasis == b.QueryPaddingBasis &&
 		a.QueryFloatBands == b.QueryFloatBands &&
-		a.AnchorContainer == b.AnchorContainer &&
-		a.StateContainer == b.StateContainer &&
 		(a.fontMeasure == b.fontMeasure || sameField(&a.fontMeasure, &b.fontMeasure, known)) &&
 		(a.BlendModes == nil && b.BlendModes == nil || sameField(&a.BlendModes, &b.BlendModes, known)) &&
 		a.Backgrounds.Zoom == b.Backgrounds.Zoom &&
@@ -63,6 +45,29 @@ func alikeFields(a, b *Computed, known Likeness) bool {
 		(a.Backgrounds.Origins == nil && b.Backgrounds.Origins == nil || sameField(&a.Backgrounds.Origins, &b.Backgrounds.Origins, known)) &&
 		(a.Backgrounds.Clips == nil && b.Backgrounds.Clips == nil || sameField(&a.Backgrounds.Clips, &b.Backgrounds.Clips, known)) &&
 		(a.Mask == b.Mask || sameField(&a.Mask, &b.Mask, known)) &&
+		a.blockRTL == b.blockRTL &&
+		a.promised == b.promised &&
+		a.canvas == b.canvas &&
+		a.Preserve3D == b.Preserve3D &&
+		a.OneSided == b.OneSided &&
+		a.unmoved == b.unmoved &&
+		a.Untransformed == b.Untransformed &&
+		a.TrimStart == b.TrimStart &&
+		a.TrimEnd == b.TrimEnd &&
+		a.FieldContent == b.FieldContent &&
+		a.NoAppearance == b.NoAppearance &&
+		a.BaseSelect == b.BaseSelect &&
+		a.usualLook == b.usualLook &&
+		a.SelfScrollTimeline == b.SelfScrollTimeline &&
+		a.SizeContainer == b.SizeContainer &&
+		a.BlockContainer == b.BlockContainer &&
+		a.AnchorContainer == b.AnchorContainer &&
+		a.StateContainer == b.StateContainer &&
+		a.Underline == b.Underline &&
+		a.Overline == b.Overline &&
+		a.LineThrough == b.LineThrough &&
+		a.Overlay == b.Overlay &&
+		a.ListMark == b.ListMark &&
 		a.MarkerInside == b.MarkerInside &&
 		a.DisplaySet == b.DisplaySet &&
 		a.Display == b.Display &&
@@ -82,9 +87,6 @@ func alikeFields(a, b *Computed, known Likeness) bool {
 		a.InitialSink == b.InitialSink &&
 		a.BaselineSource == b.BaselineSource &&
 		a.Vertical == b.Vertical &&
-		a.Underline == b.Underline &&
-		a.Overline == b.Overline &&
-		a.LineThrough == b.LineThrough &&
 		(a.decorationInset == b.decorationInset || sameField(&a.decorationInset, &b.decorationInset, known)) &&
 		(a.thickness == b.thickness || sameField(&a.thickness, &b.thickness, known)) &&
 		a.lineStyle == b.lineStyle &&
@@ -96,12 +98,10 @@ func alikeFields(a, b *Computed, known Likeness) bool {
 		(a.DetailsContent == b.DetailsContent || sameField(&a.DetailsContent, &b.DetailsContent, known)) &&
 		(a.Before == b.Before || sameField(&a.Before, &b.Before, known)) &&
 		(a.Behind == b.Behind || sameField(&a.Behind, &b.Behind, known)) &&
-		a.Overlay == b.Overlay &&
 		(a.After == b.After || sameField(&a.After, &b.After, known)) &&
 		(a.FirstLetter == b.FirstLetter || sameField(&a.FirstLetter, &b.FirstLetter, known)) &&
 		(a.FirstLine == b.FirstLine || sameField(&a.FirstLine, &b.FirstLine, known)) &&
 		(a.OnFirstLine == b.OnFirstLine || sameField(&a.OnFirstLine, &b.OnFirstLine, known)) &&
-		a.ListMark == b.ListMark &&
 		(a.lineAbove == b.lineAbove || sameField(&a.lineAbove, &b.lineAbove, known)) &&
 		(a.letter == b.letter || sameField(&a.letter, &b.letter, known)) &&
 		a.readingFlow == b.readingFlow &&

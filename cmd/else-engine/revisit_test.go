@@ -176,7 +176,7 @@ func TestStaticRevisit(t *testing.T) {
 			}
 			wantSheets := int32(1)
 			switch mode {
-			case "stale-css", "validated-css", "changed-css", "failed-css", "no-store-css", "clear", "reload":
+			case "stale-css", "validated-css", "changed-css", "failed-css", "no-store-css", "clear":
 				wantSheets = 2
 			}
 			// The second Back rebuilds the older visit from its saved HTML.
