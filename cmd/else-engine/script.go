@@ -20,6 +20,8 @@ import (
 	dom "golang.org/x/net/html"
 )
 
+const firstScriptWake = math.SmallestNonzeroFloat64
+
 // Only the initial document bind can request a script worker. All changes
 // are applied before extracting links, form controls or layout geometry.
 func (l *remoteLoader) parseHTML(m rendererpipe.Message, body []byte, u *url.URL) (document.Page, error) {
@@ -114,11 +116,16 @@ func (l *remoteLoader) runScripts(ctx context.Context, root *dom.Node, base *url
 	if err != nil {
 		return err
 	}
+	// Compare before applying renderer-only annotations to the tree.
+	l.clean = slices.EqualFunc(tree, req.Tree, func(a, b protocol.Node) bool {
+		return a.Depth == b.Depth && a.Type == b.Type && a.Data == b.Data && a.Namespace == b.Namespace && slices.Equal(a.Attr, b.Attr)
+	})
+	l.reuse = reply.Reuse && l.clean
 	if err := tree.Apply(root); err != nil {
 		return err
 	}
 	l.live = follow(tree, root)
 	// The scripts go on with what they set off as soon as the page is shown.
-	l.live.wake = math.SmallestNonzeroFloat64
+	l.live.wake = firstScriptWake
 	return nil
 }

@@ -123,6 +123,7 @@ func (d *dom) localChange(from, to, child *html.Node) bool {
 // restyle brings the styles up to date, for only part of the page if the edits
 // since the last time allow it.
 func (d *dom) restyle(sheets sheet.Sheets) {
+	d.pendingStyle = false
 	if d.treeEdited {
 		d.treeEdited = false
 		if d.styles != nil {

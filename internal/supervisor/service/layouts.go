@@ -167,6 +167,9 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 		if history {
 			return ""
 		}
+		if c.declared != nil && (c != t.current || r.Action != "reload" || c.scripts == nil) {
+			return "JavaScript requested"
+		}
 		if c.invalidated != "" {
 			return c.invalidated
 		}
@@ -183,6 +186,13 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 		v := t.session.Snapshot(r.PreviousTop, c.layoutKey)
 		t.reloadMiss = ineligible(c, v)
 		if t.reloadMiss == "" {
+			if c.scripts != nil {
+				// The fresh startup fetches scripts and sheets under the new
+				// navigation's policy. Validate their actual responses before reuse.
+				t.scriptReload = true
+				t.reloadMiss = "JavaScript changed document"
+				return nil
+			}
 			var ok bool
 			t.checked, ok = c.resources.Revalidate(ctx)
 			if ok {

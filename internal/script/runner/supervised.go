@@ -72,6 +72,10 @@ func Supervised(ctx context.Context, open worker.Launcher, resources *client.Res
 	return s, delta, nil
 }
 
+// SetReporter redirects subsequent event diagnostics when the session
+// attaches to a validated layout after a reload.
+func (s *Session) SetReporter(note func(protocol.Note)) { s.worker.Note = note }
+
 // Turn relays an event, which comes from the renderer, and the reply to it.
 // The process has ended if there is an error.
 func (s *Session) Turn(ctx context.Context, data []byte) ([]byte, error) {

@@ -199,6 +199,7 @@ func (e *engine) tell(r request, at layout.Pointer) (prevented bool, told string
 	}
 	ran, change := time.Since(start), "nothing changed"
 	if err == nil && tree != nil {
+		e.scripts.clean = false
 		change = "moved in place"
 		var ok bool
 		if edited, ok = s.edit(e.prepared, tree); ok {

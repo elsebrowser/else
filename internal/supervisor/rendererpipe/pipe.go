@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	Version    = "renderer-v12"
+	Version    = "renderer-v13"
 	MaxHeader  = 16 << 20
 	MaxPayload = 128 << 20
 )
@@ -60,6 +60,10 @@ type Check struct {
 }
 
 type Message struct {
+	// ScriptClean means the script snapshot still matches the input tree.
+	// Reuse offers a validated layout on a snapshot and resets its live bindings on render.
+	ScriptClean  bool                     `json:",omitempty"`
+	Reuse        bool                     `json:",omitempty"`
 	MemoryBytes  uint64                   `json:",omitempty"` // Go memory held by a parked renderer.
 	Search       *content.Search          `json:",omitempty"`
 	AssetFrame   string                   `json:",omitempty"` // get only, key of an admitted isolated frame

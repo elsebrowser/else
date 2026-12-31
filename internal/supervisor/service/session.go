@@ -45,6 +45,7 @@ func (t *tab) collectFailure(r io.ReadCloser) {
 type tab struct {
 	reloadMiss                    string
 	fromCache                     bool
+	scriptReload                  bool
 	workers                       *dependencies
 	control                       *Tab
 	downloadOffer                 *client.DownloadOffer
@@ -232,9 +233,17 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 		}
 		defer resources.Close()
 	}
+	if t.scriptReload && t.current != nil && t.current.layoutKey == c.layoutKey && doc.MediaType == "text/html" {
+		c.reuseFrom = t.current.resources
+	}
+	t.scriptReload = false
 	c.onConsole = t.onConsole
 	f, msg, err := c.call(ctx, t.request, &doc, resources)
 	c.onConsole = nil
+	if c.reuseFrom != nil && msg.ScriptClean && msg.Type == "reply" {
+		t.reloadMiss = "resource validation failed"
+	}
+	c.reuseFrom = nil
 	if err != nil {
 		return document.Page{}, err
 	}
@@ -392,6 +401,7 @@ func (t *tab) observeLoad(r ipc.Request, w *ipc.Writer) {
 func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, error) {
 	var f frame
 	var reusedReload bool
+	var scriptTiming *ipc.Timing
 	var reloadLayout string
 	action := r.Action
 	if r.Type != "layout" {
@@ -421,7 +431,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			leaving = t.session.Snapshot(r.PreviousTop, t.current.layoutKey)
 		}
 		t.restored = false
-		t.reloadMiss, t.fromCache = "", false
+		t.reloadMiss, t.fromCache, t.scriptReload = "", false, false
 		// Overlap cold launches with the fetch. A reusable active layout
 		// can satisfy reload without starting another process.
 		coldReload := action == "reload" && (t.current == nil || t.current.invalidated != "" || t.current.layout == 0 || t.current.view != r.View())
@@ -456,6 +466,19 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			}
 			t.first = frame{}
 			return f, err
+		}
+		if t.first.h.Type == "reuse" {
+			// Navigation committed. Keep the old geometry and node mapping, but
+			// replace the worker, listeners and diagnostics as a single unit.
+			old, fresh := t.current, t.candidate
+			old.leave()
+			old.scripts, fresh.scripts = fresh.scripts, nil
+			old.scripts.SetReporter(old.note)
+			old.console, old.declared, old.edited = fresh.console, fresh.declared, false
+			old.restart = true
+			scriptTiming = t.first.h.Timing
+			fresh.close()
+			t.candidate, t.first = nil, frame{}
 		}
 		reusedReload = action == "reload" && t.candidate == nil && r.Format == ""
 		if action == "reload" && r.Native && r.Initial && r.Type == "layout" {
@@ -509,6 +532,9 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		t.current.layout = 0
 	}
 	if f.h.Type == "layout" {
+		if scriptTiming != nil && f.h.Timing != nil {
+			f.h.Timing.Parse = scriptTiming.Parse
+		}
 		if reloadLayout == "hit" && f.h.Timing != nil && f.h.Timing.Layout != 0 {
 			reloadLayout = "document reused, layout rebuilt"
 		}

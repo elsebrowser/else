@@ -101,6 +101,7 @@ type dom struct {
 	unasked          bool                           // nothing asked about a container when the page was last styled whole
 	faces            style.Fonts                    // the web fonts in styles
 	contained        bool                           // styles depend on the sizes of containers
+	pendingStyle     bool                           // first mutation after load needs a transition baseline
 	settled          bool                           // the page has loaded, with its pictures
 	glances          int                            // how often an element was styled alone since the page changed
 	boxes            map[*html.Node]layout.Geometry
@@ -198,6 +199,17 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 		return nil, errors.New("invalid node")
 	}
 	op, key := args[0].String(), args[2].String()
+	if d.pendingStyle {
+		switch op {
+		case "set", "removeAttr", "setText", "setHTML", "remove", "insert", "editSheet", "sheets", "shadow", "attachDeclared", "focus", "flag", "value", "pointer":
+			d.pendingStyle = false
+			if d.styles == nil {
+				if _, _, err := d.computed(d.nodes[1], ""); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	switch op {
 	case "openTab":
 		switch {

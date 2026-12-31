@@ -42,6 +42,9 @@ type remoteLoader struct {
 	preloaded      bool
 	prefetched     bool
 	refreshing     bool
+	clean          bool // script snapshot still matches the original document
+	reuse          bool // supervisor validated the previous layout dependencies
+	reusedPage     *document.Page
 	live           *live  // from binding the page
 	note           string // why its scripts have ended
 }
@@ -302,6 +305,12 @@ code { background:#e6e8ed; padding:2px 5px }`)
 		}
 	}
 	e.timing.Parse = time.Since(start)
+	if l.reuse && l.live != nil && l.clean && l.note == "" {
+		// The supervisor still owns the original renderer. Return only the
+		// fresh navigation metadata and leave its prepared document intact.
+		l.reusedPage = &page
+		return nil
+	}
 	start = time.Now()
 	if builtIn != nil || m.Search != nil || synthesise || page.Feed != nil {
 		e.prepared, err = graphics.PrepareOffline(context.Background(), &page, pageDisplay(*m.Request))
@@ -409,10 +418,19 @@ func renderDocument(p rendererpipe.Pipe) error {
 				return p.Send(rendererpipe.Message{Type: "reply", Serial: serial, Event: &h}, nil)
 			}
 			reply.Hints = e.renderSession.Hints
-			reply.Rules = e.prepared.Page.FormActions
-			reply.Alternates = e.prepared.Page.Alternates
+			page := loader.reusedPage
+			if page == nil {
+				page = e.prepared.Page
+			}
+			reply.Rules = page.FormActions
+			reply.Alternates = page.Alternates
 			if m.Media == "text/html" && r.Format != "MD" {
-				reply.Search = reader.SearchResults(e.prepared.Page.DOM, e.prepared.Page.URL)
+				reply.Search = reader.SearchResults(page.DOM, page.URL)
+			}
+			if loader.reusedPage != nil {
+				reply.Type = "reuse"
+				reply.Event = &event{Type: "reuse", RequestID: r.RequestID, Title: page.Title, Timing: &e.timing}
+				return p.Send(reply, nil)
 			}
 		} else if m.Type != "render" || len(body) != 0 {
 			return errors.New("unexpected document replacement")
@@ -425,7 +443,17 @@ func renderDocument(p rendererpipe.Pipe) error {
 			if serial > 1 && e.generation != r.Generation {
 				e.timing = timing{}
 				// History traversal supplies Initial=false and keeps its visit state.
-				if r.Initial && e.live == nil {
+				if m.Reuse {
+					if !r.Initial || !loader.clean || e.live == nil {
+						return errors.New("stale scripted layout")
+					}
+					// Node identities survive. The new worker still needs its
+					// first pointer, image, font and timer notifications.
+					*e.live = live{tree: e.live.tree, places: e.live.places, nodes: e.live.nodes, wake: firstScriptWake}
+					e.consent = consentState{}
+					e.clock = clock{}
+				}
+				if r.Initial && (e.live == nil || m.Reuse) {
 					if err := e.resetPointer(); err != nil {
 						return err
 					}
@@ -477,6 +505,7 @@ func renderDocument(p rendererpipe.Pipe) error {
 		if serial == 1 {
 			h.Feed = e.prepared.Page.Feed
 		}
+		reply.ScriptClean = loader.clean && e.live != nil
 		reply.Event = &h
 		reply.Note, loader.note = loader.note, ""
 		if r.Type == "layout" {

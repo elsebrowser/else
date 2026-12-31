@@ -709,12 +709,13 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	if kind == Image && result.ref != nil {
 		doc.Decoded = result.ref
 	}
-	if kind == Sheet {
-		// A sheet without validators may have no HTTP cache entry. Keep
-		// its request identity for a byte comparison after a new GET.
+	if kind == Sheet || kind == Script || kind == Module {
+		// Remember request identity even if there is no HTTP cache entry.
 		if key.mode == ordinary && resp.StatusCode == http.StatusOK {
 			doc.HistoryCookies = historyCookies(resp)
 		}
+	}
+	if kind == Sheet {
 		doc.Body = content.StyleText(doc.Body, resp.Header.Get("Content-Type"))
 	}
 	result.doc = doc

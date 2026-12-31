@@ -57,6 +57,8 @@ func sandboxCommand(ctx context.Context, path string, args ...string) (*exec.Cmd
 
 type child struct {
 	workers            *dependencies
+	reuseFrom          *client.Resources // only during a fresh reload bind
+	restart            bool              // attach a fresh script session to a clean renderer
 	hints              memo.Hints
 	layoutKey          session.LayoutKey
 	view               ipc.View
@@ -373,6 +375,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		}
 	}
 	m := rendererpipe.Message{Type: "render", Request: &r, Serial: serial}
+	m.Reuse, c.restart = c.restart, false
 	var body []byte
 	if doc != nil {
 		if !sameDocument(c.origin, doc.URL) {
@@ -435,7 +438,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	// Only an explicit preview pass may request movies after binding.
 	allowVideo := r.Type == "layout" && r.Native && r.Staged && r.FixedLayers && r.PreviewVideos && !r.Initial
 	var videoCtx context.Context
-	var told, prefetched, startup, preloaded bool
+	var told, prefetched, startup, preloaded, offered bool
 	first := true
 	checks := 0
 	for {
@@ -479,6 +482,16 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		if len(reply.Note) > protocol.MaxNote {
 			return frame{}, m, errProtocol
 		}
+		if reply.Type == "reuse" {
+			if !offered || c.scripts == nil || len(data) != 0 || reply.Event == nil ||
+				reply.Event.Type != "reuse" || reply.Event.RequestID != r.RequestID || reply.Event.Timing == nil {
+				return frame{}, m, errProtocol
+			}
+			return frame{h: *reply.Event}, reply, nil
+		}
+		// Only the immediate response to the fresh script snapshot may
+		// accept the offer. Further resource requests require a new layout.
+		offered = false
 		if reply.Type == "reply" {
 			if reply.URL != "" || reply.Media != "" || reply.Event == nil || !valid(r, *reply.Event, len(data)) {
 				return frame{}, m, errProtocol
@@ -488,6 +501,8 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			}
 			h := reply.Event
 			switch {
+			case c.declared != nil && !reply.ScriptClean:
+				c.invalidateView("JavaScript changed document")
 			case h.ResourcesPending:
 				c.invalidateView("pending resources")
 			case reply.VideoTargets != 0:
@@ -540,7 +555,6 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			return frame{}, m, errProtocol
 		}
 		if reply.Type == "script" {
-			c.invalidateView("JavaScript requested")
 			base := weburl.Resolve(c.origin, reply.URL)
 			if !scripts || base == nil || reply.SourceBytes < 0 || reply.SourceBytes > min(int64(len(data)), client.MaxResourceBytes) {
 				return frame{}, m, errProtocol
@@ -563,7 +577,12 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			if len(delta) != 0 {
 				c.declared = declared
 			}
-			if err := c.pipe.Send(rendererpipe.Message{Type: "snapshot", Serial: serial}, delta); err != nil {
+			if c.scripts == nil || len(delta) == 0 || reply.Note != "" {
+				c.invalidateView("JavaScript unavailable")
+			} else if c.reuseFrom != nil {
+				offered = c.reuseFrom.MatchesStartup(c.resources, doc.HistoryCookies)
+			}
+			if err := c.pipe.Send(rendererpipe.Message{Type: "snapshot", Serial: serial, Reuse: offered}, delta); err != nil {
 				return frame{}, m, err
 			}
 			continue

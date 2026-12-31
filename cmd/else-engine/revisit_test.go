@@ -485,3 +485,85 @@ func TestReloadAfterViewportUpdates(t *testing.T) {
 		})
 	}
 }
+
+// A fresh worker must see a reload navigation, even when its renderer
+// keeps the original layout. Only the reload listener prevents the click.
+func TestScriptedReload(t *testing.T) {
+	for _, mode := range []string{"unchanged", "startup edit", "script changed", "sheet changed", "no-store script"} {
+		t.Run(mode, func(t *testing.T) {
+			launches := scriptWorkers(t)
+			var scripts, sheets atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/script.js":
+					w.Header().Set("Content-Type", "text/javascript")
+					w.Header().Set("Cache-Control", "max-age=0")
+					if mode == "no-store script" {
+						w.Header().Set("Cache-Control", "no-store")
+					}
+					n := scripts.Add(1)
+					io.WriteString(w, `if (performance.getEntriesByType("navigation")[0].type === "reload") {
+ document.addEventListener("click", e=>{e.preventDefault(); document.body.textContent="changed";});
+ }`)
+					if mode == "startup edit" {
+						io.WriteString(w, `if(performance.getEntriesByType("navigation")[0].type==="reload")document.title="updated"`)
+					}
+					if mode == "script changed" && n > 1 {
+						io.WriteString(w, ";window.second=true")
+					}
+				case "/style.css":
+					w.Header().Set("Content-Type", "text/css")
+					w.Header().Set("Cache-Control", "max-age=0")
+					n := sheets.Add(1)
+					if mode == "sheet changed" && n > 1 {
+						io.WriteString(w, "body{margin:0;height:3000px}")
+					} else {
+						io.WriteString(w, "body{margin:0;height:2000px}")
+					}
+				default:
+					w.Header().Set("Content-Type", "text/html")
+					io.WriteString(w, `<title>original</title><link rel="stylesheet" href="/style.css"><body><a href="#x">Click me</a><script src="/script.js"></script>`)
+				}
+			}))
+			defer srv.Close()
+			tab := newTab(t)
+			r := request{Type: "layout", URL: srv.URL, Native: true, Motion: true, Width: 400, Viewport: 300, Scale: 1, Initial: true, Action: "load", Generation: 1, RequestID: 1}
+			first, err := tab.layoutReply(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Action = "reload"
+			r.Generation++
+			r.RequestID++
+			h, err := tab.layoutReply(r)
+			if err != nil || h.Timing == nil || len(*launches) != 2 || h.LayoutID == first.LayoutID {
+				t.Fatalf("reload: %v, %d launches, layout %d", err, len(*launches), h.LayoutID)
+			}
+			if mode != "unchanged" {
+				if h.ReloadLayout == "hit" || h.Timing.Layout == 0 {
+					t.Fatalf("stale hit for %s", mode)
+				}
+				if mode == "startup edit" && h.Title != "updated" {
+					t.Fatal("lost startup mutation")
+				}
+				if mode == "sheet changed" && h.DocumentHeight == first.DocumentHeight {
+					t.Fatal("lost updated CSS")
+				}
+				return
+			}
+			if h.ReloadLayout != "hit" || h.Timing.Layout != 0 || h.Timing.Prepare != 0 || h.Timing.Parse == 0 {
+				t.Fatalf("%s %+v", h.ReloadLayout, h.Timing)
+			}
+			f := tab.exchange(request{Type: "frame", RequestID: 3, Generation: 2, Scale: 1, LayoutID: h.LayoutID, Time: 1, Pointer: &ipc.Pointer{Page: image.Pt(6, 6), Clicked: true}})
+			if f.header.Motion == nil || !f.header.Motion.Prevented || (!f.header.Motion.Relayout && len(f.header.Motion.Changed) == 0) {
+				t.Fatalf("reload listener failed: %+v %s", f.header.Motion, f.header.Text)
+			}
+			r.Generation++
+			r.RequestID = 4
+			h, err = tab.layoutReply(r)
+			if err != nil || h.ReloadLayout == "hit" || h.Title != "original" || len(*launches) != 3 {
+				t.Fatalf("edited document reused: %s %v", h.ReloadLayout, err)
+			}
+		})
+	}
+}

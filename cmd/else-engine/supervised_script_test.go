@@ -226,7 +226,7 @@ func TestSupervisedJavaScriptToggle(t *testing.T) {
 		{"follow", "/next", false, "scripted", ""},
 		{"back", "", true, "static", ""},
 		{"reload", "", false, "scripted", "miss · settings changed"},
-		{"reload", "", false, "scripted", "miss · JavaScript requested"}, // Identical HTML still runs startup scripts.
+		{"reload", "", false, "scripted", "miss · JavaScript changed document"}, // Identical HTML still runs startup scripts.
 		{"reload", "", true, "static", "miss · settings changed"},
 		{"reload", "", true, "static", "hit"},
 	} {

@@ -11,7 +11,7 @@ import (
 // changes, give the new renderer that loader so it consumes the response
 // once, including errors, cookie changes and the page's transfer charges.
 func (r *Resources) Revalidate(ctx context.Context) (*Resources, bool) {
-	if r.userAgent != r.client.userAgent || !slices.Equal(r.filter.denyRules, r.client.DenyRules) || !slices.Equal(r.ChallengeHosts, r.client.ChallengeHosts) {
+	if !r.currentPolicy() {
 		return nil, false
 	}
 	sheets, ok := r.staleSheets(nil)
@@ -45,6 +45,30 @@ func (r *Resources) Revalidate(ctx context.Context) (*Resources, bool) {
 	return next, true
 }
 
+func (r *Resources) currentPolicy() bool {
+	return r.userAgent == r.client.userAgent && slices.Equal(r.filter.denyRules, r.client.DenyRules) && slices.Equal(r.ChallengeHosts, r.client.ChallengeHosts)
+}
+
+// MatchesStartup verifies scripts and styles fetched by the new worker
+// and checks freshness for everything else in the retained layout.
+func (r *Resources) MatchesStartup(fresh *Resources, cookies [32]byte) bool {
+	fresh.Wait()
+	if !r.currentPolicy() || !r.client.HistoryCookiesMatch(r.origin, cookies) {
+		return false
+	}
+	for key, next := range fresh.cache {
+		old := r.cache[key]
+		if key.mode != ordinary || next.doc == nil || old.doc == nil ||
+			next.doc.URL.String() != key.address || next.doc.MediaType != old.doc.MediaType ||
+			next.doc.HistoryCookies == [32]byte{} || next.doc.HistoryCookies != old.doc.HistoryCookies ||
+			!bytes.Equal(next.doc.Body, old.doc.Body) {
+			return false
+		}
+	}
+	stale, ok := r.staleSheets(fresh)
+	return ok && len(stale) == 0
+}
+
 // Only ordinary sheets with a known request identity can be checked
 // again. Other dependencies must still have their original fresh entry.
 func (r *Resources) staleSheets(checked *Resources) ([]Transfer, bool) {
@@ -57,6 +81,12 @@ func (r *Resources) staleSheets(checked *Resources) ([]Transfer, bool) {
 		doc, ref := result.doc, result.ref
 		if doc == nil || key.mode != ordinary || doc.URL.String() != key.address {
 			return nil, false
+		}
+		if checked != nil && (key.kind == Script || key.kind == Module) {
+			if _, ok := checked.cache[key]; !ok {
+				return nil, false
+			}
+			continue
 		}
 		if key.kind == Sheet {
 			if doc.HistoryCookies == [32]byte{} {

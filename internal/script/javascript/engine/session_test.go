@@ -937,3 +937,17 @@ for (const compile of [
 		}
 	}
 }
+
+func TestDeferredLoadStyles(t *testing.T) {
+	s, _ := startSession(t, "<p>article</p>", `document.addEventListener("click", () => {})`)
+	if s.dom.styles != nil {
+		t.Fatal("listener registration computed the entire document")
+	}
+	_, root := startSession(t, "<style>p{width:100px;transition:width 100s linear -50s}</style><p>article</p>", `addEventListener("load", () => {
+ const p=document.querySelector("p"); p.style.width="300px";
+ document.title=getComputedStyle(p).width;
+ })`)
+	if !strings.Contains(markup(t, root), "<title>200px</title>") {
+		t.Fatal(markup(t, root))
+	}
+}

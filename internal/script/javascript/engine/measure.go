@@ -715,13 +715,9 @@ func (d *dom) measure(n *html.Node, key string) (any, error) {
 		return d.natural(n).Y, nil
 	case "settled":
 		if !d.settled {
-			// Establish the before-change style before load handlers mutate
-			// elements, even if scripts have not read layout yet.
-			if d.styles == nil {
-				if _, _, err := d.computed(n, ""); err != nil {
-					return nil, err
-				}
-			}
+			// A read-only page needs no before-change style. Capture it
+			// lazily if a load handler actually changes the document.
+			d.pendingStyle = d.styles == nil
 			if d.settled = true; len(d.window.Shapes) > 0 || len(d.window.Images) > 0 {
 				d.unplace()
 			}
