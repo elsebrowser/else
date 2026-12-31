@@ -217,10 +217,15 @@ define install_workers
 	cp mac/worker-service/Info.plist $(WORKERS)/Contents/
 	cp internal/supervisor/service/renderer.sb internal/script/launch/worker.sb $(WORKERS)/Contents/Resources/
 	install -m 755 $(MAC_BUILD)/else-js $(WORKERS)/Contents/Helpers/else-js
-	codesign --force --options runtime --sign "$(MAC_IDENTITY)" --identifier com.elsebrowser.Else.js $(WORKERS)/Contents/Helpers/else-js
 	install -m 755 $(MAC_BUILD)/WorkerService $(WORKERS)/Contents/MacOS/WorkerService
 	install -m 755 $(MAC_BUILD)/else-renderer $(WORKERS)/Contents/Helpers/else-renderer
-	codesign --force --options runtime --sign "$(MAC_IDENTITY)" --identifier com.elsebrowser.Else.renderer $(WORKERS)/Contents/Helpers/else-renderer
+endef
+
+MAC_CODESIGN = codesign --force $(MAC_TIMESTAMP) --sign "$(MAC_IDENTITY)"
+
+define sign_workers
+	$(MAC_CODESIGN) --options runtime --identifier com.elsebrowser.Else.js $(WORKERS)/Contents/Helpers/else-js
+	$(MAC_CODESIGN) --options runtime --identifier com.elsebrowser.Else.renderer $(WORKERS)/Contents/Helpers/else-renderer
 endef
 
 define install_engine
@@ -244,20 +249,17 @@ package-mac: ACTIVITY_LOG = 0
 .PHONY: engine mac run run-log run-mac open-mac test-mac package-mac
 engine: check-mac-identity compile-engine
 	$(install_engine)
+	$(sign_workers)
 
 tmp/quit-app: mac/scripts/quit-app.swift
 	mkdir -p tmp
 	xcrun swiftc -swift-version 6 $< -o $@
 
 ifneq ($(filter run run-log run-mac,$(MAKECMDGOALS)),)
-mac: tmp/quit-app
+assemble-local-mac: tmp/quit-app
 endif
 
-# Even under make -j, wait for all compilers before touching the bundle.
-mac: check-mac-identity compile-mac
-ifneq ($(filter run run-log run-mac,$(MAKECMDGOALS)),)
-	tmp/quit-app "$(APP)"
-endif
+define assemble_mac
 	$(install_engine)
 	mkdir -p $(SERVICE)/Contents/MacOS $(SERVICE)/Contents/Helpers
 	# Remove the old inherited decoder when upgrading a direct-engine bundle.
@@ -266,24 +268,55 @@ endif
 	cp mac/engine-service/Info.plist $(SERVICE)/Contents/
 	install -m 755 $(MAC_BUILD)/EngineService $(SERVICE)/Contents/MacOS/EngineService
 	install -m 755 $(MAC_BUILD)/else-media $(MEDIA_BUNDLE)/Contents/Helpers/else-media
-	codesign --force --sign "$(MAC_IDENTITY)" $(MEDIA_SIGN) --identifier com.elsebrowser.Else.media $(MEDIA_BUNDLE)/Contents/Helpers/else-media
-	codesign --force --sign "$(MAC_IDENTITY)" --options runtime --entitlements mac/worker-service/Service.entitlements $(WORKERS)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	install -m 644 mac/app/Else.icns LICENSE internal/lib/policy/LICENSE-EasyList docs/licenses/LICENSE-* $(APP)/Contents/Resources/
 	cp $(MAC_BUILD)/Info.plist $(APP)/Contents/
 	install -m 755 $(MAC_BUILD)/Else $(APP)/Contents/MacOS/Else
+endef
+
+.PHONY: candidate-mac release-mac check-release-path
+check-release-path:
+ifneq ($(origin APP),command line)
+	$(error Specify a separate APP path for the release candidate)
+endif
+
+candidate-mac: check-release-path compile-mac
+	@test ! -e "$(APP)" || { echo "Candidate needs a fresh APP path" >&2; exit 1; }
+	$(assemble_mac)
+
+release-mac:
+	sh mac/scripts/release.sh
+
+# Even under make -j, wait for all compilers before touching the bundle.
+.PHONY: assemble-local-mac sign-release-mac
+assemble-local-mac: check-mac-identity compile-mac
+ifneq ($(filter run run-log run-mac,$(MAKECMDGOALS)),)
+	tmp/quit-app "$(APP)"
+endif
+	$(assemble_mac)
+
+mac: assemble-local-mac
+sign-release-mac: override MAC_IDENTITY = $(RELEASE_IDENTITY)
+sign-release-mac: override MAC_TIMESTAMP = --timestamp
+sign-release-mac: override BUG_REPORTS =
+sign-release-mac: override ACTIVITY_LOG = 0
+sign-release-mac: check-release-path check-mac-identity
+mac sign-release-mac:
+	$(sign_workers)
+	$(MAC_CODESIGN) $(MEDIA_SIGN) --identifier com.elsebrowser.Else.media $(MEDIA_BUNDLE)/Contents/Helpers/else-media
+	$(MAC_CODESIGN) --options runtime --entitlements mac/worker-service/Service.entitlements $(WORKERS)
 ifeq ($(SMOKE),1)
 	plutil -replace CFBundleIdentifier -string com.elsebrowser.Else.Smoke $(APP)/Contents/Info.plist
 	plutil -replace LSBackgroundOnly -bool true $(APP)/Contents/Info.plist
 	# The test pipe peer is a child process. Sign it for inheritance separately from the app.
 	cp $(APP)/Contents/MacOS/Else $(APP)/Contents/Helpers/pipe-peer
-	codesign --force --sign "$(MAC_IDENTITY)" $(HELPER_SIGN) --identifier com.elsebrowser.Else.Smoke.peer $(APP)/Contents/Helpers/pipe-peer
+	$(MAC_CODESIGN) $(HELPER_SIGN) --identifier com.elsebrowser.Else.Smoke.peer $(APP)/Contents/Helpers/pipe-peer
 endif
-	codesign --force --sign "$(MAC_IDENTITY)" $(HELPER_SIGN) $(ENGINE_ID) $(ENGINE_BUNDLE)/Contents/Helpers/else-engine
+	$(MAC_CODESIGN) $(HELPER_SIGN) $(ENGINE_ID) $(ENGINE_BUNDLE)/Contents/Helpers/else-engine
 ifeq ($(SMOKE),1)
 	cp $(APP)/Contents/Helpers/pipe-peer $(SERVICE)/Contents/Helpers/pipe-peer
 endif
-	codesign --force --sign "$(MAC_IDENTITY)" --options runtime --entitlements mac/engine-service/Service.entitlements $(SERVICE)
+	$(MAC_CODESIGN) --options runtime --entitlements mac/engine-service/Service.entitlements $(SERVICE)
 	cp mac/app/App.entitlements $(MAC_BUILD)/App.entitlements
 	@if [ "$(ACTIVITY_LOG)" = 1 ]; then \
 		plutil -insert ElseActivityLog -bool true $(APP)/Contents/Info.plist; \
@@ -293,7 +326,7 @@ endif
 		plutil -replace ElseBugReports -string "$(BUG_REPORTS)" $(APP)/Contents/Info.plist && \
 		plutil -insert 'com\.apple\.security\.temporary-exception\.files\.absolute-path\.read-write' -json '["$(BUG_REPORTS)/"]' $(MAC_BUILD)/App.entitlements; \
 	fi
-	codesign --force --sign "$(MAC_IDENTITY)" $(APP_SIGN) $(APP)
+	$(MAC_CODESIGN) $(APP_SIGN) $(APP)
 	sh mac/test/sandbox/check-supervised.sh "$(APP)" $(MAC_BUILD)/App.entitlements
 
 # Keep the original sandbox bundle path available for existing workflows.
