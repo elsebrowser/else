@@ -57,7 +57,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	baseline := req.Tree.Baseline(doc)
+	baseline, nodes := req.Tree.LiveBaseline(doc)
 	fetch := func(request protocol.FetchRequest) *content.FetchResponse {
 		if b := request.Batch; b != nil {
 			if err := toHost.Encode(b); err != nil {
@@ -134,7 +134,7 @@ func main() {
 	}
 	req = protocol.Request{}
 	collect()
-	nodes, changes := advance(page, &baseline, nil)
+	nodes, changes := advance(page, &baseline, nodes)
 	reply(changes)
 	changes = nil
 	debug.FreeOSMemory()

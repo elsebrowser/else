@@ -305,7 +305,7 @@ code { background:#e6e8ed; padding:2px 5px }`)
 		}
 	}
 	e.timing.Parse = time.Since(start)
-	if l.reuse && l.live != nil && l.clean && l.note == "" {
+	if l.reuse {
 		// The supervisor still owns the original renderer. Return only the
 		// fresh navigation metadata and leave its prepared document intact.
 		l.reusedPage = &page

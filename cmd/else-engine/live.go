@@ -124,7 +124,7 @@ func (e *engine) loaded(s *live, event *protocol.Event) (more bool) {
 }
 
 func follow(tree protocol.Tree, root *xhtml.Node) *live {
-	s := &live{tree: tree, places: make(map[*xhtml.Node]int, len(tree))}
+	s := &live{tree: tree, nodes: make([]*xhtml.Node, 0, len(tree)), places: make(map[*xhtml.Node]int, len(tree))}
 	for n := range root.Descendants() {
 		// The tree keeps what the page had, and the renderer marks elements.
 		n.Attr = slices.Clone(n.Attr)

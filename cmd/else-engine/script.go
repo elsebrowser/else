@@ -60,7 +60,7 @@ func (l *remoteLoader) parseHTML(m rendererpipe.Message, body []byte, u *url.URL
 		}
 		l.lost(err)
 	}
-	l.live = nil
+	l.live, l.reuse, l.clean = nil, false, false
 	// Reparse the original bytes with noscript enabled on policy denial,
 	// worker timeout or an invalid DOM. Never publish a partial mutation.
 	page, err := html.ParseAt(body, u)
@@ -120,9 +120,16 @@ func (l *remoteLoader) runScripts(ctx context.Context, root *dom.Node, base *url
 	l.clean = slices.EqualFunc(tree, req.Tree, func(a, b protocol.Node) bool {
 		return a.Depth == b.Depth && a.Type == b.Type && a.Data == b.Data && a.Namespace == b.Namespace && slices.Equal(a.Attr, b.Attr)
 	})
-	l.reuse = reply.Reuse && l.clean
-	if err := tree.Apply(root); err != nil {
-		return err
+	// The original parsed tree already passed CheckTree. An unchanged
+	// reload also keeps the active renderer's event target map.
+	if l.clean && reply.Reuse && l.note == "" {
+		l.reuse = true
+		return nil
+	}
+	if !l.clean {
+		if err := tree.Apply(root); err != nil {
+			return err
+		}
 	}
 	l.live = follow(tree, root)
 	// The scripts go on with what they set off as soon as the page is shown.

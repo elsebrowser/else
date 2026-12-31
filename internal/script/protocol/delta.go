@@ -24,12 +24,26 @@ type Baseline struct {
 }
 
 func (t Tree) Baseline(root *html.Node) Baseline {
+	b, _ := t.baseline(root, nil)
+	return b
+}
+
+// LiveBaseline retains the initial event targets while indexing the document.
+// Unchanged startup scripts can keep both without constructing a second DOM.
+func (t Tree) LiveBaseline(root *html.Node) (Baseline, []*html.Node) {
+	return t.baseline(root, make([]*html.Node, 0, len(t)))
+}
+
+func (t Tree) baseline(root *html.Node, nodes []*html.Node) (Baseline, []*html.Node) {
 	b := Baseline{t, make(map[*html.Node]int, len(t))}
 	for n := range root.Descendants() {
 		b.index[n] = len(b.index)
 		n.Attr = slices.Clone(n.Attr)
+		if nodes != nil {
+			nodes = append(nodes, n)
+		}
 	}
-	return b
+	return b, nodes
 }
 
 // Changes emits ordinary nodes for edits, and forward-only runs for

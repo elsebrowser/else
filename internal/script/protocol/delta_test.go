@@ -192,3 +192,17 @@ func TestPackedWorkerAttribute(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveBaseline(t *testing.T) {
+	root, _ := html.Parse(strings.NewReader("<p id=a>hello</p>"))
+	original := Snapshot(root)
+	b, nodes := original.LiveBaseline(root)
+	keep := func(*html.Node, string) bool { return true }
+	if !b.Matches(root, nodes, keep) {
+		t.Fatal("pristine startup changed")
+	}
+	root.FirstChild.LastChild.FirstChild.Attr[0].Val = "b"
+	if b.Matches(root, nodes, keep) {
+		t.Fatal("startup edit changed the baseline")
+	}
+}
