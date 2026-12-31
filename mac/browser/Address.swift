@@ -12,7 +12,7 @@ func addressDestination(_ input: String) -> String? {
         text.hasPrefix("/") || text.hasPrefix("~/") || text.hasPrefix("./") || text.hasPrefix("../") ||
         (authority.contains("@") && !authority.contains(where: \.isWhitespace)) ||
         hasAddressHost(authority) {
-        return canonicalAddress(text)
+        return text
     }
 
     let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))

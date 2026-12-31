@@ -117,14 +117,7 @@ final class SessionStore {
             }
             let data = try handle.read(upToCount: limit + 1) ?? Data()
             guard data.count <= limit else { throw CocoaError(.fileReadTooLarge) }
-            var saved = try JSONDecoder().decode(SessionSnapshot.self, from: data)
-            for i in saved.windows.indices {
-                for j in saved.windows[i].tabs.indices {
-                    if let address = saved.windows[i].tabs[j].address, address.hasPrefix("about:") {
-                        saved.windows[i].tabs[j].address = canonicalAddress(address)
-                    }
-                }
-            }
+            let saved = try JSONDecoder().decode(SessionSnapshot.self, from: data)
             try saved.validate()
             return saved
         }

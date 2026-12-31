@@ -95,7 +95,7 @@ extension Browser {
 
     func runCommand(_ input: String) -> Bool {
         let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if ["else:tabs", "about:tabs"].contains(line.lowercased()) { return runCommand("!tabs") }
+        if line.lowercased() == "else:tabs" { return runCommand("!tabs") }
         guard line.hasPrefix("!") else { return false }
         let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
         let filter = parts.count == 2 ? parts[1].trimmingCharacters(in: .whitespaces) : ""

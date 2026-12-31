@@ -16,14 +16,6 @@ func isBundledPage(_ address: String) -> Bool {
     }
 }
 
-// Only typed addresses and saved sessions accept the original spelling.
-func canonicalAddress(_ address: String) -> String {
-    guard address.hasPrefix("about:") else { return address }
-    if address == "about:else" { return "else:about" }
-    let candidate = "else:" + address.dropFirst(6)
-    return candidate != "else:about" && isBundledPage(candidate) ? candidate : address
-}
-
 @MainActor
 final class ElsePages {
     var rssSelection: String?

@@ -242,6 +242,7 @@ extension Smoke {
         precondition(duplicate.motion.closed && !other.motion.closed && list.rows.count == 1)
         let row = list.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as! NSStackView
         precondition(row.arrangedSubviews.last is NSButton)
+        precondition(!hidden.runCommand("about:tabs"))
         hidden.submitAddress("else:tabs")
         let privateList = hidden.commandPanel!.body as! CommandList
         precondition(privateList.rows.count == 1 && privateList.selection?.tab === hidden)

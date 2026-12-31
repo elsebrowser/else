@@ -25,21 +25,16 @@ extension Smoke {
         let snapshot = SessionSnapshot(state: .clean, active: 1, windows: [window, window])
         for name in "welcome about commands settings favourites rss history help help/tabs help/reading help/library help/feeds help/privacy help/cookies help/commands help/shortcuts".components(separatedBy: " ") {
             let address = "else:" + name
-            let old = name == "about" ? "about:else" : "about:" + name
-            precondition(addressDestination(old) == address && isBundledPage(address))
+            precondition(addressDestination(address) == address && isBundledPage(address) && SessionTab.eligible(address))
         }
-        for bad in "else:unknown else:help/unknown else:settings?x else://settings about:blank".components(separatedBy: " ") {
-            precondition(!isBundledPage(bad) && !SessionTab.eligible(bad))
+        for bad in "else:unknown else:help/unknown else:settings?x else://settings about:settings about:else".components(separatedBy: " ") {
+            precondition(addressDestination(bad) == bad && !isBundledPage(bad) && !SessionTab.eligible(bad))
         }
         var large = snapshot
         let longTab = SessionTab(address: url + "?q=" + String(repeating: "a", count: 1_200) + "#result")
         large.windows[0].tabs = Array(repeating: longTab, count: 997)
         try store.write(large, wait: true)
         precondition(SessionStore(directory: dir).previous == large)
-        var legacy = snapshot
-        legacy.windows[0].tabs[0].address = "about:else"
-        try JSONEncoder().encode(legacy).write(to: file)
-        precondition(SessionStore(directory: dir).previous?.windows[0].tabs[0].address == "else:about")
         try store.write(snapshot, wait: true)
         let saved = try Data(contentsOf: file)
         precondition(SessionStore(directory: dir).previous == snapshot)
