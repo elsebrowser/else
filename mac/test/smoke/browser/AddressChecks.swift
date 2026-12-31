@@ -7,8 +7,10 @@ private final class AddressPeer: Engine {
     nonisolated func stopLoading() {}
     nonisolated func close() {}
     var loads: [String] = []
+    var exchanges: [Exchange] = []
 
     func load(_ request: Request, progress: LoadProgress?) async throws -> Page {
+        if request.type == "network" { return .network(exchanges) }
         if request.type == "images" {
             let row = PageImages.Row(address: "https://example.invalid/photo", alt: "A photo",
                                      width: 800, height: 600, pixels: Data(count: 160 * 96 * 4))
@@ -175,6 +177,44 @@ extension Smoke {
         precondition(BrowserCommand.statistics(String(repeating: "word ", count: 201)).hasSuffix("2 min read"))
         let first = "https://example.invalid/a", second = "https://example.invalid/b"
         browser.displayed = browser.generation
+        func exchange(_ address: String, _ status: Int, blocked: Bool = false, cached: Bool = false) -> Exchange {
+            Exchange(url: address, kind: "Image", error: status == 404 ? "Not Found" : "",
+                     fromCache: cached, blockedBy: blocked ? "example rule" : nil,
+                     status: status, bytes: 0, start: 0, duration: 0)
+        }
+        peer.exchanges = [
+            exchange("https://EXAMPLE.invalid:8443/a?private=1", 302),
+            exchange(second, 404), exchange(first, 0, blocked: true),
+            exchange("https://ads.invalid/banner", 0, blocked: true),
+            exchange("https://local.invalid/cached", 200, cached: true),
+            exchange("https://failed.invalid/", 0), exchange("about:help", 200),
+        ]
+        submit("!network EXAMPLE")
+        let until = SuspendingClock.now + .seconds(3)
+        while !(browser.commandPanel?.body is NetworkDomains) && SuspendingClock.now < until {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let domains = browser.commandPanel!.body as! NetworkDomains
+        let mixed = DomainActivity(host: "example.invalid", contacted: 2, blocked: 1)
+        precondition(domains.rows == [mixed] && domains.frame.width > 300)
+        domains.search.stringValue = ""
+        domains.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        precondition(domains.rows == [DomainActivity(host: "ads.invalid", blocked: 1), mixed])
+        domains.search.stringValue = "absent"
+        domains.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        precondition(domains.rows.isEmpty)
+        browser.latest = Request(type: "layout", url: first, width: 640, scale: 1)
+        browser.resourcesPending = true
+        browser.loadingExchanges = [exchange(first, 200)]
+        submit("!network")
+        precondition((browser.commandPanel?.body as? NetworkDomains)?.rows == [DomainActivity(host: "example.invalid", contacted: 1)])
+        browser.loadingExchanges = []
+        submit("!network")
+        precondition((browser.commandPanel?.body as? NSTextField)?.stringValue.contains("No contacted") == true)
+        browser.latest = nil
+        browser.resourcesPending = false
+        // A delayed inspector reply must never replace a newer command.
+        submit("!network")
         submit("!images")
         let deadline = SuspendingClock.now + .seconds(3)
         while !(browser.commandPanel?.body is ImageList) && SuspendingClock.now < deadline {

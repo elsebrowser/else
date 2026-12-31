@@ -56,6 +56,12 @@ link and choose **Open** to follow it.
 Try `!links github.com` to show only addresses containing `github.com`.
 Clear the filter to see all links again.
 
+## !network
+
+See the domains recorded for the current page. **Contacted** counts HTTP responses, including redirects, revalidations and error responses. **Blocked** counts requests stopped by domain rules. One domain can have both. Local cache hits and attempts without an HTTP response do not count as contacts.
+
+Try `!network example.org` to filter by hostname. Run the command again to include later requests.
+
 ## !remind
 
 Try `!remind 2h Read this` or `!remind 15m`. Use **m** for minutes, **h** for

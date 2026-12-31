@@ -1,7 +1,7 @@
 import AppKit
 
 enum BrowserCommand: String, CaseIterable {
-    case help, cert, cookies, count, favourites, history, images, links, remind, settings, tabs
+    case help, cert, cookies, count, favourites, history, images, links, network, remind, settings, tabs
 
     static let displayOrder = [BrowserCommand.help] + allCases.filter { $0 != .help }.sorted { $0.rawValue < $1.rawValue }
 
@@ -17,6 +17,7 @@ enum BrowserCommand: String, CaseIterable {
         case .settings: "Open settings"
         case .history: "Search browsing history"
         case .images: "Browse loaded images"
+        case .network: "Show contacted and blocked domains"
         case .remind: "Remind me about this page"
         case .tabs: "Search open tabs"
         case .links: "List links on this page"
@@ -28,6 +29,7 @@ enum BrowserCommand: String, CaseIterable {
         case .help, .cert, .cookies, .favourites, .history, .images, .settings: "\(name) — \(summary)."
         case .count: "\(name) — \(summary) for the selection or page."
         case .remind: "Try !remind 2h Read this or !remind to see pending reminders."
+        case .network: "\(name) [filter] — \(summary)."
         case .tabs: "\(name) [filter] — \(summary). Try !tabs github."
         case .links: "\(name) [filter] — \(summary). Try !links github.com."
         }
@@ -104,7 +106,7 @@ extension Browser {
             showResult("Unknown command", "Try !help to open the manual.")
             return true
         }
-        guard filter.isEmpty || command == .links || command == .tabs || command == .remind else {
+        guard filter.isEmpty || command == .network || command == .links || command == .tabs || command == .remind else {
             showResult("Usage", command.usage)
             return true
         }
@@ -136,6 +138,8 @@ extension Browser {
             showResult(selected ? "Selection" : "Entire page", BrowserCommand.statistics(text))
         case .remind:
             remind(filter)
+        case .network:
+            showNetwork(filter)
         case .images:
             showImages()
         case .tabs:

@@ -6,6 +6,10 @@ extension Browser {
             list.search.selectText(sender)
             return
         }
+        if let list = commandPanel?.body as? NetworkDomains {
+            list.search.selectText(sender)
+            return
+        }
         if panel?.findInInspector(next: false) == true { return }
         search.isHidden = false
         search.selectText(sender)
