@@ -136,7 +136,7 @@ func (e *engine) prepareLayout(r request) error {
 		old := e.prepared.Scrolled
 		e.prepared.Scrolled = maps.Clone(r.Scrolled)
 		e.prepared.EnsureViewport(r.Width, height)
-		list, err := e.prepared.LayoutViewport(r.Width, height, r.Zoom)
+		list, err := e.firstLayout(r.Width, height, r.Zoom)
 		if err == nil && notice != nil && goNotice(p) == nil {
 			p.HiddenNotice = nil
 			list, err = p.LayoutViewport(r.Width, height, r.Zoom)

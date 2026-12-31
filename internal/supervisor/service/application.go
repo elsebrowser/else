@@ -129,6 +129,7 @@ func (h *Tab) begin(parent context.Context, id int64) (context.Context, context.
 func (a *Application) Trim() {
 	a.assets.Clear()
 	a.layouts.sources.Clear()
+	a.layouts.clearDisplays()
 	a.layouts.update(nil, 0, savedLayout{})
 }
 

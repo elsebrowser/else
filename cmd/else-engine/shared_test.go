@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+
 	"sync/atomic"
 	"testing"
 	"time"
@@ -39,29 +40,7 @@ func TestApplicationTabs(t *testing.T) {
 		in, send := io.Pipe()
 		recv, out := io.Pipe()
 		var launches atomic.Int32
-		launch := func(k worker.Kind) (*worker.Pipes, error) {
-			if k != worker.Renderer {
-				return nil, io.ErrClosedPipe
-			}
-			launches.Add(1)
-			cmd, err := fixturePeer()
-			if err != nil {
-				return nil, err
-			}
-			input, err := cmd.StdinPipe()
-			if err != nil {
-				return nil, err
-			}
-			output, err := cmd.StdoutPipe()
-			if err != nil {
-				return nil, err
-			}
-			if err = cmd.Start(); err != nil {
-				return nil, err
-			}
-			go cmd.Wait()
-			return worker.NewPipes(input, output, input), nil
-		}
+		launch := fixtureLauncher(&launches, nil)
 		tab := app.Open(t.Context(), in, out, launch, io.NopCloser(nil))
 		rd := bufio.NewReader(recv)
 		return page{tab, &launches, func(r request) {
@@ -96,6 +75,18 @@ func TestApplicationTabs(t *testing.T) {
 	if f := a.read(); f.Title != "/first" || f.LayoutID != h.LayoutID {
 		t.Fatalf("late cancellation or bad layout: %q %d %d %s", f.Title, f.LayoutID, h.LayoutID, f.Text)
 	}
+	for i, tab := range []page{a, b} {
+		r := layout("/same", int64(3+i))
+		r.Initial, r.Generation, r.ShareSource, r.Action = true, 2, true, "load"
+		tab.send(r)
+		f := tab.read()
+		if f.Title != "/same" || (f.ReloadLayout == "hit · shared") != (i == 1) {
+			t.Fatalf("tab %d: %s %s %s", i, f.Title, f.ReloadLayout, f.Text)
+		}
+		if i == 1 {
+			h = f
+		}
+	}
 	a.Close()
 	<-a.Done()
 	c := openTab()
@@ -106,7 +97,7 @@ func TestApplicationTabs(t *testing.T) {
 	if f := c.read(); f.Title != "/third" || f.Back || f.ReloadLayout != "" || f.Prefetch == nil {
 		t.Fatal("new tab inherited state")
 	}
-	b.send(request{Type: "tile", RequestID: 2, LayoutID: h.LayoutID, TileSize: 512})
+	b.send(request{Type: "tile", RequestID: 5, Generation: 2, LayoutID: h.LayoutID, TileSize: 512})
 	if f := b.read(); f.Type != "tile" || f.Bytes == 0 {
 		t.Fatalf("lost sibling tile: %s", f.Text)
 	}
@@ -118,4 +109,119 @@ func TestApplicationTabs(t *testing.T) {
 	// Closing the app must interrupt a writer even if the host stops reading.
 	c.send(request{Type: "sessionCookies", RequestID: 3})
 	app.Close()
+}
+
+func fixtureLauncher(launches *atomic.Int32, other worker.Launcher) worker.Launcher {
+	return func(k worker.Kind) (*worker.Pipes, error) {
+		if k != worker.Renderer {
+			if other != nil {
+				return other(k)
+			}
+			return nil, io.ErrClosedPipe
+		}
+		launches.Add(1)
+		cmd, err := fixturePeer()
+		if err != nil {
+			return nil, err
+		}
+
+		input, err := cmd.StdinPipe()
+		if err != nil {
+			return nil, err
+		}
+		output, err := cmd.StdoutPipe()
+		if err != nil {
+			return nil, err
+		}
+		if err = cmd.Start(); err != nil {
+			return nil, err
+		}
+		go cmd.Wait()
+		return worker.NewPipes(input, output, input), nil
+	}
+}
+
+// Each attempt has a separate renderer, history and HTTP cache. Only the
+// application can supply the second tab with a display list.
+func TestSharedDisplayInputs(t *testing.T) {
+	var version, sheet atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/style.css" {
+			w.Header().Set("Content-Type", "text/css")
+			fmt.Fprintf(w, "p{margin-top:%dpx}", 30+sheet.Load())
+			return
+		}
+		if r.URL.Path == "/sensitive" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, `<title>cache</title><link rel="stylesheet" href="/style.css"><p>Page %d <a href="/next">link</a></p>`, version.Load())
+	}))
+	defer server.Close()
+	var app service.Application
+	defer app.Close()
+	load := func(path string, width int, share, hit bool) {
+		t.Helper()
+		h, tab := applicationTab(t, &app, nil)
+		r := request{Type: "layout", Action: "load", Native: true, Initial: true, ShareSource: share, DisableJavaScript: true, Width: width, Viewport: 300, Scale: 1, Generation: 1, RequestID: 1, URL: server.URL + path}
+		f := tab.exchange(r).header
+		h.Close()
+		<-h.Done()
+		if f.Type != "layout" || f.Title != "cache" || (f.ReloadLayout == "hit · shared") != hit || len(f.Links) != 1 {
+			t.Fatalf("%s: %s %s %q links=%d, want hit=%v", path, f.Type, f.Text, f.ReloadLayout, len(f.Links), hit)
+		}
+	}
+	load("/?a", 400, true, false)
+	load("/?a", 400, true, true)
+	load("/?a", 400, false, false)
+	load("/?b", 400, true, false)
+	load("/?a", 410, true, false)
+	version.Add(1)
+	load("/?a", 400, true, false)
+	load("/?a", 400, true, true)
+	sheet.Add(1)
+	load("/?a", 400, true, false)
+	load("/?a", 400, true, true)
+	app.Trim()
+	load("/?a", 400, true, false)
+	load("/sensitive", 400, true, false)
+	load("/sensitive", 400, true, false)
+}
+
+func applicationTab(t *testing.T, app *service.Application, other worker.Launcher) (*service.Tab, *testTab) {
+	in, send := io.Pipe()
+	recv, out := io.Pipe()
+	h := app.Open(t.Context(), in, out, fixtureLauncher(new(atomic.Int32), other), io.NopCloser(nil))
+	return h, &testTab{t: t, send: send, rd: bufio.NewReader(recv)}
+}
+
+func TestSharedDisplayJavaScript(t *testing.T) {
+	launches := scriptWorkers(t)
+	var edited atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/script.js" {
+			w.Header().Set("Content-Type", "text/javascript")
+			io.WriteString(w, `document.addEventListener("click", e=>e.preventDefault());`)
+			if edited.Load() {
+				io.WriteString(w, `document.title="updated";`)
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<title>original</title><body><a href="#x">link</a><script src="/script.js"></script>`)
+	}))
+	defer srv.Close()
+	var app service.Application
+	defer app.Close()
+	for i, want := range []string{"original", "original", "updated", "updated"} {
+		edited.Store(i >= 2)
+		h, tab := applicationTab(t, &app, worker.Open)
+		r := request{Type: "layout", URL: srv.URL, Native: true, ShareSource: true, Motion: true, Width: 400, Viewport: 300, Scale: 1, Initial: true, Action: "load", Generation: 1, RequestID: 1}
+		f := tab.exchange(r).header
+		h.Close()
+		<-h.Done()
+		if f.Title != want || (f.ReloadLayout == "hit · shared") != (i == 1) || len(*launches) != i+1 {
+			t.Fatalf("tab %d: title %q cache %q workers %d", i, f.Title, f.ReloadLayout, len(*launches))
+		}
+	}
 }

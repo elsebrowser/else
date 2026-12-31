@@ -619,7 +619,7 @@ final class DeveloperPanel: NSView {
         let scale = Int(browser.window.backingScaleFactor)
         let metrics = browser.metrics
         reloadLayout.isHidden = metrics.reloadLayout == nil
-        reloadLayout.stringValue = metrics.reloadLayout.map { "Reload layout cache · " + $0 } ?? ""
+        reloadLayout.stringValue = metrics.reloadLayout.map { $0 == "hit · shared" ? "Shared layout cache · hit" : "Reload layout cache · " + $0 } ?? ""
         let alerts = metrics.load.alerts
         for (field, title, details) in [(severe, "Severe", alerts.severe), (warning, "Warning", alerts.warning)] {
             field.stringValue = details.isEmpty ? "" : "\(title) · Page peaks · \(details)"

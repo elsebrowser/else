@@ -241,7 +241,9 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	}
 	t.scriptReload = false
 	c.onConsole = t.onConsole
+	c.display = t.displayBind(c, doc)
 	f, msg, err := c.call(ctx, t.request, &doc, resources)
+	c.display = nil
 	c.onConsole = nil
 	if c.reuseFrom != nil && msg.ScriptClean && msg.Type == "reply" {
 		t.reloadMiss = "resource validation failed"
@@ -567,6 +569,9 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		if reloadLayout == "hit" && f.h.Timing != nil && f.h.Timing.Layout != 0 {
 			reloadLayout = "document reused, layout rebuilt"
 		}
+		if f.h.ReloadLayout == sharedHit && r.Initial {
+			reloadLayout = f.h.ReloadLayout
+		}
 		f.h.ReloadLayout = reloadLayout
 		// Only the supervisor negotiates scheduling with the UI.
 		if r.Scheduling == ipc.ConcurrentTiles {
@@ -627,6 +632,7 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	var payload any
 	if (r.Type == "clearData" || r.Type == "clearCache") && t.control != nil {
 		t.layouts.pool.sources.Clear()
+		t.layouts.pool.clearDisplays()
 		if t.assets != nil {
 			t.assets.Clear()
 		}

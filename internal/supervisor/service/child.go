@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -56,6 +57,7 @@ func sandboxCommand(ctx context.Context, path string, args ...string) (*exec.Cmd
 }
 
 type child struct {
+	display            *displayBind
 	workers            *dependencies
 	reuseFrom          *client.Resources // only during a fresh reload bind
 	restart            bool              // attach a fresh script session to a clean renderer
@@ -419,6 +421,14 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			body = doc.Body
 		}
 	}
+	d := c.display
+	if d != nil {
+		bind := r
+		bind.Generation, bind.RequestID, bind.Top = 0, 0, 0
+		d.add(bind, m.Formats, m.ScriptAgent, m.Cookies)
+		m.Display = true
+	}
+	var saved []byte
 	stop := context.AfterFunc(ctx, c.kill)
 	defer stop()
 	if err := c.pipe.Send(m, body); err != nil {
@@ -492,6 +502,26 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		// Only the immediate response to the fresh script snapshot may
 		// accept the offer. Further resource requests require a new layout.
 		offered = false
+		if reply.Type == "displayLookup" {
+			if d == nil || d.looked || len(data) != 0 {
+				return frame{}, m, errProtocol
+			}
+			if c.invalidated != "" || c.declared != nil && !reply.ScriptClean {
+				d.pool = nil
+			}
+			d.add(reply.ScriptClean)
+			if err := c.pipe.Send(rendererpipe.Message{Type: "display", Serial: serial, Display: d.pool != nil}, d.lookup()); err != nil {
+				return frame{}, m, err
+			}
+			continue
+		}
+		if reply.Type == "displaySave" {
+			if d == nil || !d.looked || d.offered || saved != nil || len(data) == 0 || len(data) > rendererpipe.MaxDisplay {
+				return frame{}, m, errProtocol
+			}
+			saved = data
+			continue
+		}
 		if reply.Type == "reply" {
 			if reply.URL != "" || reply.Media != "" || reply.Event == nil || !valid(r, *reply.Event, len(data)) {
 				return frame{}, m, errProtocol
@@ -500,6 +530,10 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 				c.note(protocol.Note{Level: "error", Text: protocol.Printable(reply.Note)})
 			}
 			h := reply.Event
+			h.ReloadLayout = ""
+			if d != nil && d.offered && reply.Display && h.Type == "layout" {
+				h.ReloadLayout = sharedHit
+			}
 			switch {
 			case c.declared != nil && !reply.ScriptClean:
 				c.invalidateView("JavaScript changed document")
@@ -514,6 +548,9 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			case "layout":
 				if reply.VideoLoaded < 0 || reply.VideoTargets < reply.VideoLoaded {
 					return frame{}, m, errProtocol
+				}
+				if d != nil && len(saved) > 0 && c.invalidated == "" && ctx.Err() == nil {
+					d.store(saved)
 				}
 				c.pendingResources = h.ResourcesPending
 				c.videoTargets, c.videoLoaded = reply.VideoTargets, reply.VideoLoaded
@@ -650,6 +687,9 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 					res.Blocked |= 1 << i
 				}
 			}
+			if d != nil {
+				d.add(reply.Checks, res.Blocked)
+			}
 			if err := c.pipe.Send(res, nil); err != nil {
 				return frame{}, m, err
 			}
@@ -683,6 +723,12 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			return frame{}, m, errProtocol
 		}
 		res, payload := c.resource(loadCtx, reply, kind)
+		if d != nil {
+			if d.looked || res.URL == "" || kind == client.Frame {
+				d.pool = nil
+			}
+			d.add(kind, reply.URL, res, sha256.Sum256(payload))
+		}
 		if err := c.pipe.Send(res, payload); err != nil {
 			return frame{}, m, err
 		}
@@ -829,6 +875,9 @@ func (c *child) resource(ctx context.Context, req rendererpipe.Message, kind cli
 	}
 	if doc == nil || int64(len(doc.Body)) > c.remaining {
 		return empty, nil
+	}
+	if c.display != nil && doc.HistoryCookies != sha256.Sum256(nil) {
+		c.display.pool = nil
 	}
 	c.remaining -= int64(len(doc.Body))
 	res := empty

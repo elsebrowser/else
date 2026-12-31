@@ -20,12 +20,13 @@ import (
 )
 
 const (
-	Version    = "renderer-v13"
+	MaxDisplay = 16 << 20
+	Version    = "renderer-v14"
 	MaxHeader  = 16 << 20
 	MaxPayload = 128 << 20
 )
 
-// LayoutBudget covers parked renderers and their supervisor-side resources.
+// LayoutBudget covers parked renderers, their resources and shared snapshots.
 const LayoutBudget = 512 << 20
 
 const MaxChecks = 64 // One bit per result in Message.Blocked.
@@ -60,6 +61,7 @@ type Check struct {
 }
 
 type Message struct {
+	Display bool `json:",omitempty"`
 	// ScriptClean means the script snapshot still matches the input tree.
 	// Reuse offers a validated layout on a snapshot and resets its live bindings on render.
 	ScriptClean  bool                     `json:",omitempty"`

@@ -47,9 +47,12 @@ url='https://news.ycombinator.com/item?id=51120999'
 test/benchmarks/scroll.sh "$har" "$url"
 POINTER=1 test/benchmarks/scroll.sh "$har" "$url"
 PROFILE=1 POINTER=1 test/benchmarks/scroll.sh "$har" "$url"
+SHARED=1 test/benchmarks/scroll.sh "$har" "$url"
 ```
 
 In a worktree, point `har` at the capture in the main checkout. Use a long page that can scroll at least 1,900 px at 1050 × 519 CSS pixels, 125% zoom and 1× scale. The runner loads the page and reloads it twice. Each navigation reports elapsed time through the layout reply, stage timings, the cache result and hashes of geometry, controls and sampled tile rows. Compare matching runs on each branch using the same HAR and settings.
+
+Use `SHARED=1` with a cacheable capture such as this HN article to repeat the run in a second tab of the same supervisor. The check requires a shared layout hit on the second tab’s first navigation, fresh JavaScript workers and identical initial geometry, controls and sampled tile pixels.
 
 The first three frames settle at the top. Compare `top=1700` for the first scroll, then `1800`, `1900` and the return to `0`. Frame timings measure the round trip through the Go engine, excluding tile painting and AppKit display. `POINTER=1` places a pointer at viewport position (310, 120) from the first scroll onward.
 

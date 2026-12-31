@@ -24,13 +24,16 @@ const (
 	rendererPixels  = 48_000_000
 )
 
-// The application budgets idle renderers together, oldest first. Each
-// tab retains its own worker leases and is the only consumer of its visits.
+// Parked renderers stay with their tab. Flat snapshots are available to
+// all eligible tabs and charged against the same application budget.
 type layoutPool struct {
-	sources session.SourcePool
-	mu      sync.Mutex
-	idle    []savedLayout
-	bytes   int64
+	sources      session.SourcePool
+	mu           sync.Mutex
+	idle         []savedLayout
+	displays     []displayEntry
+	displayBytes int64
+	epoch        uint64
+	bytes        int64
 }
 
 type layoutCache struct{ pool *layoutPool }
@@ -103,6 +106,7 @@ func (p *layoutPool) update(owner *layoutCache, limit int, add savedLayout) {
 		victims = append(victims, e.renderer)
 		return true
 	})
+	p.trimDisplays()
 	for p.bytes > layoutBudget {
 		oldest := p.idle[0]
 		p.bytes -= oldest.bytes

@@ -18,6 +18,7 @@ import (
 	"github.com/elsebrowser/else/internal/lib/weburl"
 	"github.com/elsebrowser/else/internal/render/graphics"
 	"github.com/elsebrowser/else/internal/render/graphics/bitmap"
+	"github.com/elsebrowser/else/internal/render/paint"
 	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
 )
 
@@ -42,6 +43,8 @@ type remoteLoader struct {
 	preloaded      bool
 	prefetched     bool
 	refreshing     bool
+	display        bool
+	displayHit     bool
 	clean          bool // script snapshot still matches the original document
 	reuse          bool // supervisor validated the previous layout dependencies
 	reusedPage     *document.Page
@@ -417,6 +420,7 @@ func renderDocument(p rendererpipe.Pipe) error {
 				h := failure(r.RequestID, err)
 				return p.Send(rendererpipe.Message{Type: "reply", Serial: serial, Event: &h}, nil)
 			}
+			loader.display = m.Display && (e.live == nil || loader.clean)
 			reply.Hints = e.renderSession.Hints
 			page := loader.reusedPage
 			if page == nil {
@@ -505,6 +509,7 @@ func renderDocument(p rendererpipe.Pipe) error {
 		if serial == 1 {
 			h.Feed = e.prepared.Page.Feed
 		}
+		reply.Display = loader.displayHit && serial == 1 && e.layoutID == 1
 		reply.ScriptClean = loader.clean && e.live != nil
 		reply.Event = &h
 		reply.Note, loader.note = loader.note, ""
@@ -572,4 +577,42 @@ func (e *engine) remotePreviews(targets []graphics.VideoTarget) int {
 	loaded := e.pageResources.LoadVideoPreviews(ctx, e.prepared, targets, nil)
 	e.video.loaded += loaded
 	return loaded
+}
+
+// Only the first layout of a freshly bound page is exchangeable. Subsequent
+// pointer, form and script changes stay in this renderer.
+func (e *engine) firstLayout(width, height int, zoom float64) (*paint.List, error) {
+	p, l := e.prepared, e.scripts
+	if l == nil || !l.display || l.serial != 1 || e.layoutID != 0 {
+		return p.LayoutViewport(width, height, zoom)
+	}
+	l.display = false
+	snapshot := p.DisplaySnapshot()
+	if snapshot.Root == nil || e.pageResources.ImagesPending() {
+		return p.LayoutViewport(width, height, zoom)
+	}
+	if err := l.pipe.Send(rendererpipe.Message{Type: "displayLookup", Serial: l.serial, ScriptClean: l.clean}, nil); err != nil {
+		return nil, err
+	}
+	reply, data, err := l.pipe.Receive(1024, rendererpipe.MaxDisplay)
+	if err != nil {
+		return nil, err
+	}
+	if reply.Type != "display" || reply.Serial != l.serial {
+		return nil, errors.New("invalid display response")
+	}
+	if len(data) != 0 {
+		if list := snapshot.Decode(data); list != nil && list.Bounds.Dx() == width && list.Zoom == zoom {
+			l.displayHit = true
+			return list, nil
+		}
+		return p.LayoutViewport(width, height, zoom)
+	}
+	list, err := p.LayoutViewport(width, height, zoom)
+	if err == nil && reply.Display {
+		if data := snapshot.Encode(list); len(data) > 0 && len(data) <= rendererpipe.MaxDisplay {
+			err = l.pipe.Send(rendererpipe.Message{Type: "displaySave", Serial: l.serial}, data)
+		}
+	}
+	return list, err
 }

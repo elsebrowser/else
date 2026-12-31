@@ -1079,3 +1079,22 @@ func TestSiteScriptHostMatching(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedDisplayBudget(t *testing.T) {
+	var p layoutPool
+	// Simulate a parked renderer leaving just four bytes for shared lists.
+	p.bytes = layoutBudget - 4
+	a := displayBind{pool: &p}
+	b := displayBind{pool: &p}
+	b.key.document.URL[0] = 1
+	a.store([]byte("old"))
+	b.store([]byte("new"))
+	if len(p.displays) != 1 || p.displays[0].key != b.key || p.bytes != layoutBudget-1 {
+		t.Fatal("shared layout exceeded combined budget")
+	}
+	p.clearDisplays()
+	b.store([]byte("late"))
+	if p.bytes != layoutBudget-4 || len(p.displays) != 0 {
+		t.Fatal("in-flight save survived clear")
+	}
+}

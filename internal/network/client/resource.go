@@ -709,7 +709,7 @@ func (r *Resources) exchange(ctx context.Context, key resourceKey, target url.UR
 	if kind == Image && result.ref != nil {
 		doc.Decoded = result.ref
 	}
-	if kind == Sheet || kind == Script || kind == Module {
+	if kind == Sheet || kind == Script || kind == Module || kind == Image || kind == SharedImage {
 		// Remember request identity even if there is no HTTP cache entry.
 		if key.mode == ordinary && resp.StatusCode == http.StatusOK {
 			doc.HistoryCookies = historyCookies(resp)
