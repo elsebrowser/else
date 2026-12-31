@@ -376,3 +376,17 @@ func TestTableFixedAndFreeRowsAcrossGroups(t *testing.T) {
 		"second": image.Rect(0, 70, 50, 100),
 	})
 }
+
+// An omitted doctype affects text in table cells, including a block in a
+// cell. Explicit standards mode retains the block's minimum line height.
+func TestCellInlineLineHeight(t *testing.T) {
+	const markup = `<style>td,div{padding:0;font:16px/24px serif}span{font:10px/12px serif}</style>
+	<table><tr><td id="cell"><span>label</span></td><td><div id="header"><span>author</span></div></td></tr></table>
+	<div id="outside"><span>label</span></div>`
+	for prefix, want := range map[string]int{"": 12, "<!doctype html>": 24} {
+		_, g := lay(t, prefix+markup, 400)
+		if g["cell"].Bounds.Dy() != want || g["header"].Bounds.Dy() != want || g["outside"].Bounds.Dy() != 24 {
+			t.Errorf("doctype %q: cell %v header %v outside %v", prefix, g["cell"].Bounds, g["header"].Bounds, g["outside"].Bounds)
+		}
+	}
+}

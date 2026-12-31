@@ -29,12 +29,13 @@ type text struct {
 // liner builds the lines of a block one at a time. Items collect in word
 // until the line can break, and then go on the current line together.
 type liner struct {
-	e     *engine
-	b     *Box
-	avail unit
-	room  shape
-	base  extent // of the block's own font, which every line is at least
-	strut unit   // the height of the same
+	e         *engine
+	b         *Box
+	avail     unit
+	room      shape
+	looseCell bool
+	base      extent // of the block's own font, which every line is at least
+	strut     unit   // the height of the same
 	text
 
 	tabSpace float64 // exact advance in layout units for numeric tab-size
@@ -96,6 +97,7 @@ func (e *engine) breakLines(b *Box, avail unit, room *shape) text {
 	}
 	base := c.base
 	l := &liner{e: e, b: b, tracked: c.tracked || b.Style.LetterSpacing != 0, mixed: c.mixed, avail: avail, room: shape{width: avail}, base: base, strut: base.rise + base.drop, items: e.items[:0], word: e.word[:0], tokens: c.tokens, later: later}
+	l.looseCell = e.implicit && b.inCell()
 	e.items, e.word = nil, nil // a float on a line lays out lines of its own
 	if room != nil {
 		l.room = *room
@@ -880,6 +882,15 @@ func (l *liner) wordTracking(join bool) unit {
 	return delta
 }
 
+func (b *Box) inCell() bool {
+	for ; b != nil; b = b.Parent {
+		if b.Part == TableCell {
+			return true
+		}
+	}
+	return false
+}
+
 // finish ends the current line and starts the next. A line that ends with a
 // forced break has a height even when it is empty.
 func (l *liner) finish(broken bool) {
@@ -909,7 +920,9 @@ func (l *liner) finish(broken bool) {
 	}
 	again := l.clone()
 	strut := l.base
-	if l.e.older && slices.ContainsFunc(l.items, func(it Item) bool { return it.Text != "" || it.Frag != nil }) {
+	// In tables without a document doctype, small inline text can set the
+	// height of the line. Keep the usual minimum for image-only lines.
+	if (l.e.older || l.looseCell) && slices.ContainsFunc(l.items, func(it Item) bool { return it.Text != "" || l.e.older && it.Frag != nil }) {
 		strut = extent{} // what is on the line gives it its height
 	}
 	// The first line is at least as tall as ::first-line makes it.

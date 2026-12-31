@@ -38,7 +38,8 @@ type engine struct {
 	leadings  map[*styles.Inherited]extent
 	// older is set for a page whose doctype asks for the line heights of
 	// older browsers, where only text gives a line its height.
-	older bool
+	older    bool
+	implicit bool // the HTML parser supplied the doctype
 	// Buffers for the line breaker.
 	tokens, items, word []Item
 	Stats

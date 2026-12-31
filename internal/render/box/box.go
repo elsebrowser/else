@@ -129,7 +129,8 @@ type Box struct {
 	// Field is set for a control that the platform draws.
 	Field *forms.Control
 	// Density is the picture's pixels to each CSS pixel, or 0 for one.
-	Density float64
+	Density    float64
+	borderZoom float64
 	// Bullet is the shape that marks a list item: disc, circle or square.
 	// Marker is anything else beside its first line. A marker inside the item is
 	// part of its contents instead.

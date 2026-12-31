@@ -244,6 +244,9 @@ func (g *generator) appendBoxes(dst []*Box, n *html.Node, parent *Box) []*Box {
 	default:
 		b.Replaced = b.Image != nil || domframe.IsFrame(n) || drawn(n) || c.Replaces(n)
 	}
+	if b.Replaced {
+		b.borderZoom = g.Zoom
+	}
 	b.Control = !b.Replaced && sized(n)
 	if b.Control && c.NoAppearance && control.Tick(n) && (c.Before != nil || c.After != nil) {
 		b.Control = false

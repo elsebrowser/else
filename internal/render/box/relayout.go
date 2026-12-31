@@ -35,7 +35,7 @@ func (r *Result) Relayout(page Page, from map[*html.Node]*html.Node) *Result {
 	e := &engine{zoom: page.Zoom, faces: was.faces, sizes: map[*Box][2]unit{}, known: map[*Box]unit{}, contained: map[*Box]*content{}, leadings: map[*styles.Inherited]extent{}, viewport: image.Pt(page.Width, page.Height)}
 	was.faces = typography.Faces{}
 	e.view, e.page = Build(page), &page
-	e.older = looseLines(page.Root)
+	e.lineDefaults(page.Root)
 	e.view.walk(nil, func(b, parent *Box) {
 		b.Parent = parent
 		if b.Kind != Text {

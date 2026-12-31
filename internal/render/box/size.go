@@ -35,6 +35,12 @@ func (b *Box) edgesAt(w, h unit) edges {
 func used(b *Box, avail unit) (e edges) {
 	for i, v := range b.Style.Borders.Widths() {
 		e.border[i] = px(v)
+		// A picture's border occupies whole zoomed pixels. Include that
+		// width when sizing its box and centring neighbouring table cells.
+		if z := b.borderZoom; v > 0 && z > 0 && z != 1 {
+			width := max(1, int(float64(v)*z))
+			e.border[i] = units(float64(width) / z)
+		}
 		e.pad[i] = resolve(b.Style.Padding[i], avail)
 		e.margin[i] = resolve(b.Style.Margin[i], avail)
 	}

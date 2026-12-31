@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	styles "github.com/elsebrowser/else/internal/css/style"
+	"github.com/elsebrowser/else/internal/dom/state"
 	"golang.org/x/net/html"
 )
 
@@ -19,11 +20,9 @@ func (a extent) join(b extent) extent {
 	return extent{max(a.rise, b.rise), max(a.drop, b.drop)}
 }
 
-// Only explicit transitional and frameset doctypes omit the block's
-// minimum line height. The parser supplies a standard doctype when absent.
-func looseLines(n *html.Node) bool {
+func (e *engine) lineDefaults(n *html.Node) {
 	if n == nil {
-		return false
+		return
 	}
 	for n.Parent != nil {
 		n = n.Parent
@@ -33,19 +32,23 @@ func looseLines(n *html.Node) bool {
 			continue
 		}
 		for _, a := range c.Attr {
+			if a.Key == state.ImplicitDoctype {
+				e.implicit = true
+				return
+			}
 			if a.Key != "public" {
 				continue
 			}
 			id := strings.ToLower(a.Val)
 			for _, old := range []string{"-//w3c//dtd xhtml 1.0 transitional//", "-//w3c//dtd xhtml 1.0 frameset//", "-//w3c//dtd html 4.01 transitional//", "-//w3c//dtd html 4.01 frameset//"} {
 				if strings.HasPrefix(id, old) {
-					return true
+					e.older = true
+					return
 				}
 			}
 		}
-		return false
+		return
 	}
-	return false
 }
 
 // leading returns the room a style's line height takes around its baseline.

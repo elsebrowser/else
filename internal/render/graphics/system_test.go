@@ -189,3 +189,35 @@ func TestSystemLinesMatchChrome(t *testing.T) {
 		}
 	}
 }
+
+// Reduced from the HN header and a comment at 125% page zoom on macOS.
+func TestZoomedTableText(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires system Verdana")
+	}
+	page, err := html.Parse([]byte(`<style>table{border-spacing:0}td{padding:0;font:10pt Verdana}</style>
+	<table style="padding:2px"><tr><td><img width="18" height="18" style="display:block;border:1px solid"></td>
+	<td style="line-height:12pt;height:10px"><span style="line-height:12px">news</span></td></tr></table>
+	<table><tr><td valign="top"><div style="margin:3px 2px 6px;height:10px;width:10px"></div></td>
+	<td><div style="margin-top:2px"><span style="font-size:8pt">author</span></div><br></td></tr></table>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready, err := PrepareWidth(t.Context(), client.New(), &page, 800)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := ready.LayoutZoom(800, 1.25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, cmd := range list.Commands {
+		if cmd.Text != "" {
+			got[cmd.Text] = int(float64(cmd.Dot.Y)*list.Zoom/64 + 0.5)
+		}
+	}
+	if got["news"] != 31 || got["author"] != 55 {
+		t.Fatal(got)
+	}
+}

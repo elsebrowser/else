@@ -113,7 +113,7 @@ func Layout(page Page) *Result {
 		e.advances = new(memo.Cache[typography.Style, *typography.Advances])
 	}
 	e.view, e.page = Build(page), &page
-	e.older = looseLines(page.Root)
+	e.lineDefaults(page.Root)
 	page.ProbeStyles = nil // Do not retain unused boxes from a larger measurement.
 	r := &Result{Width: width, page: page, e: e}
 	sticky := false
