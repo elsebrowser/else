@@ -59,6 +59,7 @@ type child struct {
 	hints              memo.Hints
 	layoutKey          session.LayoutKey
 	view               ipc.View
+	invalidated        string
 	userCSS            []string
 	disableJavaScript  bool
 	scriptRestrictions content.ScriptRestrictions
@@ -263,6 +264,14 @@ func userStyles(r ipc.Request, u *url.URL) []string {
 	return styles
 }
 
+// Keep the first reason the original layout ceased to be reusable.
+func (c *child) invalidateView(reason string) {
+	if c.view.Width != 0 {
+		c.invalidated = reason
+		c.view = ipc.View{}
+	}
+}
+
 func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, resources *client.Resources) (frame, rendererpipe.Message, error) {
 	c.serial++
 	serial := c.serial
@@ -278,7 +287,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			view.Top = 0
 		}
 		if view.View() != c.view {
-			c.view = ipc.View{}
+			c.invalidateView("view changed")
 		}
 	}
 	// The authority to run scripts exists for one initial HTML bind only.
@@ -458,8 +467,15 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 				c.note(protocol.Note{Level: "error", Text: protocol.Printable(reply.Note)})
 			}
 			h := reply.Event
-			if h.ResourcesPending || reply.VideoTargets != 0 || reply.Note != "" || h.ScrollDependent && r.Top != 0 {
-				c.view = ipc.View{}
+			switch {
+			case h.ResourcesPending:
+				c.invalidateView("pending resources")
+			case reply.VideoTargets != 0:
+				c.invalidateView("video previews")
+			case reply.Note != "":
+				c.invalidateView("renderer warning")
+			case h.ScrollDependent && r.Top != 0:
+				c.invalidateView("scroll position changed")
 			}
 			switch h.Type {
 			case "layout":
@@ -485,7 +501,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 				if h.LayoutID != c.layout || h.Motion.Relayout || h.Motion.Wake != nil || h.Motion.Moved ||
 					len(h.Motion.Changed)+len(h.Motion.Fixed) > 0 || len(r.Uses) > 0 ||
 					r.Pointer != nil && (r.Pointer.Clicked || r.Pointer.Pressed) {
-					c.view = ipc.View{}
+					c.invalidateView("page interaction or motion")
 				}
 				// A renderer cannot request arbitrary navigation or manufacture a click.
 				if dest := h.Motion.OpenTab; dest != "" && (r.Pointer == nil || !r.Pointer.Clicked || !weburl.AllowedTab(dest)) {
@@ -506,7 +522,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			return frame{}, m, errProtocol
 		}
 		if reply.Type == "script" {
-			c.view = ipc.View{}
+			c.invalidateView("JavaScript requested")
 			base := weburl.Resolve(c.origin, reply.URL)
 			if !scripts || base == nil || reply.SourceBytes < 0 || reply.SourceBytes > min(int64(len(data)), client.MaxResourceBytes) {
 				return frame{}, m, errProtocol
@@ -651,7 +667,7 @@ func sameDocument(a, b *url.URL) bool {
 }
 
 func valid(r ipc.Request, h ipc.Event, n int) bool {
-	if h.Exchange != nil || h.ConsoleLine != nil || h.RendererStartup != nil || h.RequestID != r.RequestID || h.Bytes != n || h.CookieChanges != nil || h.TileControls || h.ResourcesPending && !(r.Type == "layout" && r.Native && r.FixedLayers && r.Staged && (r.Initial || !r.PreviewVideos)) || h.Scheduling != "" {
+	if h.Exchange != nil || h.ConsoleLine != nil || h.RendererStartup != nil || h.ReloadLayout != "" || h.RequestID != r.RequestID || h.Bytes != n || h.CookieChanges != nil || h.TileControls || h.ResourcesPending && !(r.Type == "layout" && r.Native && r.FixedLayers && r.Staged && (r.Initial || !r.PreviewVideos)) || h.Scheduling != "" {
 		return false
 	}
 	if h.Backdrop && (!r.BackdropLayers || !r.FixedLayers || r.Viewport <= 0 || r.Viewport > 16384 || h.Type != "layout") {

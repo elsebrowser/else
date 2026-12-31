@@ -134,7 +134,8 @@ func readHAR(path, address string, scripts bool) (*harPage, error) {
 		header := make(http.Header)
 		for _, field := range e.Response.Headers {
 			switch http.CanonicalHeaderKey(field.Name) {
-			case "Content-Type", "Access-Control-Allow-Origin", "Content-Security-Policy", "Cross-Origin-Resource-Policy", "X-Content-Type-Options":
+			case "Cache-Control", "Vary", "Expires", "Date", "Age",
+				"Content-Type", "Access-Control-Allow-Origin", "Content-Security-Policy", "Cross-Origin-Resource-Policy", "X-Content-Type-Options":
 				header.Add(field.Name, field.Value)
 			}
 		}

@@ -194,6 +194,7 @@ type RendererStartup struct {
 }
 
 type Event struct {
+	ReloadLayout    string           `json:"reloadLayout,omitempty"` // Supervisor only.
 	LibraryStats    *LibraryStats    `json:"libraryStats,omitempty"`
 	RendererStartup *RendererStartup `json:"rendererStartup,omitempty"`
 

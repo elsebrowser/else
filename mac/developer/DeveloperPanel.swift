@@ -20,13 +20,14 @@ final class DeveloperPanel: NSView {
     private let render = Column("Rendering", labels: ["Layout", "Paint", "Geometry"])
     private let delivery = Column("Delivery", labels: ["Transfer", "Rate", "View update"])
     private let app = Column("AppKit · all tabs", labels: ["CPU", "Resident", "Peak RSS"])
-    private let helper = Column("Go · this tab", labels: ["CPU", "Resident", "Peak RSS"])
+    private let helper = Column("Go · all tabs", labels: ["CPU", "Resident", "Peak RSS"])
     private let tabs = NSSegmentedControl(
         labels: Tab.allCases.map(\.rawValue), trackingMode: .selectOne, target: nil, action: nil)
     private var tab: Tab { Tab.allCases[tabs.selectedSegment] }
     private let original = NSButton(checkboxWithTitle: "Original", target: nil, action: nil)
     private let content = NSView()
     private var contentConstraints: [NSLayoutConstraint] = []
+    private let reloadLayout = NSTextField(wrappingLabelWithString: "")
     private let warning = NSTextField(wrappingLabelWithString: "")
     private let severe = NSTextField(wrappingLabelWithString: "")
     private let performance = NSStackView()
@@ -100,7 +101,7 @@ final class DeveloperPanel: NSView {
         performance.spacing = 10
         severe.textColor = .systemRed
         warning.textColor = .systemOrange
-        for field in [severe, warning] {
+        for field in [severe, warning, reloadLayout] {
             field.font = .systemFont(ofSize: 12, weight: .semibold)
             field.isHidden = true
             performance.addArrangedSubview(field)
@@ -613,6 +614,8 @@ final class DeveloperPanel: NSView {
         let size = browser.scroll.contentSize
         let scale = Int(browser.window.backingScaleFactor)
         let metrics = browser.metrics
+        reloadLayout.isHidden = metrics.reloadLayout == nil
+        reloadLayout.stringValue = metrics.reloadLayout.map { "Reload layout cache · " + $0 } ?? ""
         let alerts = metrics.load.alerts
         for (field, title, details) in [(severe, "Severe", alerts.severe), (warning, "Warning", alerts.warning)] {
             field.stringValue = details.isEmpty ? "" : "\(title) · Page peaks · \(details)"

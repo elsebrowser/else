@@ -217,22 +217,26 @@ func TestSupervisedJavaScriptToggle(t *testing.T) {
 	defer srv.Close()
 	tab := newTab(t)
 	for i, step := range []struct {
-		action, path string
-		disabled     bool
-		title        string
+		action, path  string
+		disabled      bool
+		title, reload string
 	}{
-		{"load", "/", false, "scripted"},
-		{"follow", "/next", false, "scripted"},
-		{"back", "", true, "static"},
-		{"reload", "", false, "scripted"},
-		{"reload", "", false, "scripted"}, // Identical HTML still runs startup scripts.
-		{"reload", "", true, "static"},
+		{"load", "/", false, "scripted", ""},
+		{"follow", "/next", false, "scripted", ""},
+		{"back", "", true, "static", ""},
+		{"reload", "", false, "scripted", "miss · settings changed"},
+		{"reload", "", false, "scripted", "miss · JavaScript requested"}, // Identical HTML still runs startup scripts.
+		{"reload", "", true, "static", "miss · settings changed"},
+		{"reload", "", true, "static", "hit"},
 	} {
 		r := request{Type: "layout", Generation: i + 1, RequestID: int64(i + 1), Action: step.action, Width: 400, Scale: 1, Native: true, Initial: true, DisableJavaScript: step.disabled}
 		if step.path != "" {
 			r.URL = srv.URL + step.path
 		}
 		h, err := tab.layoutReply(r)
+		if h.ReloadLayout != step.reload {
+			t.Errorf("step %d: reload %q want %q", i, h.ReloadLayout, step.reload)
+		}
 		if err != nil || h.Title != step.title {
 			t.Fatalf("step %d: title %q want %q, %v", i, h.Title, step.title, err)
 		}

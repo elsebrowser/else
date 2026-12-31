@@ -19,7 +19,7 @@ func TestHAR(t *testing.T) {
 	const data = `{"log":{"entries":[
  {"pageref":"old","_resourceType":"document","request":{"url":"https://example.invalid/"},"response":{"status":200,"content":{"mimeType":"text/html","text":"old"}}},
  {"pageref":"old","request":{"method":"GET","url":"https://example.invalid/old.png"},"response":{"status":200,"content":{"mimeType":"image/png","text":"old"}}},
- {"pageref":"new","_resourceType":"document","request":{"method":"POST","url":"https://example.invalid/"},"response":{"status":200,"headers":[{"name":"Set-Cookie","value":"sid=private"}],"content":{"mimeType":"text/html","text":"<html><link rel=stylesheet href=/a.css><body><img src=/missing.png></body></html>"}}},
+ {"pageref":"new","_resourceType":"document","request":{"method":"POST","url":"https://example.invalid/"},"response":{"status":200,"headers":[{"name":"Set-Cookie","value":"sid=private"},{"name":"cache-control","value":"private, max-age=0"}],"content":{"mimeType":"text/html","text":"<html><link rel=stylesheet href=/a.css><body><img src=/missing.png></body></html>"}}},
  {"pageref":"new","request":{"method":"GET","url":"https://example.invalid/a.css"},"response":{"status":200,"content":{"mimeType":"text/css","encoding":"base64","text":"Ym9keXtiYWNrZ3JvdW5kOnJlZH0="}}},
  {"pageref":"new","_resourceType":"fetch","request":{"method":"GET","url":"https://example.invalid/api"},"response":{"status":200,"content":{"mimeType":"image/png","text":"private"}}}
  ]}}`
@@ -33,6 +33,9 @@ func TestHAR(t *testing.T) {
 	page, err := loadHAR(dir, address)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if page.assets[address].header.Get("Cache-Control") != "private, max-age=0" {
+		t.Fatal("lost document cache policy")
 	}
 	if len(page.assets) != 2 || page.assets[address].header.Get("Set-Cookie") != "" || string(page.assets[address+"a.css"].body) != "body{background:red}" {
 		t.Fatal("wrong assets or headers")

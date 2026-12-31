@@ -42,6 +42,8 @@ func (t *tab) collectFailure(r io.ReadCloser) {
 }
 
 type tab struct {
+	reloadMiss                    string
+	fromCache                     bool
 	workers                       *dependencies
 	control                       *Tab
 	downloadOffer                 *client.DownloadOffer
@@ -74,7 +76,7 @@ func (t *tab) clearSnapshots() {
 	t.layouts.clear()
 	if t.current != nil {
 		t.current.hints = nil
-		t.current.view = ipc.View{}
+		t.current.invalidateView("cache cleared")
 	}
 	t.session.ClearSnapshots()
 }
@@ -389,6 +391,7 @@ func (t *tab) observeLoad(r ipc.Request, w *ipc.Writer) {
 func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, error) {
 	var f frame
 	var reusedReload bool
+	var reloadLayout string
 	action := r.Action
 	if r.Type != "layout" {
 		action = r.Type
@@ -412,6 +415,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			leaving = t.session.Snapshot(r.PreviousTop, t.current.layoutKey)
 		}
 		t.restored = false
+		t.reloadMiss, t.fromCache = "", false
 		// After a trim, overlap a cold launch with the document fetch.
 		if len(t.launches) == 0 && len(t.layouts) == 0 && r.Format == "" && r.Submission == nil && !r.Download &&
 			(action == "reload" || t.current == nil && (action == "" || action == "load")) {
@@ -446,6 +450,9 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			return f, err
 		}
 		reusedReload = action == "reload" && t.candidate == nil && r.Format == ""
+		if action == "reload" && r.Native && r.Initial && r.Type == "layout" {
+			reloadLayout = t.reloadResult(reusedReload)
+		}
 		if t.candidate != nil {
 			if leaving != nil {
 				t.layouts.save(ctx, t.current, leaving)
@@ -485,6 +492,10 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		t.current.layout = 0
 	}
 	if f.h.Type == "layout" {
+		if reloadLayout == "hit" && f.h.Timing != nil && f.h.Timing.Layout != 0 {
+			reloadLayout = "document reused, layout rebuilt"
+		}
+		f.h.ReloadLayout = reloadLayout
 		// Only the supervisor negotiates scheduling with the UI.
 		if r.Scheduling == ipc.ConcurrentTiles {
 			f.h.Scheduling = ipc.ConcurrentTiles

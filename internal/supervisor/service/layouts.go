@@ -77,34 +77,51 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 		return nil
 	}
 	history := r.Action == "back" || r.Action == "forward"
-	eligible := func(c *child, v *session.Snapshot) bool {
-		if v == nil || !matches(v) || c.trustedFontsOnly != r.TrustedFontsOnly || c.scriptRestrictions != r.ScriptRestrictions || c.disableJavaScript != r.DisableJavaScript {
-			return false
+	ineligible := func(c *child, v *session.Snapshot) string {
+		if v == nil {
+			return "no saved document"
+		}
+		if !matches(v) {
+			return "document policy or cookies changed"
+		}
+		if c.disableJavaScript != r.DisableJavaScript || c.trustedFontsOnly != r.TrustedFontsOnly || c.scriptRestrictions != r.ScriptRestrictions {
+			return "settings changed"
 		}
 		if v.Page.MediaType == "text/html" && !slices.Equal(c.userCSS, userStyles(r, v.Page.URL)) {
-			return false
+			return "user styles changed"
 		}
 		if history {
-			return true
+			return ""
 		}
-		return c.resources != nil && c.view.Width != 0 && c.view == r.View()
+		if c.invalidated != "" {
+			return c.invalidated
+		}
+		if c.resources == nil {
+			return "no saved resources"
+		}
+		if c.view.Width == 0 || c.view != r.View() {
+			return "view changed"
+		}
+		return ""
 	}
 	// Reload checks the active entry first. Only it can keep native tiles.
 	if c := t.current; r.Action == "reload" && c != nil && c.layout != 0 {
 		v := t.session.Snapshot(r.PreviousTop, c.layoutKey)
-		if eligible(c, v) {
+		t.reloadMiss = ineligible(c, v)
+		if t.reloadMiss == "" {
 			var ok bool
 			t.checked, ok = c.resources.Revalidate(ctx)
 			if ok {
 				return v
 			}
+			t.reloadMiss = "resource validation failed"
 			return nil
 		}
 	}
 	for i := len(t.layouts) - 1; i >= 0; i-- {
 		entry := t.layouts[i]
 		v, c := entry.visit, entry.renderer
-		if !eligible(c, v) {
+		if ineligible(c, v) != "" {
 			continue
 		}
 		if history {
@@ -128,7 +145,28 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 		// Child-local layout IDs cannot authorize tiles from the page we left.
 		c.layout = 0
 		t.candidate, t.first, t.restored = c, f, history
+		t.fromCache = true
 		return v
 	}
 	return nil
+}
+
+// Compare only the keys already computed for navigation. Never expose
+// a URL, response body, cookie or hash to the diagnostics panel.
+func (t *tab) reloadResult(active bool) string {
+	if active || t.fromCache {
+		return "hit"
+	}
+	if old, next := t.current, t.candidate; old != nil && next != nil {
+		if old.layoutKey.URL != next.layoutKey.URL {
+			return "miss · URL changed"
+		}
+		if old.layoutKey.Body != next.layoutKey.Body {
+			return "miss · HTML changed"
+		}
+	}
+	if t.reloadMiss != "" {
+		return "miss · " + t.reloadMiss
+	}
+	return "miss · no eligible layout"
 }

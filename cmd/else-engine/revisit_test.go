@@ -302,6 +302,14 @@ func TestReloadLayoutKey(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			want := map[string]string{
+				"same": "hit", "body": "miss · HTML changed", "query": "miss · URL changed", "resize": "miss · view changed",
+				"style": "miss · user styles changed", "clear": "miss · cache cleared", "css": "miss · resource validation failed",
+				"policy": "miss · document policy or cookies changed", "no-store": "miss · no eligible layout",
+			}
+			if h.ReloadLayout != want[mode] || first.ReloadLayout != "" {
+				t.Errorf("reload result %q, initial %q", h.ReloadLayout, first.ReloadLayout)
+			}
 			if docs.Load() < 2 || h.LayoutID <= first.LayoutID || h.Timing == nil {
 				t.Fatal("reload skipped the document check or reused the old navigation ID")
 			}

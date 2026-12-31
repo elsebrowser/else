@@ -307,6 +307,7 @@ struct Frame: Decodable, Sendable {
     var backdrop: Bool?
     var scrollDependent: Bool?
     var stableScroll: [Int]?
+    var reloadLayout: String?
     var reuseDocumentFrom: Int64?
     let resourcesPending: Bool?
     let layer: String?

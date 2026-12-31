@@ -20,6 +20,7 @@ struct PageMetrics {
     var navigationStart: TimeInterval = 0
     var navigation: TimeInterval?
     var roundTrip: TimeInterval?
+    var reloadLayout: String?
     var timing: Timings?
     var transfer: TimeInterval?
     var update: TimeInterval?
@@ -31,6 +32,7 @@ struct PageMetrics {
         roundTrip = received - started
         bytes = frame.bytes ?? 0
         load.record(frame.timing)
+        if let result = frame.reloadLayout { reloadLayout = result }
         timing = frame.timing
         transfer = frame.transfer
     }
