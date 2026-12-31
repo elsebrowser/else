@@ -368,6 +368,9 @@ final class Browser: NSObject, NSWindowDelegate {
         scroll.hold = nil
         resourcesPending = false
         certificate = nil
+        feed = nil
+        feedURL = nil
+        displayedRSS = nil
         displayedLibrary = nil
         displayedSettings = nil
         cookieList = nil

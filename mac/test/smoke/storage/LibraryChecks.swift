@@ -156,6 +156,18 @@ extension Smoke {
         browser.displayed = browser.generation
         browser.toggleFavourite()
         precondition(app.feeds.subscriptions.isEmpty && app.bookmarks.entries.isEmpty)
+        browser.feedURL = url
+        browser.unload()
+        precondition(browser.feed == nil && browser.feedURL == nil)
+        let reader = app.makeBrowser()
+        defer { reader.window.close() }
+        reader.displayedURL = "about:rss"
+        reader.displayed = reader.generation
+        reader.rssSelection = url
+        reader.rssUnread = true
+        reader.displayedRSS = reader.rssPage()
+        reader.unload()
+        precondition(reader.displayedRSS == nil && reader.rssSelection == url && reader.rssUnread)
     }
 
     static func checkFavourites() throws {
