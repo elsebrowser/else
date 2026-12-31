@@ -61,9 +61,18 @@ func TestStop(t *testing.T) {
 }
 
 func TestSupersededNavigation(t *testing.T) {
+	t.Run("direct", func(t *testing.T) { checkSupersededNavigation(t, "/old") })
+	t.Run("redirected", func(t *testing.T) { checkSupersededNavigation(t, "/redirect") })
+}
+
+func checkSupersededNavigation(t *testing.T, path string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/old", http.StatusFound)
+			return
+		}
 		io.WriteString(w, "<title>"+r.URL.Path+"</title>")
 	}))
 	defer server.Close()
@@ -80,8 +89,14 @@ func TestSupersededNavigation(t *testing.T) {
 		}
 	}
 	s := New(c)
+	redirected := path == "/redirect"
+	if redirected {
+		if err := s.Open(ctx, server.URL+"/first"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	done := make(chan error, 1)
-	go func() { done <- s.Open(ctx, server.URL+"/old") }()
+	go func() { done <- s.Open(ctx, server.URL+path) }()
 	var old context.Context
 	select {
 	case old = <-started:
@@ -98,8 +113,16 @@ func TestSupersededNavigation(t *testing.T) {
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("old navigation: %v", err)
 	}
-	if s.Page().Title != "/new" || s.CanGoBack() || s.CanGoForward() {
+	if s.Page().Title != "/new" || s.CanGoBack() != redirected || s.CanGoForward() {
 		t.Fatal("stale completion changed current page or history")
+	}
+	if redirected {
+		if err := s.Back(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if s.Page().Title != "/first" || s.CanGoBack() || !s.CanGoForward() {
+			t.Fatal("cancelled redirect left a history entry")
+		}
 	}
 }
 

@@ -224,3 +224,22 @@ func TestGroupRemainingPixels(t *testing.T) {
 		}
 	}
 }
+
+func TestReusedLayerClearsPixels(t *testing.T) {
+	var buf rgbaBuffer
+	first := buf.surface(image.Rect(0, 0, 8, 8))
+	start := &first.Pix[0]
+	for i := range first.Pix {
+		first.Pix[i] = 255
+	}
+	// Shrink and then expose the rest of the buffer again at a new origin.
+	for _, area := range []image.Rectangle{image.Rect(1, 2, 4, 6), image.Rect(-2, -2, 6, 6)} {
+		next := buf.surface(area)
+		if next.Rect != area || len(next.Pix) != 4*area.Dx()*area.Dy() || &next.Pix[0] != start {
+			t.Fatal("expected the same storage for", area)
+		}
+		if !bytes.Equal(next.Pix, image.NewRGBA(area).Pix) {
+			t.Fatal("old pixels visible in", area)
+		}
+	}
+}

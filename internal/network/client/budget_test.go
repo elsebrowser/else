@@ -71,3 +71,25 @@ func TestMixedTransferBudget(t *testing.T) {
 		t.Fatalf("charged %d requests, %d bytes", n, bytes)
 	}
 }
+
+func TestTransferReservationLimits(t *testing.T) {
+	for _, tc := range []struct {
+		free, request int64
+		streamed      bool
+		want          int64
+	}{
+		{0, 1, false, 0}, {10, 0, false, 0}, {10, 10, false, 10}, {10, 11, false, 0},
+		{0, 10, true, 0}, {1, 10, true, 0}, {10, 10, true, 10}, {10, 11, true, 10},
+	} {
+		pool := transferPool{room: sync.NewCond(&sync.Mutex{}), free: tc.free}
+		got := pool.reserve(t.Context(), tc.request, tc.streamed)
+		if got != tc.want || pool.reserved != tc.want || pool.free != tc.free-tc.want {
+			t.Fatalf("%+v: got %d, reserved %d, free %d", tc, got, pool.reserved, pool.free)
+		}
+		used := got / 2
+		pool.release(got, used)
+		if pool.reserved != 0 || pool.free != tc.free-used {
+			t.Errorf("%+v: after using %d, reserved %d, free %d", tc, used, pool.reserved, pool.free)
+		}
+	}
+}

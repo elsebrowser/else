@@ -10,13 +10,13 @@ benchmarks and helper commands.
 
 | Command | Coverage |
 | --- | --- |
-| `make ci` | Root Go suite and JavaScript engine and worker unit tests (Ubuntu and macOS) |
+| `make ci` | `go vet ./...` and the Go suite, including JavaScript engine and worker unit tests (Ubuntu and macOS) |
+| `make test-race` | Optional race detector run for 13 packages. Enables Cgo for the test command and writes binaries to `bin/test/race/` |
+| `make check-advisories` | Installs a pinned `govulncheck` in `bin/test/advisories/` and checks imported packages against the public Go vulnerability database. Requires network access |
 | `make ci-mac` | All of `ci`, the unsigned macOS build and production JavaScript integration tests |
 | `make wpt-check WPT_BASE=/path/to/reference-checkout` | [Compare two builds](wpt/README.md#regression-checks) against the same local WPT files on macOS |
 
-The [workflow](../.github/workflows/ci.yml) runs the platform checks on pull
-requests, pushes to main and manual dispatch. The WPT job compares the proposed
-merge with the pull request base. Each checkout keeps its own results.
+The [workflow](../.github/workflows/ci.yml) runs the platform checks and `make check-advisories` on Ubuntu and macOS for pull requests, pushes to main and manual dispatch. The WPT job compares the proposed merge with the pull request base. Each checkout keeps its own results.
 No signing credentials, private recordings or live site tests are needed.
 Tests requiring missing local fixtures skip on a clean checkout.
 

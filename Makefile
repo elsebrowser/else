@@ -12,8 +12,25 @@ build:
 test:
 	go test ./...
 
+.PHONY: vet test-race check-advisories
+vet:
+	go vet ./...
+
+test-race:
+	mkdir -p "$(GOBIN)/test/race"
+	CGO_ENABLED=1 go test -race -count=1 -o "$(GOBIN)/test/race/" \
+		./cmd/else-engine ./internal/browser/session ./internal/css/value \
+		./internal/lib/content ./internal/lib/ipc ./internal/lib/policy \
+		./internal/network/client ./internal/render/media ./internal/render/raster \
+		./internal/script/javascript/engine ./internal/script/runner \
+		./internal/supervisor/rendererpipe ./internal/supervisor/service
+
+check-advisories:
+	GOBIN="$(GOBIN)/test/advisories" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+	"$(GOBIN)/test/advisories/govulncheck" -scan=package ./...
+
 .PHONY: ci ci-mac test-js-unit
-ci: test
+ci: vet test
 ci-mac: ci compile-mac test-js
 test-js-unit:
 	$(MAKE) -C internal/script/javascript test

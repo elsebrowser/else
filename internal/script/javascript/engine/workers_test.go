@@ -38,7 +38,7 @@ func workerPage(t *testing.T, script string, files map[string]string, policies .
 	if err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+	for end := time.Now().Add(workerPageTimeout); time.Now().Before(end); {
 		turn, err := s.Turn(t.Context(), protocol.Event{Tick: true}, nil)
 		if err != nil {
 			t.Fatal(err)
