@@ -7,6 +7,7 @@ import (
 
 	"github.com/elsebrowser/else/internal/css/style/font"
 	"github.com/elsebrowser/else/internal/lib/version"
+	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
 )
 
 func TestAboutPage(t *testing.T) {
@@ -14,10 +15,48 @@ func TestAboutPage(t *testing.T) {
 	if !bytes.Contains(page, []byte("Version "+version.Number+"<")) || bytes.Contains(page, []byte("{{")) {
 		t.Fatalf("about page does not show the version: %s", page)
 	}
-	f, _, err := newTab(t).render(request{URL: "else:about", Type: "load", Width: 480, Scale: 1})
-	if err != nil || !strings.Contains(f.Title, "About Else") {
-		t.Fatalf("title %q: %v", f.Title, err)
+	for _, width := range []int{390, 1100} {
+		f, _, err := newTab(t).render(request{URL: "else:about", Type: "load", Width: width, Scale: 1, Native: true})
+		if err != nil || f.Title != "About Else" || len(f.Controls) != 3 {
+			t.Fatalf("about at %d: title %q, %d controls, %v", width, f.Title, len(f.Controls), err)
+		}
+		for i, name := range []string{"else:help", "else:privacy", "reportBug"} {
+			c := f.Controls[i]
+			if c.Name != name || c.Disabled || c.Bounds.Empty() || c.Bounds.Max.X > width {
+				t.Errorf("about at %d: unusable button %+v", width, c)
+			}
+		}
+		links := map[string]bool{}
+		for _, link := range f.Links {
+			links[link.Text] = true
+			if link.Bounds.Empty() || link.Bounds.Max.X > width {
+				t.Errorf("about at %d: unusable link %+v", width, link)
+			}
+		}
+		for _, addr := range []string{"https://elsebrowser.com/faq", "https://elsebrowser.com/security", "https://github.com/elsebrowser/else/releases"} {
+			if !links[addr] {
+				t.Errorf("missing link %s", addr)
+			}
+		}
 	}
+}
+
+func TestAboutIcon(t *testing.T) {
+	r := request{Type: "layout", URL: "else:about", RequestID: 1, Generation: 1, Width: 390, Scale: 1, Native: true}
+	e := &engine{generation: r.Generation}
+	if err := e.bind(rendererpipe.Message{URL: r.URL, Media: "text/html", Request: &r}, nil, &remoteLoader{}); err != nil {
+		t.Fatal(err)
+	}
+	defer e.painter.Close()
+	if _, err := e.layoutReply(r); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range e.list.Commands {
+		if cmd.Image != nil {
+			return
+		}
+	}
+	t.Fatal("missing offline About icon")
 }
 
 func TestAboutMacBuild(t *testing.T) {
@@ -95,8 +134,8 @@ func TestWelcomeSunrise(t *testing.T) {
 }
 
 func TestHelpManual(t *testing.T) {
-	pages := []string{"else:help", "else:help/tabs", "else:help/reading", "else:help/library", "else:help/feeds", "else:help/privacy", "else:help/cookies", "else:help/commands", "else:help/shortcuts"}
-	phrases := []string{"Open a page", "1,000", "DuckDuckGo", "Reminders", "OPML", "!cert", "Rejection unconfirmed", "!count", "Zoom out"}
+	pages := []string{"else:help", "else:help/tabs", "else:help/reading", "else:help/library", "else:help/feeds", "else:help/privacy", "else:help/cookies", "else:help/compatibility", "else:help/commands", "else:help/shortcuts"}
+	phrases := []string{"Open a page", "1,000", "DuckDuckGo", "Reminders", "OPML", "!cert", "Rejection unconfirmed", "WebGL", "!count", "Zoom out"}
 	for _, width := range []int{390, 1100} {
 		tab := newTab(t)
 		r := request{Type: "load", Width: width, Scale: 1, Native: true, WebStyles: map[string]string{"": "body{display:none!important}"}}

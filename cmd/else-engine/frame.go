@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"maps"
@@ -41,6 +42,9 @@ var welcome []byte
 //go:embed privacy.html
 var privacyPage string
 
+//go:embed else.png
+var aboutIcon []byte
+
 //go:embed about.html
 var about string
 
@@ -64,7 +68,7 @@ func bundled(address string) []byte {
 		if macBuild != "" {
 			number += " (" + macBuild + ")"
 		}
-		return []byte(strings.ReplaceAll(builtinStyles(about), "{{version}}", number))
+		return []byte(strings.NewReplacer("{{version}}", number, "{{icon}}", base64.StdEncoding.EncodeToString(aboutIcon)).Replace(builtinStyles(about)))
 	}
 	return nil
 }

@@ -190,7 +190,7 @@ final class Application: NSObject, NSApplicationDelegate {
 
     @objc func showPrivacyPolicy() { openBuiltInPage("else:privacy") }
 
-    private func openBuiltInPage(_ address: String) {
+    func openBuiltInPage(_ address: String) {
         let parent = currentBrowser ?? browsers.first
         let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
         tab.address.stringValue = address

@@ -3,7 +3,7 @@ import AppKit
 func isHelpPage(_ address: String) -> Bool {
     switch address {
     case "else:help", "else:help/tabs", "else:help/reading", "else:help/library", "else:help/feeds",
-         "else:help/privacy", "else:help/cookies", "else:help/commands", "else:help/shortcuts": true
+         "else:help/privacy", "else:help/cookies", "else:help/compatibility", "else:help/commands", "else:help/shortcuts": true
     default: false
     }
 }
@@ -81,6 +81,13 @@ extension Browser {
     func activateElseControl(_ url: String, field f: FormControl, sender: NSControl, forms: FormViews) {
         guard displayedURL == url, displayed == generation else { return }
         switch url {
+        case "else:about":
+            guard f.kind == "button" else { return }
+            switch f.name {
+            case "else:help", "else:privacy": openAddress(f.name)
+            case "reportBug": reportBug()
+            default: break
+            }
         case "else:rss":
             if f.kind == "button" { rssAction(f.name) }
         case "else:favourites", "else:history":

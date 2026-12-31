@@ -44,7 +44,7 @@ extension Application {
                     ("Move Tab to New Window", "moveTabToNewWindow:", ""),
                 ]
             ),
-            ("Help", [("Report a Bug…", "reportBug", "")]),
+            ("Help", []),
         ] {
             let submenu = NSMenu(title: name)
             menu.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = submenu
@@ -60,7 +60,10 @@ extension Application {
                 submenu.addItem(.separator())
             }
             if name == "Window" { NSApp.windowsMenu = submenu }
-            if name == "Help" { NSApp.helpMenu = submenu }
+            if name == "Help" {
+                NSApp.helpMenu = submenu
+                addHelpItems(to: submenu)
+            }
             for (title, action, key) in entries {
                 let item = submenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
                 if action == "newTab:" || action == "newWindow:" { item.target = self }
@@ -89,10 +92,38 @@ extension Application {
                     }
                     submenu.addItem(.separator())
                 }
-                if name == "Go" || name == "View" || name == "Help" { commands.append(item) }
+                if name == "Go" || name == "View" { commands.append(item) }
             }
         }
         NSApp.mainMenu = menu
+    }
+
+    private func addHelpItems(to menu: NSMenu) {
+        func link(_ title: String, _ address: String) {
+            let item = menu.addItem(withTitle: title, action: #selector(openHelpItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = address
+        }
+        link("Else Help", "else:help")
+        link("Keyboard Shortcuts", "else:help/shortcuts")
+        link("Commands", "else:commands")
+        link("Browser Compatibility", "else:help/compatibility")
+        menu.addItem(.separator())
+        commands.append(menu.addItem(withTitle: "Report a Bug…", action: #selector(Browser.reportBug), keyEquivalent: ""))
+        link("Report a Security Issue…", "https://github.com/elsebrowser/else/security/advisories/new")
+        menu.addItem(.separator())
+        link("Else Website", "https://elsebrowser.com/")
+        link("FAQ", "https://elsebrowser.com/faq")
+        link("Release Notes", "https://github.com/elsebrowser/else/releases")
+    }
+
+    @objc private func openHelpItem(_ item: NSMenuItem) {
+        guard let address = item.representedObject as? String else { return }
+        if isBundledPage(address) {
+            openBuiltInPage(address)
+        } else if let url = URL(string: address) {
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 

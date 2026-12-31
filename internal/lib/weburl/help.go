@@ -4,7 +4,7 @@ package weburl
 func IsHelpPage(address string) bool {
 	switch address {
 	case "else:help", "else:help/tabs", "else:help/reading", "else:help/library", "else:help/feeds",
-		"else:help/privacy", "else:help/cookies", "else:help/commands", "else:help/shortcuts":
+		"else:help/privacy", "else:help/cookies", "else:help/compatibility", "else:help/commands", "else:help/shortcuts":
 		return true
 	}
 	return false

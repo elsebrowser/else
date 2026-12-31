@@ -23,7 +23,7 @@ extension Smoke {
         let screen = CGRect(x: 0, y: 20, width: 1200, height: 800)
         precondition(screen.contains(window.fitted(to: [screen])))
         let snapshot = SessionSnapshot(state: .clean, active: 1, windows: [window, window])
-        for name in "welcome about commands settings favourites rss history help help/tabs help/reading help/library help/feeds help/privacy help/cookies help/commands help/shortcuts".components(separatedBy: " ") {
+        for name in "welcome about commands settings favourites rss history help help/tabs help/reading help/library help/feeds help/privacy help/cookies help/compatibility help/commands help/shortcuts".components(separatedBy: " ") {
             let address = "else:" + name
             precondition(addressDestination(address) == address && isBundledPage(address) && SessionTab.eligible(address))
         }

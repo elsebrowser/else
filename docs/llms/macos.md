@@ -31,7 +31,7 @@ The app requires macOS 26.0 (Tahoe) or later. Build with Go 1.27.5 or later, Mak
 
 Repeat builds reuse compiled binaries and Swift objects under `tmp/`. For a fresh native build, remove the matching `.app.build` directory there before running `make mac`. The Swift compiler runs up to six jobs at once. Use `make mac SWIFT_JOBS=4` to change that limit.
 
-The app opens an embedded article at `else:welcome`. About Else in the app menu opens `else:about`, which shows the version. Press Command-L to enter a hostname or HTTPS URL. Use Command-[ and Command-] for history. With the page focused, Command-Left goes back and Command-Right goes forward. Use Command-R to reload and Command-period to stop. Tab moves through links and Return follows one. Drag to select, Command-C to copy, Command-F to find and Command-G to repeat the search. Command-T and Command-N open a tab or window with its own Go session. If a tab is already open, new tabs and windows start on Favourites. Command-W closes it. If the engine disconnects, Command-R starts a new session for that tab and retries the page. Other tabs keep their history.
+The app opens an embedded article at `else:welcome`. About Else in the app menu opens `else:about`, which shows the version, release links, licences and shortcuts to Help, Privacy and bug reporting. Press Command-L to enter a hostname or HTTPS URL. Use Command-[ and Command-] for history. With the page focused, Command-Left goes back and Command-Right goes forward. Use Command-R to reload and Command-period to stop. Tab moves through links and Return follows one. Drag to select, Command-C to copy, Command-F to find and Command-G to repeat the search. Command-T and Command-N open a tab or window with its own Go session. If a tab is already open, new tabs and windows start on Favourites. Command-W closes it. If the engine disconnects, Command-R starts a new session for that tab and retries the page. Other tabs keep their history.
 
 Use ⌘+ (or ⌘=) and ⌘− to zoom from 50% to 400%. The View menu has the same controls. The footer shows the window size in points and the page zoom. Zoom reflows the current document without fetching it again.
 
@@ -62,7 +62,7 @@ Form actions must stay on the page’s origin. After a POST without a streamed u
 
 Press Command-L and type `!` to see local commands. Keep typing to filter the list. Use the arrow keys to select a command, Tab to complete it, or Return to run it. Click a suggestion to run it. Escape dismisses the list. Command suggestions also work in private windows and with history disabled.
 
-- `!help` opens the offline [Else manual](../../cmd/else-engine/help.html) in a new tab. Type `else:help` to open it in the current tab. Choose a topic from the sidebar and use Back and Forward to revisit sections.
+- `!help` opens the offline [Else manual](../../cmd/else-engine/help.html) in a new tab. Type `else:help` to open it in the current tab. Choose a topic from the sidebar and use Back and Forward to revisit sections. Help → Browser Compatibility opens `else:help/compatibility` directly.
 - `!cert` shows the current page’s HTTPS certificate. Click the lock on the left inside the address bar to see the same details. Local pages have no lock.
 - `!cookies` opens the Cookies section of Settings in a new tab.
 - `!count` shows paragraphs, words, letters, characters and estimated reading time at the top of the page. It counts the selection or, with no selection, the entire rendered page. Each nonempty text block counts as a paragraph.

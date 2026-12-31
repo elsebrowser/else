@@ -284,6 +284,15 @@ extension Smoke {
         let manual = app.browsers.last!
         try await ready(manual)
         precondition(manual !== other && manual.displayedURL == "else:help")
+        let menu = NSApp.helpMenu!
+        for (title, address) in [("Else Help", "else:help"), ("Keyboard Shortcuts", "else:help/shortcuts"),
+                                 ("Commands", "else:commands"), ("Browser Compatibility", "else:help/compatibility")] {
+            let previous = app.browsers.count
+            menu.performActionForItem(at: menu.indexOfItem(withTitle: title))
+            let topic = app.browsers.last!
+            try await ready(topic)
+            precondition(app.browsers.count == previous + 1 && topic.displayedURL == address && isBundledPage(address))
+        }
         let privacy = NSApp.mainMenu!.item(withTitle: "Privacy")!.submenu!
         privacy.performActionForItem(at: privacy.indexOfItem(withTitle: "Privacy Policy"))
         let policy = app.browsers.last!
