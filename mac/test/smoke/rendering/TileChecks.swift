@@ -460,15 +460,15 @@ extension Smoke {
         // A quick first gesture can cross two tile boundaries before a reply.
         let warm = TileSurface(layout: layout, memory: TileMemory())
         let viewport = CGRect(x: 0, y: 0, width: 192, height: 120)
-        warm.update(viewport, prefetch: true)
+        warm.update(viewport, prefetch: true, now: 1)
         let warmup = TileScheduler(surface: warm, engine: engine) { tile, key in
             try await paint(tile, key, on: warm)
         }
         try await warmup.run()
-        warm.update(viewport.offsetBy(dx: 0, dy: 128), prefetch: true)
+        warm.update(viewport.offsetBy(dx: 0, dy: 128), prefetch: true, now: 2)
         precondition(warm.hasViewport && warm.cacheHits == 6 && warm.cacheMisses == 6)
         precondition(warm.demand.suffix(6).map(\.row) == [4, 4, 4, 5, 5, 5])
-        warm.update(viewport.offsetBy(dx: 0, dy: 64), prefetch: true)
+        warm.update(viewport.offsetBy(dx: 0, dy: 64), prefetch: true, now: 2.01)
         precondition(warm.demand.suffix(3).allSatisfy { $0.row == 0 })
         // Scroll beyond the cache, then reverse two screens without a single reply.
         let article = """
@@ -482,7 +482,7 @@ extension Smoke {
         let long = TileSurface(layout: try TileLayout(header, request: load, session: 1), memory: TileMemory())
         let screen = CGRect(x: 0, y: 160, width: 1280, height: 900)
         for row in 0...8 {
-            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true)
+            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true, now: Double(row))
             try await TileScheduler(surface: long, engine: engine) { tile, key in
                 try await paint(tile, key, on: long)
             }.run()
@@ -490,11 +490,29 @@ extension Smoke {
         }
         let misses = long.cacheMisses
         for row in (4...7).reversed() {
-            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true)
+            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true, now: 8 + Double(8 - row) * 0.03)
             precondition(long.hasViewport && long.cacheMisses == misses)
         }
         long.discard(hidden: true)
         precondition(long.retainedBytes == 0)
+        // Accelerate, then cross five rows before any more paint replies arrive.
+        for row in 0...6 {
+            let rect = screen.offsetBy(dx: 0, dy: CGFloat(row * 512))
+            long.update(rect, prefetch: true, now: 10 + Double(row) * 0.03)
+            precondition(long.demand.count == long.visible.count + (row == 0 ? 6 : 15))
+            try await TileScheduler(surface: long, engine: engine) { tile, key in
+                try await paint(tile, key, on: long)
+            }.run()
+            precondition(long.retainedBytes <= 128 << 20)
+        }
+        let fastMisses = long.cacheMisses
+        for row in 7...11 {
+            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true, now: 10 + Double(row) * 0.03)
+            precondition(long.hasViewport && long.cacheMisses == fastMisses)
+        }
+        long.update(screen.offsetBy(dx: 0, dy: 11 * 512 - 10), prefetch: true, now: 11)
+        precondition(long.demand.count == long.visible.count + 6 && long.retainedBytes <= 96 << 20)
+        long.discard(hidden: true)
         let limited = TileSurface(layout: layout, budget: 3 * 16384)
         limited.update(CGRect(x: 0, y: 0, width: 192, height: 48))
         limited.update(CGRect(x: 0, y: 12, width: 192, height: 48), prefetch: true)

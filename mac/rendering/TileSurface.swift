@@ -43,7 +43,12 @@ final class TileSurface: NSView {
         }
         return false
     }
-    private let budget: Int
+    private let customBudget: Int?
+    private var lastMovement: TimeInterval = 0
+    private var screensAhead: CGFloat = 1
+    // At 1280 CSS pixels wide and 2x each row costs 10 MiB. Keep four
+    // rows behind even when fast scrolling expands the lead from two to five.
+    private var budget: Int { customBudget ?? ((screensAhead > 1 ? 128 : 96) << 20) }
     let memory: TileMemory
     private(set) var lastUse: TimeInterval = 0
     private(set) var cacheHits = 0
@@ -66,12 +71,10 @@ final class TileSurface: NSView {
     var hasViewport: Bool { !visible.isEmpty && missing == nil }
     var missing: TileIndex? { visible.first { layers[$0] == nil } }
 
-    // At 1280 CSS pixels wide and 2x, each row costs 10 MiB. Leave
-    // four previous rows behind three visible and two prefetched rows.
-    init(layout: TileLayout, budget: Int = 96 << 20, memory: TileMemory = .shared) {
+    init(layout: TileLayout, budget: Int? = nil, memory: TileMemory = .shared) {
         self.memory = memory
         layoutInfo = layout
-        self.budget = budget
+        customBudget = budget
         super.init(frame: CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
         let root = CAShapeLayer()
         let rgba = layout.background
@@ -125,17 +128,30 @@ final class TileSurface: NSView {
         }
     }
 
-    func update(_ rect: CGRect, prepared: CGRect = .zero, prefetch: Bool = false) {
-        if !viewport.isEmpty && rect.minY != viewport.minY {
-            direction = rect.minY > viewport.minY ? 1 : -1
+    func update(_ rect: CGRect, prepared: CGRect = .zero, prefetch: Bool = false,
+                now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let previousBudget = budget
+        let delta = rect.minY - viewport.minY
+        if viewport.isEmpty || rect.size != viewport.size || !prefetch {
+            screensAhead = 1
+            lastMovement = now
+        } else if delta != 0 {
+            // Project 160 ms of travel. Coalesced updates can arrive within
+            // one display tick, and repeated callbacks may have no movement.
+            let elapsed = max(now - lastMovement, 1.0 / 120)
+            screensAhead = min(2.5, max(1, abs(delta) * 0.16 / (elapsed * rect.height)))
+            lastMovement = now
+        } else if now - lastMovement > 0.16 {
+            screensAhead = 1
         }
+        if !viewport.isEmpty && delta != 0 { direction = delta > 0 ? 1 : -1 }
         viewport = rect
         let document = layoutInfo.visible(in: rect)
         let keys = document + layoutInfo.fixedKeys
         preparedArea = prepared
         let newAhead = prefetch && layoutInfo.concurrent ? nextRows(document) : []
-        guard keys != visible || ahead != newAhead else { return }
-        lastUse = ProcessInfo.processInfo.systemUptime
+        guard keys != visible || ahead != newAhead || budget < previousBudget else { return }
+        lastUse = now
         for key in keys where !visible.contains(key) {
             if layers[key] == nil { cacheMisses += 1 } else { cacheHits += 1 }
         }
@@ -149,7 +165,7 @@ final class TileSurface: NSView {
     }
 
     // Warm the first downward scroll before a gesture establishes direction.
-    // Keep up to one viewport ahead, nearest row first, after reserving all
+    // Prefetch in the direction of travel, nearest row first, after reserving all
     // visible pixels in both the tab and shared budgets.
     private func nextRows(_ keys: [TileIndex]) -> [TileIndex] {
         guard let edge = direction > 0 ? keys.last : keys.first else { return [] }
@@ -161,7 +177,7 @@ final class TileSurface: NSView {
         var free = min(budget, max(0, memory.retainedLimit - memory.retained + retainedBytes)) - pinned
         var result: [TileIndex] = []
         let columns = keys.filter { $0.row == edge.row }
-        let rows = Int(ceil(viewport.height / CGFloat(layoutInfo.grid.tileSize)))
+        let rows = Int(ceil(screensAhead * viewport.height / CGFloat(layoutInfo.grid.tileSize)))
         for offset in 0..<rows {
             let row = edge.row + (offset + 1) * direction
             guard (0..<layoutInfo.grid.rows).contains(row) else { break }
