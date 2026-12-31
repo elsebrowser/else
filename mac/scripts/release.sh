@@ -7,7 +7,6 @@ fail() {
     exit 1
 }
 
-: "${RELEASE_IDENTITY:?Set RELEASE_IDENTITY to the Developer ID Application certificate hash}"
 case ${BUILD_NUMBER:-} in
     ''|0*|*[!0-9]*) fail "Set BUILD_NUMBER to a positive integer without leading zeros" ;;
 esac
@@ -25,13 +24,18 @@ clean_checkout() {
 }
 clean_checkout
 
-printf '%s\n' "$RELEASE_IDENTITY" | grep -Eq '^[[:xdigit:]]{40}$' ||
-    fail "Expected a 40-digit signing identity hash"
 identities=$(security find-identity -v -p codesigning)
-printf '%s\n' "$identities" | awk -v id="$RELEASE_IDENTITY" '
-    toupper($2) == toupper(id) && $3 == "\"Developer" && $4 == "ID" && $5 == "Application:" { found=1 }
-    END { exit !found }
-' || fail "No matching Developer ID Application signing identity"
+RELEASE_IDENTITY=$(printf '%s\n' "$identities" | awk '
+    BEGIN { requested = toupper(ENVIRON["RELEASE_IDENTITY"]) }
+    $3 == "\"Developer" && $4 == "ID" && $5 == "Application:" &&
+    length($2) == 40 && $2 ~ /^[[:xdigit:]]+$/ {
+        hash = toupper($2)
+        if (!length(requested) || hash == requested) print hash
+    }
+' | sort -u)
+[ -n "$RELEASE_IDENTITY" ] || fail "No matching valid Developer ID Application signing identity"
+[ "${#RELEASE_IDENTITY}" -eq 40 ] ||
+    fail "Multiple Developer ID Application identities. Set RELEASE_IDENTITY to the certificate hash"
 xcrun notarytool history --keychain-profile "$profile" >/dev/null
 
 mkdir -p tmp "bin/release/$version"
