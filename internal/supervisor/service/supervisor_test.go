@@ -667,7 +667,7 @@ func TestRendererBoundaryScripts(t *testing.T) {
 	launches := 0
 	worker.Open = func(worker.Kind) (*worker.Pipes, error) { launches++; return nil, io.ErrClosedPipe }
 	u, _ := url.Parse("https://example.invalid/")
-	for _, name := range []string{"late", "disabled", "redirect away", "redirect to exception", "CSP", "non-HTML", "bad size", "duplicate", "late script load", "late module load"} {
+	for _, name := range []string{"late", "disabled", "redirect away", "redirect to exception", "CSP", "non-HTML", "bad size", "duplicate warm", "wrong kind", "missing warm", "duplicate", "late script load", "late module load"} {
 		t.Run(name, func(t *testing.T) {
 			launches = 0
 			doc := &content.Document{URL: u, MediaType: "text/html"}
@@ -678,6 +678,15 @@ func TestRendererBoundaryScripts(t *testing.T) {
 			defer resources.Close()
 			c := child{origin: u, resources: resources, pipe: rendererpipe.Pipe{In: &replies, Out: io.Discard}}
 			msg := rendererpipe.Message{Type: "script", Serial: 1, URL: u.String()}
+			warm := rendererpipe.Message{Type: "warmScript", Serial: 1}
+			if name == "late" {
+				warm.Serial = 2
+			}
+			if name != "missing warm" {
+				if err := peer.Send(warm, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
 			want := 0
 			switch name {
 			case "late":
@@ -702,7 +711,16 @@ func TestRendererBoundaryScripts(t *testing.T) {
 			case "non-HTML":
 				doc.MediaType = "text/plain"
 			case "bad size":
+				want = 1 // Launch may start, but the payload must still be rejected.
 				msg.SourceBytes = 100
+			case "wrong kind":
+				want = 1
+				msg.Modules = true
+			case "duplicate warm":
+				want = 1
+				if err := peer.Send(warm, nil); err != nil {
+					t.Fatal(err)
+				}
 			case "duplicate", "late script load", "late module load":
 				want = 1
 				if err := peer.Send(msg, []byte("{}")); err != nil {

@@ -35,6 +35,34 @@ const (
 	eventNetwork = time.Second
 )
 
+func scriptKind(modules bool) worker.Kind {
+	if modules {
+		return worker.JavaScriptModules
+	}
+	return worker.JavaScript
+}
+
+// Prewarm starts a fresh sandbox while its renderer encodes the page.
+// The caller owns it until Supervised claims it on the same goroutine.
+// Preserve launch failures for the normal script diagnostics and fallback.
+func Prewarm(open worker.Launcher, modules bool) (claim worker.Launcher, discard func()) {
+	kind := scriptKind(modules)
+	pipes, err := open(kind)
+	return func(want worker.Kind) (*worker.Pipes, error) {
+			if want != kind || pipes == nil && err == nil {
+				return nil, errors.New("unexpected script worker")
+			}
+			p := pipes
+			pipes = nil
+			return p, err
+		}, func() {
+			if pipes != nil {
+				pipes.Close()
+				pipes = nil
+			}
+		}
+}
+
 // Supervised relays a single renderer request to an isolated JS process.
 // Neither the DOM nor script sources are decoded by the supervisor. The
 // base resolves relative URLs only. Resources owns the actual origin lock.
@@ -44,11 +72,7 @@ func Supervised(ctx context.Context, open worker.Launcher, resources *client.Res
 	if open == nil || len(payload) == 0 || len(payload) > protocol.MaxRequest || sourceBytes < 0 || sourceBytes > min(int64(len(payload)), client.MaxResourceBytes) {
 		return nil, nil, errors.New("invalid supervised script request")
 	}
-	kind := worker.JavaScript
-	if modules {
-		kind = worker.JavaScriptModules
-	}
-	pipes, err := open(kind)
+	pipes, err := open(scriptKind(modules))
 	if err != nil {
 		note(protocol.Note{Level: "error", Text: "The page's scripts couldn't be started: " + err.Error()})
 		return nil, nil, err

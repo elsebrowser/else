@@ -138,3 +138,37 @@ func TestSupervisedNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestPrewarmOwnership(t *testing.T) {
+	for _, use := range []bool{false, true} {
+		lease := &testLease{}
+		reader, input := io.Pipe()
+		pipes := worker.NewPipes(input, io.NopCloser(strings.NewReader("")), lease)
+		claim, discard := Prewarm(func(kind worker.Kind) (*worker.Pipes, error) {
+			if kind != worker.JavaScriptModules {
+				t.Fatalf("wrong sandbox %v", kind)
+			}
+			return pipes, nil
+		}, true)
+		if use {
+			got, err := claim(worker.JavaScriptModules)
+			if err != nil || got != pipes {
+				t.Fatal("worker unavailable", err)
+			}
+			if _, err := claim(worker.JavaScriptModules); err == nil {
+				t.Fatal("claimed twice")
+			}
+		}
+		discard()
+		if use {
+			if lease.closed != 0 {
+				t.Fatal("claimed worker closed early")
+			}
+			pipes.Close()
+		}
+		if lease.closed != 1 {
+			t.Fatal("worker was not released")
+		}
+		reader.Close()
+	}
+}

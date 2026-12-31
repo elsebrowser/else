@@ -21,7 +21,7 @@ import (
 
 const (
 	MaxDisplay = 16 << 20
-	Version    = "renderer-v15"
+	Version    = "renderer-v16"
 	MaxHeader  = 16 << 20
 	MaxPayload = 128 << 20
 )

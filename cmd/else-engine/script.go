@@ -47,8 +47,15 @@ func (l *remoteLoader) parseHTML(m rendererpipe.Message, body []byte, u *url.URL
 			base := html.BaseURL(root, u)
 			window := protocol.Window{Live: m.Request.Motion, ChallengeHosts: m.Request.ChallengeHosts, URL: u.String(), Base: base.String(), UserAgent: m.ScriptAgent, TraceAPIs: m.Request.TraceAPIs, LogResponses: m.Request.LogResponses, TrustedFontsOnly: m.Request.TrustedFontsOnly, ScriptRestrictions: m.Request.ScriptRestrictions, Navigation: m.Navigation, Cookies: m.Cookies, Policies: m.Policies, Width: m.Request.Width, Height: m.Request.Viewport, ReducedMotion: m.Request.ReducedMotion}
 			return prepare.Page(context.Background(), root, window, l, base, l.skipped, func(ctx context.Context, window protocol.Window, scripts []protocol.Script, size int64) error {
+				// The supervisor can launch the selected sandbox while we build
+				// the DOM snapshot. No document bytes are sent until runScripts.
+				modules := slices.ContainsFunc(scripts, func(s protocol.Script) bool { return s.Module })
+				l.err = l.pipe.Send(rendererpipe.Message{Type: "warmScript", Serial: l.serial, Modules: modules}, nil)
+				if l.err != nil {
+					return l.err
+				}
 				req := protocol.Request{Window: window, Scripts: scripts, Tree: protocol.Snapshot(root)}
-				return l.runScripts(ctx, root, base, req, size)
+				return l.runScripts(ctx, root, base, req, size, modules)
 			})
 		})
 		if l.err != nil {
@@ -71,12 +78,12 @@ func (l *remoteLoader) parseHTML(m rendererpipe.Message, body []byte, u *url.URL
 	return page, err
 }
 
-func (l *remoteLoader) runScripts(ctx context.Context, root *dom.Node, base *url.URL, req protocol.Request, size int64) error {
+func (l *remoteLoader) runScripts(ctx context.Context, root *dom.Node, base *url.URL, req protocol.Request, size int64, modules bool) error {
 	data, err := json.Marshal(req)
 	if err != nil || len(data) > protocol.MaxRequest || ctx.Err() != nil || l.err != nil {
 		return errors.New("script request unavailable")
 	}
-	msg := rendererpipe.Message{Type: "script", Serial: l.serial, URL: req.Window.Base, SourceBytes: size, Modules: slices.ContainsFunc(req.Scripts, func(s protocol.Script) bool { return s.Module })}
+	msg := rendererpipe.Message{Type: "script", Serial: l.serial, URL: req.Window.Base, SourceBytes: size, Modules: modules}
 	// Freeze the addresses before the worker can mutate the DOM or its base.
 	seen := make(map[rendererpipe.Check]bool)
 	remaining := rendererpipe.MaxAssetBytes

@@ -448,6 +448,8 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	// Only an explicit preview pass may request movies after binding.
 	allowVideo := r.Type == "layout" && r.Native && r.Staged && r.FixedLayers && r.PreviewVideos && !r.Initial
 	var videoCtx context.Context
+	var warm worker.Launcher
+	var warmModules bool
 	var told, prefetched, startup, preloaded, offered bool
 	first := true
 	checks := 0
@@ -596,9 +598,19 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		if len(reply.Rules) != 0 || reply.Event != nil || c.resources == nil || len(reply.URL) > 64<<10 {
 			return frame{}, m, errProtocol
 		}
+		if reply.Type == "warmScript" {
+			if !scripts || warm != nil || len(data) != 0 {
+				return frame{}, m, errProtocol
+			}
+			warmModules = reply.Modules
+			var discard func()
+			warm, discard = runner.Prewarm(c.workers.launch(), warmModules)
+			defer discard()
+			continue
+		}
 		if reply.Type == "script" {
 			base := weburl.Resolve(c.origin, reply.URL)
-			if !scripts || base == nil || reply.SourceBytes < 0 || reply.SourceBytes > min(int64(len(data)), client.MaxResourceBytes) {
+			if !scripts || warm == nil || reply.Modules != warmModules || base == nil || reply.SourceBytes < 0 || reply.SourceBytes > min(int64(len(data)), client.MaxResourceBytes) {
 				return frame{}, m, errProtocol
 			}
 			scripts = false
@@ -612,7 +624,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			// An unavailable or failed worker leaves the renderer with the
 			// original static page. Never retry with an unrestricted process.
 			var delta []byte
-			c.scripts, delta, _ = runner.Supervised(ctx, c.workers.launch(), c.resources, base, reply.SourceBytes, reply.Modules, data, c.note)
+			c.scripts, delta, _ = runner.Supervised(ctx, warm, c.resources, base, reply.SourceBytes, reply.Modules, data, c.note)
 			if err := ctx.Err(); err != nil {
 				return frame{}, m, err
 			}
