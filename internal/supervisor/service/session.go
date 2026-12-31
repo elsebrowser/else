@@ -48,8 +48,7 @@ type tab struct {
 	client                        *client.Client
 	session                       *session.Session
 	current                       *child
-	saved                         *child
-	visit                         *session.Snapshot
+	layouts                       layoutCache
 	restored                      bool
 	alternate                     bool
 	generation, networkGeneration int
@@ -69,70 +68,13 @@ type tab struct {
 	first     frame
 }
 
-func (t *tab) forget() {
-	if t.saved != nil {
-		t.saved.close()
-	}
-	t.saved, t.visit = nil, nil
-}
-
 func (t *tab) clearSnapshots() {
-	t.forget()
+	t.layouts.clear()
 	if t.current != nil {
 		t.current.hints = nil
 		t.current.view = ipc.View{}
 	}
 	t.session.ClearSnapshots()
-}
-
-func (t *tab) restore(ctx context.Context, page *document.Page) bool {
-	return t.resume(ctx, page, true)
-}
-
-func (t *tab) revisit(ctx context.Context, page *document.Page) bool {
-	return t.validRendering(ctx, t.saved, page) && t.resume(ctx, page, false)
-}
-
-func (t *tab) validRendering(ctx context.Context, c *child, page *document.Page) bool {
-	if c == nil || c.resources == nil || c.trustedFontsOnly != t.request.TrustedFontsOnly || c.scriptRestrictions != t.request.ScriptRestrictions || c.view.Width == 0 || c.view != t.request.View() {
-		return false
-	}
-	if page.MediaType == "text/html" && !slices.Equal(c.userCSS, userStyles(t.request, page.URL)) {
-		return false
-	}
-	var ok bool
-	t.checked, ok = c.resources.Revalidate(ctx)
-	return ok
-}
-
-func (t *tab) resume(ctx context.Context, page *document.Page, history bool) bool {
-	r := t.request
-	if !r.Native || t.saved == nil || t.saved.trustedFontsOnly != r.TrustedFontsOnly || t.saved.scriptRestrictions != r.ScriptRestrictions || t.saved.disableJavaScript != r.DisableJavaScript {
-		return false
-	}
-	if page.MediaType == "text/html" && !slices.Equal(t.saved.userCSS, userStyles(r, page.URL)) {
-		return false
-	}
-	if history {
-		r.Top = t.visit.Top
-		r.Initial = false
-	}
-	f, _, err := t.saved.call(ctx, r, &content.Document{URL: page.URL}, nil)
-	if err != nil || f.h.Type == "error" {
-		t.forget()
-		return false
-	}
-	if history {
-		f.h.Target = min(r.Top, max(0, f.h.DocumentHeight-r.Viewport))
-	}
-	if f.h.Timing != nil {
-		f.h.Timing = &ipc.Timing{}
-	}
-	// Child-local layout IDs cannot authorize tiles from the page we left.
-	t.saved.layout = 0
-	t.candidate, t.first, t.restored = t.saved, f, history
-	t.saved, t.visit = nil, nil
-	return true
 }
 
 func (t *tab) retire() {
@@ -147,11 +89,11 @@ func (t *tab) retire() {
 // of the same document may inherit hints from the previous renderer in this
 // tab. No navigation or resource decision depends on their contents.
 func (c *child) inheritHints(old *child, r ipc.Request, doc content.Document) {
-	if doc.MediaType != "text/html" || !r.Native {
+	if !r.Native {
 		return
 	}
 	c.layoutKey = session.KeyFor(&doc)
-	if r.Action == "reload" && old != nil && old.layoutKey == c.layoutKey {
+	if doc.MediaType == "text/html" && r.Action == "reload" && old != nil && old.layoutKey == c.layoutKey {
 		c.hints = old.hints
 	}
 }
@@ -250,8 +192,10 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	// all document work, including worker fetches, by the usual page timeout.
 	ctx, cancel := context.WithTimeout(ctx, client.ResourceTimeout)
 	defer cancel()
-	// Keep at most two bound documents, including a candidate.
-	t.forget()
+	// During a scripted navigation both workers can be live until commit.
+	if t.current != nil && t.current.scripts != nil {
+		t.layouts.trim(maxSavedLayouts-1, layoutBudget)
+	}
 	media.BindImages(doc.URL)
 	c, err := t.takeRenderer(ctx)
 	// Report only the launch chosen for this document. Failed speculative
@@ -389,15 +333,13 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	}
 	switch action {
 	case "back", "forward":
-		return t.session.Traverse(ctx, action == "forward", t.visit, t.restore, func(top int) {
+		return t.session.Traverse(ctx, action == "forward", t.lookupLayout, func(top int) {
 			t.request.Top = top
 			t.request.Initial = false
 		})
 	case "reload":
-		if c := t.current; c != nil && c.layout != 0 && c.view.Width != 0 && !t.alternate && r.Type == "layout" && r.Initial && page != nil && page.MediaType == "text/html" {
-			return t.session.ReloadMatching(ctx, c.layoutKey, func(ctx context.Context, page *document.Page) bool {
-				return t.validRendering(ctx, c, page)
-			})
+		if r.Native && !t.alternate && r.Type == "layout" && r.Initial && page != nil && page.MediaType == "text/html" {
+			return t.session.ReloadMatching(ctx, t.lookupLayout)
 		}
 		return t.session.Reload(ctx)
 	case "", "load":
@@ -409,7 +351,7 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 		}
 		fallthrough
 	case "follow":
-		return t.session.Visit(ctx, r.URL, action == "follow", t.visit, t.revisit)
+		return t.session.Visit(ctx, r.URL, action == "follow", t.lookupLayout)
 	}
 	return errors.New("unsupported navigation")
 }
@@ -465,11 +407,11 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		defer func() { t.request, t.checked = ipc.Request{}, nil }()
 		var leaving *session.Snapshot
 		if r.Native && !t.alternate && t.current != nil && r.Format == "" && r.Submission == nil && action != "reload" {
-			leaving = t.session.Snapshot(r.PreviousTop)
+			leaving = t.session.Snapshot(r.PreviousTop, t.current.layoutKey)
 		}
 		t.restored = false
 		// After a trim, overlap a cold launch with the document fetch.
-		if len(t.launches) == 0 && t.saved == nil && r.Format == "" && r.Submission == nil && !r.Download &&
+		if len(t.launches) == 0 && len(t.layouts) == 0 && r.Format == "" && r.Submission == nil && !r.Download &&
 			(action == "reload" || t.current == nil && (action == "" || action == "load")) {
 			t.warmRenderers(ctx, 1)
 			defer t.discardLaunches()
@@ -504,8 +446,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		reusedReload = action == "reload" && t.candidate == nil && r.Format == ""
 		if t.candidate != nil {
 			if leaving != nil {
-				t.current.leave()
-				t.saved, t.visit = t.current, leaving
+				t.layouts.save(ctx, t.current, leaving)
 				t.current = nil
 			}
 			t.retire()
@@ -557,9 +498,6 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		// display list. Only that exact list can supply the previous pixels.
 		if reusedReload && f.h.LayoutID == t.current.layout {
 			f.h.ReuseDocumentFrom = t.layout
-			if timing := f.h.Timing; timing != nil {
-				f.h.Timing = &ipc.Timing{Geometry: timing.Geometry}
-			}
 		}
 		if reusedReload || f.h.LayoutID != t.current.layout {
 			t.layout++
@@ -723,7 +661,7 @@ func Serve(lifetime context.Context, in io.Reader, out io.Writer, command func()
 	t.client.ImageAccept = media.ImageAccept()
 	t.session = session.NewRemote(t.client, t.prepare)
 	defer t.retire()
-	defer t.forget()
+	defer t.layouts.clear()
 	// Start the sandbox handshake and the shared network rule index before
 	// the first navigation. The request still decides whether to apply it.
 	t.warmRenderers(lifetime, initialRenderers)

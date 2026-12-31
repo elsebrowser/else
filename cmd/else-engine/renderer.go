@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"net/url"
+	"runtime"
 	"time"
 
 	"github.com/elsebrowser/else/internal/browser/reader"
@@ -359,10 +360,17 @@ func renderDocument(p rendererpipe.Pipe) error {
 			case "cancel":
 				workers.cancel(uint64(m.Request.RequestID))
 				continue
-			case "trim":
+			case "trim", "park":
 				workers.close()
 				e.painter.Close()
 				e.renderSession.ClearFonts()
+				if m.Type == "park" {
+					var stats runtime.MemStats
+					runtime.ReadMemStats(&stats)
+					if err := p.Send(rendererpipe.Message{Type: "parked", Serial: serial, MemoryBytes: stats.Sys - stats.HeapReleased}, nil); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 		}
@@ -406,6 +414,10 @@ func renderDocument(p rendererpipe.Pipe) error {
 		var data []byte
 		switch r.Type {
 		case "layout", "load":
+			// Reused renderers report only the work done for this navigation.
+			if serial > 1 && e.generation != r.Generation {
+				e.timing = timing{}
+			}
 			e.generation, e.shown = r.Generation, r
 			if m.URL != "" {
 				u, err := url.Parse(m.URL)

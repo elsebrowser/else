@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/elsebrowser/else/internal/browser/session"
+	"github.com/elsebrowser/else/internal/dom/document"
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/lib/memo"
@@ -987,5 +988,41 @@ func TestBuiltInPagesRejectBrokerRequests(t *testing.T) {
 				t.Fatalf("%s on command %d: %v", kind, serial, err)
 			}
 		}
+	}
+}
+
+func TestLayoutCacheBudget(t *testing.T) {
+	var cache layoutCache
+	defer cache.clear()
+	save := func(size uint64) *idleRenderer {
+		t.Helper()
+		var reply bytes.Buffer
+		pipe := rendererpipe.Pipe{Out: &reply}
+		if err := pipe.Send(rendererpipe.Message{Type: "parked", Serial: 2, MemoryBytes: size}, nil); err != nil {
+			t.Fatal(err)
+		}
+		sent := new(idleRenderer)
+		remote := worker.NewPipes(sent, io.NopCloser(&reply), http.NoBody)
+		c := &child{serial: 1, remote: remote, pipe: rendererpipe.Pipe{In: remote.Out, Out: remote.In}, remaining: client.MaxResourceBytes, pixels: rendererPixels}
+		cache.save(t.Context(), c, &session.Snapshot{Page: &document.Page{Source: []byte("page")}})
+		return sent
+	}
+	first := save(layoutBudget / 2)
+	second := save(layoutBudget / 2)
+	if !first.closed || second.closed || len(cache) != 1 {
+		t.Fatal("source bytes must count toward eviction")
+	}
+	if !save(layoutBudget+1).closed || second.closed {
+		t.Fatal("oversized layout displaced a usable one")
+	}
+	for range maxSavedLayouts {
+		save(1 << 20)
+	}
+	if !second.closed || len(cache) != maxSavedLayouts {
+		t.Fatal("expected oldest renderer to close")
+	}
+	cache.clear()
+	if len(cache) != 0 {
+		t.Fatal("cache was not cleared")
 	}
 }

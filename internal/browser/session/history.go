@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -85,11 +84,12 @@ type Snapshot struct {
 	source   *content.Document
 	blocking navigation.BlockingPolicy
 	id       uint64
-	page     *document.Page
+	key      LayoutKey
+	Page     *document.Page
 	Top      int
 }
 
-func (s *Session) Snapshot(top int) *Snapshot {
+func (s *Session) Snapshot(top int, key LayoutKey) *Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cursor < 0 || s.loader.ScriptError != nil {
@@ -101,7 +101,7 @@ func (s *Session) Snapshot(top int) *Snapshot {
 	}
 	e.top = top
 	e.lastUsed = s.generation
-	return &Snapshot{id: e.id, page: s.page, Top: top, source: e.Source, blocking: e.Blocking}
+	return &Snapshot{id: e.id, key: key, Page: s.page, Top: top, source: e.Source, blocking: e.Blocking}
 }
 
 // ClearSnapshots releases inactive source documents without losing history.
@@ -138,7 +138,7 @@ func (s *Session) pruneSources() {
 	}
 }
 
-// LayoutKey identifies the original HTML, including the final URL's query and fragment.
+// LayoutKey identifies the original document, including the final URL's query and fragment.
 // View settings, response policies and external resources are checked separately.
 type LayoutKey struct {
 	URL, Body [sha256.Size]byte
@@ -148,23 +148,23 @@ func KeyFor(doc *content.Document) LayoutKey {
 	return LayoutKey{sha256.Sum256([]byte(doc.URL.String())), sha256.Sum256(doc.Body)}
 }
 
-// ReloadMatching fetches the document as usual. Only an identical response
-// can use the current renderer, after the caller checks its dependencies.
-func (s *Session) ReloadMatching(ctx context.Context, key LayoutKey, ready func(context.Context, *document.Page) bool) error {
-	return s.navigate(ctx, reload, "", nil, &restorePage{key: &key, ready: ready})
+// LayoutLookup returns a matching visit only if its renderer is ready.
+// History matches a visit ID. Fresh responses must match the document and policy.
+type LayoutLookup func(context.Context, func(*Snapshot) bool) *Snapshot
+
+func (s *Session) ReloadMatching(ctx context.Context, lookup LayoutLookup) error {
+	return s.navigate(ctx, reload, "", nil, &restorePage{lookup: lookup})
 }
 
 type restorePage struct {
-	key     *LayoutKey
-	saved   *Snapshot
-	ready   func(context.Context, *document.Page) bool
+	lookup  LayoutLookup
 	rebuild func(int)
 }
 
 // Visit performs a normal navigation, including redirects, cookie handling
 // and HTTP freshness checks. Only after that can a matching static page
 // supply its rendering. The new history entry has its own ID and opener.
-func (s *Session) Visit(ctx context.Context, address string, follow bool, saved *Snapshot, ready func(context.Context, *document.Page) bool) error {
+func (s *Session) Visit(ctx context.Context, address string, follow bool, lookup LayoutLookup) error {
 	var source *document.Page
 	if follow {
 		source = s.Page()
@@ -177,28 +177,24 @@ func (s *Session) Visit(ctx context.Context, address string, follow bool, saved 
 		}
 		address = u.String()
 	}
-	return s.navigateFrom(ctx, source, openPage, address, nil, &restorePage{saved: saved, ready: ready})
+	return s.navigateFrom(ctx, source, openPage, address, nil, &restorePage{lookup: lookup})
 }
 
 func (s *Session) revisit(ctx context.Context, reuse *restorePage, doc *content.Document) *document.Page {
-	old := reuse.saved
-	if old == nil || old.source == nil || old.blocking != s.loader.BlockingPolicy() {
+	if doc.HistoryCookies == [32]byte{} {
 		return nil
 	}
-	src := old.source
-	if reuse.key != nil {
-		if KeyFor(doc) != *reuse.key {
-			return nil
-		}
-	} else if src.URL.String() != doc.URL.String() || !bytes.Equal(src.Body, doc.Body) {
+	key := KeyFor(doc)
+	old := reuse.lookup(ctx, func(v *Snapshot) bool {
+		src := v.source
+		return v.key == key && src.URL.String() == doc.URL.String() && v.blocking == s.loader.BlockingPolicy() && src.MediaType == doc.MediaType &&
+			src.HistoryCookies == doc.HistoryCookies && slices.Equal(src.Links, doc.Links) &&
+			slices.Equal(src.Policies, doc.Policies) && s.loader.Client.HistoryCookiesMatch(doc.URL, doc.HistoryCookies)
+	})
+	if old == nil {
 		return nil
 	}
-	if src.MediaType != doc.MediaType || src.HistoryCookies != doc.HistoryCookies ||
-		!slices.Equal(src.Links, doc.Links) || !slices.Equal(src.Policies, doc.Policies) ||
-		!s.loader.Client.HistoryCookiesMatch(doc.URL, doc.HistoryCookies) || !reuse.ready(ctx, old.page) {
-		return nil
-	}
-	page := *old.page
+	page := *old.Page
 	page.URL = doc.URL
 	page.Certificate = doc.Certificate
 	page.Source = doc.Body
@@ -208,12 +204,12 @@ func (s *Session) revisit(ctx context.Context, reuse *restorePage, doc *content.
 
 // Traverse prefers the live renderer. Older visits rebuild from the
 // original response, including its link and security policy headers.
-func (s *Session) Traverse(ctx context.Context, forwards bool, saved *Snapshot, ready func(context.Context, *document.Page) bool, rebuild func(int)) error {
+func (s *Session) Traverse(ctx context.Context, forwards bool, lookup LayoutLookup, rebuild func(int)) error {
 	action := back
 	if forwards {
 		action = forward
 	}
-	return s.navigate(ctx, action, "", nil, &restorePage{saved: saved, ready: ready, rebuild: rebuild})
+	return s.navigate(ctx, action, "", nil, &restorePage{lookup: lookup, rebuild: rebuild})
 }
 
 func (s *Session) traverse(ctx context.Context, target *entry, restore *restorePage) (*document.Page, error) {
@@ -221,8 +217,8 @@ func (s *Session) traverse(ctx context.Context, target *entry, restore *restoreP
 	if doc == nil || target.Blocking != s.loader.BlockingPolicy() || !s.loader.Client.HistoryCookiesMatch(doc.URL, doc.HistoryCookies) {
 		return nil, nil
 	}
-	if saved := restore.saved; saved != nil && target.id == saved.id && restore.ready(ctx, saved.page) {
-		return saved.page, nil
+	if saved := restore.lookup(ctx, func(v *Snapshot) bool { return v.id == target.id }); saved != nil {
+		return saved.Page, nil
 	}
 	restore.rebuild(target.top)
 	return s.loader.Prepare(ctx, *doc, &target.Response, 0)
@@ -271,8 +267,8 @@ func (s *Session) navigateFrom(ctx context.Context, source *document.Page, actio
 		}
 		address = s.history[index].address
 		next = s.history[index]
-		if action == reload && restore != nil && next.Source != nil {
-			restore.saved = &Snapshot{source: next.Source, blocking: next.Blocking, page: s.page}
+		if action == reload && next.FromForm {
+			restore = nil
 		}
 	}
 	if s.cancel != nil {

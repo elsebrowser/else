@@ -269,8 +269,15 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		c.trustedFontsOnly = r.TrustedFontsOnly
 		c.scriptRestrictions = r.ScriptRestrictions
 		c.disableJavaScript = r.DisableJavaScript
-	} else if (r.Type == "layout" || r.Type == "load") && r.View() != c.view {
-		c.view = ipc.View{}
+	} else if r.Type == "layout" || r.Type == "load" {
+		view := r
+		// A history scroll offset alone leaves a static layout reusable.
+		if r.Type == "layout" && (r.Action == "back" || r.Action == "forward") {
+			view.Top = 0
+		}
+		if view.View() != c.view {
+			c.view = ipc.View{}
+		}
 	}
 	// The authority to run scripts exists for one initial HTML bind only.
 	scripts := serial == 1 && doc != nil && doc.MediaType == "text/html" && r.Format != "MD" &&
@@ -351,7 +358,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			m.Hints = c.hints
 			c.resources = resources
 			c.remaining = client.MaxResourceBytes
-			c.pixels = 48_000_000
+			c.pixels = rendererPixels
 			m.Media = doc.MediaType
 			m.Search = doc.Search
 			if resources != nil {
@@ -449,7 +456,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 				c.note(protocol.Note{Level: "error", Text: protocol.Printable(reply.Note)})
 			}
 			h := reply.Event
-			if h.ResourcesPending || reply.VideoTargets != 0 || reply.Note != "" {
+			if h.ResourcesPending || reply.VideoTargets != 0 || reply.Note != "" || h.ScrollDependent && r.Top != 0 {
 				c.view = ipc.View{}
 			}
 			switch h.Type {

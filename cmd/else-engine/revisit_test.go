@@ -318,3 +318,57 @@ func TestReloadLayoutKey(t *testing.T) {
 		})
 	}
 }
+
+// All four paths use the same live renderers. History restores an exact visit
+// while reload and link visits must still check the document.
+func TestSharedLayoutCache(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Cache-Control", "private, max-age=0")
+		fmt.Fprintf(w, "<title>%s</title><p style='height:2000px'>article</p>", r.URL.Query().Get("id"))
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	var last int64
+	for i, step := range []struct {
+		action, id      string
+		leaving, target int
+		reuse           bool
+	}{
+		{"load", "a", 0, 0, false},
+		{"follow", "b", 100, 0, false},
+		{"follow", "c", 200, 0, false},
+		{"follow", "d", 300, 0, false},
+		{"back", "c", 400, 300, true},
+		{"back", "b", 301, 200, true},
+		{"back", "a", 201, 100, true},
+		{"forward", "b", 101, 201, true},
+		{"forward", "c", 202, 301, true},
+		{"forward", "d", 302, 400, true},
+		{"follow", "a", 401, 0, true},
+		{"reload", "a", 102, 0, true},
+		{"back", "d", 103, 401, true},
+		{"forward", "a", 402, 103, true},
+	} {
+		r := request{Action: step.action, Generation: i + 1, RequestID: int64(i + 1), Width: 500, Viewport: 300, Scale: 1, Native: true, Initial: true, FixedLayers: true, PreviousTop: step.leaving}
+		if step.action == "load" || step.action == "follow" {
+			r.URL = srv.URL + "/item?id=" + step.id
+		}
+		h, err := tab.layoutReply(r)
+		if err != nil || h.Title != step.id || h.Target != step.target || h.LayoutID <= last || h.Timing == nil {
+			t.Fatalf("step %d %s: %q at %d, layout %d, error %v", i, step.action, h.Title, h.Target, h.LayoutID, err)
+		}
+		if (h.Timing.Layout == 0 && h.Timing.Parse == 0 && h.Timing.Prepare == 0) != step.reuse {
+			t.Fatalf("step %d %s: want reuse %v, got %+v", i, step.action, step.reuse, h.Timing)
+		}
+		if (step.action == "reload") != (h.ReuseDocumentFrom == last && last != 0) {
+			t.Fatalf("step %d: unexpected pixel reuse %d", i, h.ReuseDocumentFrom)
+		}
+		last = h.LayoutID
+	}
+	if hits.Load() != 6 {
+		t.Fatalf("got %d document requests, want 6", hits.Load())
+	}
+}

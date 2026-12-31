@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	Version    = "renderer-v11"
+	Version    = "renderer-v12"
 	MaxHeader  = 16 << 20
 	MaxPayload = 128 << 20
 )
@@ -57,6 +57,7 @@ type Check struct {
 }
 
 type Message struct {
+	MemoryBytes  uint64                   `json:",omitempty"` // Go memory held by a parked renderer.
 	Search       *content.Search          `json:",omitempty"`
 	AssetFrame   string                   `json:",omitempty"` // get only, key of an admitted isolated frame
 	Navigation   content.NavigationTiming `json:",omitzero"`
