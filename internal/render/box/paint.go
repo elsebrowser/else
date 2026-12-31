@@ -934,14 +934,7 @@ func (p *painter) lines(k piece, within *Box) {
 				colour = k.first.to
 			}
 			bounds := box(left+it.X, top, left+it.X+it.Width, top+line.Height)
-			// Chrome puts the top of a line on a whole pixel and then text a
-			// whole number of pixels below that, where the two together could
-			// round the other way. What is moved from its place rounds once.
-			rise := line.Ascent - it.up
-			if it.moved == (point{}) {
-				rise = px(rise.Round())
-			}
-			baseline := top + rise
+			baseline := top + p.textRise(line.Ascent-it.up, it.moved)
 			if !p.page.GeometryOnly && !s.Invisible {
 				area := bounds
 				if it.Text != "" {

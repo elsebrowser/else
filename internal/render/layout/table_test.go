@@ -217,3 +217,36 @@ func TestTableCellMinimumAndMiddle(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+
+// Reduced from the HN navigation and comment rows. The top of each line
+// can be fractional at page zoom, but its font ascent is in zoomed pixels.
+func TestZoomedCellTextAscent(t *testing.T) {
+	page, err := html.Parse([]byte(`<!doctype html><style>
+	td { font:10pt Verdana; padding:0 } table { border-spacing:0 }
+	</style><table style="padding:2px"><tr>
+	<td><div style="height:20px"></div></td>
+	<td style="line-height:12pt;height:10px"><span style="line-height:12px">news</span></td>
+	</tr></table><table><tr>
+	<td valign="top"><div style="margin:3px 2px 6px;height:10px;width:10px"></div></td>
+	<td><div style="margin-top:2px"><span style="font-size:8pt">author</span></div><br></td>
+	</tr></table>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := (&layout.Prepared{Page: &page}).LayoutZoom(800, 1.25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := runs(list)
+	if len(text) != 2 {
+		t.Fatal(text)
+	}
+	// The 16px navigation line is centred in 20px. The author starts
+	// 2px below the 24px table. Both follow the body's 8px margin.
+	for i, top := range []float64{12, 34} {
+		rise := (float64(text[i].Dot.Y)/64 - top) * list.Zoom
+		if math.Abs(rise-math.Round(rise)) > list.Zoom/64 {
+			t.Errorf("%s ascent = %g zoomed pixels", text[i].Text, rise)
+		}
+	}
+}

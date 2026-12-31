@@ -122,6 +122,19 @@ func (r *ruler) rule(n int, through bool) {
 	}
 }
 
+// Snap the ascent on the same grid as the zoomed font metrics. Leave the
+// line origin fractional until rasterisation. Moved text rounds only once.
+func (p *painter) textRise(rise unit, moved point) unit {
+	if moved != (point{}) {
+		return rise
+	}
+	if p.e.zoom == 1 {
+		return px(rise.Round())
+	}
+	snapped := math.Floor(pixels(rise)*p.e.zoom + 0.5)
+	return unit(math.Round(snapped * 64 / p.e.zoom))
+}
+
 // piece draws one line on an item and those that are together with it.
 func (r *ruler) piece(n int, l styles.TextLine, d *Box, at int, same func(int) bool) {
 	p, items, it := r.p, r.items, &r.items[n]
@@ -185,12 +198,7 @@ func (r *ruler) piece(n int, l styles.TextLine, d *Box, at int, same func(int) b
 			up += it.shift
 		}
 	}
-	rise := func(up unit) unit {
-		if it.moved == (point{}) {
-			return px((r.line.Ascent - up).Round())
-		}
-		return r.line.Ascent - up
-	}
+	rise := func(up unit) unit { return p.textRise(r.line.Ascent-up, it.moved) }
 	baseline := top + rise(up)
 	if l.Auto && d == r.f.Box {
 		// It suits the text of the block, whatever is around the block.
