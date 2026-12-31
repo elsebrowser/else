@@ -247,7 +247,7 @@ func TestDecodedRevisit(t *testing.T) {
 }
 
 func TestReloadLayoutKey(t *testing.T) {
-	for _, mode := range []string{"same", "body", "query", "policy", "resize", "style", "clear", "no-store", "css"} {
+	for _, mode := range []string{"same", "body", "ages", "mixed", "query", "policy", "resize", "style", "clear", "no-store", "css"} {
 		t.Run(mode, func(t *testing.T) {
 			var docs atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -275,7 +275,10 @@ func TestReloadLayoutKey(t *testing.T) {
 					w.Header().Set("Cache-Control", "no-store")
 				}
 				io.WriteString(w, "<link rel=stylesheet href=/style><p>article")
-				if n == 2 && mode == "body" {
+				if mode == "ages" || mode == "mixed" {
+					fmt.Fprintf(w, "<a>%d minutes ago</a><span>%d hours ago</span>", n+8, n+1)
+				}
+				if n == 2 && (mode == "body" || mode == "mixed") {
 					io.WriteString(w, "<p>new comment")
 				}
 			}))
@@ -303,9 +306,17 @@ func TestReloadLayoutKey(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := map[string]string{
-				"same": "hit", "body": "miss · HTML changed", "query": "miss · URL changed", "resize": "miss · view changed",
-				"style": "miss · user styles changed", "clear": "miss · cache cleared", "css": "miss · resource validation failed",
-				"policy": "miss · document policy or cookies changed", "no-store": "miss · no eligible layout",
+				"same":     "hit",
+				"ages":     "miss · HTML changed · only relative times changed (2)",
+				"mixed":    "miss · HTML changed · 2 relative time changes, then line 1, byte 89",
+				"body":     "miss · HTML changed · first difference at line 1, byte 44",
+				"query":    "miss · URL changed",
+				"resize":   "miss · view changed",
+				"style":    "miss · user styles changed",
+				"clear":    "miss · cache cleared",
+				"css":      "miss · resource validation failed",
+				"policy":   "miss · document policy or cookies changed",
+				"no-store": "miss · no eligible layout",
 			}
 			if h.ReloadLayout != want[mode] || first.ReloadLayout != "" {
 				t.Errorf("reload result %q, initial %q", h.ReloadLayout, first.ReloadLayout)

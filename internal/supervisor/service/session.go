@@ -408,7 +408,8 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	}
 	t.observeLoad(r, w)
 	defer func() { t.client.OnRequest, t.onConsole, t.client.LogResponses = nil, nil, false }()
-	if t.session.Page() == nil || r.Generation != t.generation || t.current == nil && action == "reload" {
+	previous := t.session.Page()
+	if previous == nil || r.Generation != t.generation || t.current == nil && action == "reload" {
 		defer func() { t.request, t.checked = ipc.Request{}, nil }()
 		var leaving *session.Snapshot
 		if r.Native && !t.alternate && t.current != nil && r.Format == "" && r.Submission == nil && action != "reload" {
@@ -451,7 +452,11 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		}
 		reusedReload = action == "reload" && t.candidate == nil && r.Format == ""
 		if action == "reload" && r.Native && r.Initial && r.Type == "layout" {
-			reloadLayout = t.reloadResult(reusedReload)
+			var source []byte
+			if previous != nil && previous.MediaType == "text/html" && !previous.FromForm {
+				source = previous.Source
+			}
+			reloadLayout = t.reloadResult(reusedReload, source)
 		}
 		if t.candidate != nil {
 			if leaving != nil {

@@ -1,7 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"regexp"
 	"slices"
 	"time"
 
@@ -151,9 +154,9 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 	return nil
 }
 
-// Compare only the keys already computed for navigation. Never expose
+// Explain the decision after navigation has finished. Never expose
 // a URL, response body, cookie or hash to the diagnostics panel.
-func (t *tab) reloadResult(active bool) string {
+func (t *tab) reloadResult(active bool, previous []byte) string {
 	if active || t.fromCache {
 		return "hit"
 	}
@@ -162,6 +165,9 @@ func (t *tab) reloadResult(active bool) string {
 			return "miss · URL changed"
 		}
 		if old.layoutKey.Body != next.layoutKey.Body {
+			if page := t.session.Page(); len(previous) > 0 && page != nil && page.MediaType == "text/html" && !page.FromForm {
+				return "miss · HTML changed · " + htmlChange(previous, page.Source)
+			}
 			return "miss · HTML changed"
 		}
 	}
@@ -169,4 +175,40 @@ func (t *tab) reloadResult(active bool) string {
 		return "miss · " + t.reloadMiss
 	}
 	return "miss · no eligible layout"
+}
+
+// Diagnostic only. A changed time label still invalidates a layout.
+var relativeTime = regexp.MustCompile(`^>[0-9]+ (second|minute|hour|day|week|month|year)s? ago<`)
+
+// Skip pairs of differing relative times to find the first other difference.
+// Match complete labels, with bounded lookbehind and no copies of either page.
+func htmlChange(before, after []byte) string {
+	old, next := before, after
+	labels := 0
+	for {
+		i := 0
+		for i < len(old) && i < len(next) && old[i] == next[i] {
+			i++
+		}
+		if i == len(old) && i == len(next) {
+			return fmt.Sprintf("only relative times changed (%d)", labels)
+		}
+		start := max(0, i-32)
+		if j := bytes.LastIndexByte(old[start:i], '>'); j >= 0 {
+			start += j
+			a := relativeTime.Find(old[start:min(len(old), start+32)])
+			b := relativeTime.Find(next[start:min(len(next), start+32)])
+			if len(a) > i-start && len(b) > i-start {
+				old, next = old[start+len(a):], next[start+len(b):]
+				labels++
+				continue
+			}
+		}
+		offset := len(after) - len(next) + i
+		location := fmt.Sprintf("line %d, byte %d", 1+bytes.Count(after[:offset], []byte{'\n'}), offset+1)
+		if labels > 0 {
+			return fmt.Sprintf("%d relative time changes, then %s", labels, location)
+		}
+		return "first difference at " + location
+	}
 }
