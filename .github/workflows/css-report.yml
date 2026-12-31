@@ -64,7 +64,7 @@ jobs:
         run: |
           test -n "$REPORT"
           gh auth setup-git
-          git init -b wpt-scores
+          git init --object-format=sha256 -b wpt-scores
           repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git remote add origin "$repo.git"
           refs=$(git ls-remote --heads origin main wpt-scores)
