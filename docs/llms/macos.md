@@ -66,7 +66,7 @@ Press Command-L and type `!` to see local commands. Keep typing to filter the li
 - `!count` shows paragraphs, words, letters, characters and estimated reading time at the top of the page. It counts the selection or, with no selection, the entire rendered page. Each nonempty text block counts as a paragraph.
 - `!favourites` opens `else:favourites` in the current tab. Search by title or address, click a site to open it, or choose Remove.
 - `!history` opens `else:history` to search, revisit or remove saved visits.
-- `!images` shows thumbnails and dimensions of images already loaded on the page.
+- `!images` shows thumbnails and dimensions of images already loaded on the page. Right-click an image on the page to copy it or save a still PNG to Downloads. Else uses the decoded image beneath the pointer, even through a transparent overlay.
 - `!links` lists unique link addresses on the current page. Filter the list as you type, or start with a filter such as `!links github.com`. Select a result and press Open to follow it.
 - `!network` groups recorded requests by hostname for the current navigation. Contacted counts HTTP responses excluding local cache hits. Blocked counts requests stopped by domain rules. Try `!network example.org` to filter the list. Run the command again to refresh it.
 - `!remind 2h Read this` schedules a local macOS notification. Click it to reopen the page. Use `m`, `h` or `d` for minutes, hours or days. The note is optional. Run `!remind` to list or cancel pending reminders. macOS stores the full address with each reminder, including across restarts. Else asks before saving private or potentially sensitive addresses.

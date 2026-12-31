@@ -17,7 +17,7 @@ func TestInteractionGeometry(t *testing.T) {
 <p style="-webkit-user-select:all">one <b>two</b></p>
 <p style="user-select:all">three</p>
 <div style="user-select:none"><p style="user-select:all">four</p></div>
-<input style="pointer-events:none"><input>
+<input style="pointer-events:none"><input><button style="appearance:none;background:red;user-select:none"><span>action</span></button>
 <div style="position:sticky;top:0;height:20px;cursor:grab;background:red">bar</div><div style="height:2000px"></div>`), &url.URL{Scheme: "https", Host: "example.invalid"})
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestInteractionGeometry(t *testing.T) {
 	for _, part := range h.Runs {
 		got[part.Text] = part
 	}
-	for text, inert := range map[string]bool{"plain": false, "no": true, "never": true, "yes": false, "one": false, "three": false, "four": false} {
+	for text, inert := range map[string]bool{"plain": false, "no": false, "never": false, "yes": false, "one": false, "three": false, "four": false, "action": true} {
 		if part, ok := got[text]; !ok || part.Inert != inert {
 			t.Errorf("%q: found %t, inert %t", text, ok, part.Inert)
 		}
@@ -51,7 +51,7 @@ func TestInteractionGeometry(t *testing.T) {
 	if one == 0 || one != two || three == 0 || three == one || got["plain"].Group != 0 {
 		t.Errorf("groups %d, %d, %d", one, two, three)
 	}
-	if len(h.Controls) != 2 || !h.Controls[0].Inert || h.Controls[1].Inert {
+	if len(h.Controls) != 3 || !h.Controls[0].Inert || h.Controls[1].Inert {
 		t.Errorf("controls %+v", h.Controls)
 	}
 	// The cursor of a sticky box moves with it into its own layer.

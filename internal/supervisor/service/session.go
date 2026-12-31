@@ -647,8 +647,8 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		h.Feed = t.session.Page().Feed
 	case "layout", "load", "follow", "back", "forward", "reload":
 		return t.render(ctx, r, w)
-	case "images", "typography", "digest", "dom", "boxes", "styles", "source", "tile", "frame":
-		if (r.Type == "tile" || r.Type == "frame") && (t.current == nil || t.current.layout == 0 || r.LayoutID != t.layout) {
+	case "imagePixels", "images", "typography", "digest", "dom", "boxes", "styles", "source", "tile", "frame":
+		if (r.Type == "tile" || r.Type == "frame" || r.Type == "imagePixels") && (t.current == nil || t.current.layout == 0 || r.LayoutID != t.layout) {
 			return frame{h: ipc.Event{Type: "error", Code: "staleLayout", RequestID: r.RequestID, Text: "layout is no longer available"}}, nil
 		}
 		if t.current == nil || r.Type != "tile" && r.Generation != t.generation {

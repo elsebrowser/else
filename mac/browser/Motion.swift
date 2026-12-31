@@ -114,6 +114,8 @@ extension Browser {
     }
 
     // The page's scripts hear what has been typed into one of its fields.
+    // AppKit has already applied the edit, including password pastes. Only
+    // report the resulting value. Scripts never arbitrate clipboard commands.
     func controlTyped(_ id: Int, _ value: String) {
         guard motion.scripted, value.utf8.count <= 4096 else { return }
         motion.uses.removeAll { $0.id == id && $0.clicked == nil }
@@ -179,7 +181,7 @@ extension Browser {
 
     private func pointer(on view: PageView) -> Request.Pointer? { pointer(on: view, at: motion.mouse) }
 
-    private func pointer(on view: PageView, at place: NSPoint?) -> Request.Pointer? {
+    func pointer(on view: PageView, at place: NSPoint?) -> Request.Pointer? {
         guard let place else { return nil }
         let point = view.convert(place, from: nil)
         guard view.visibleRect.contains(point) else { return nil }

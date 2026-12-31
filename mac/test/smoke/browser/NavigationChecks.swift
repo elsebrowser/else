@@ -24,6 +24,13 @@ private final class NavigationPeer: Engine {
             """
             return try JSONDecoder().decode(Frame.self, from: Data(json.utf8))
         }
+        if request.type == "imagePixels" {
+            precondition(request.pointer?.page == Run.Point(X: 10, Y: 10))
+            precondition(request.layoutID == Int64(request.generation))
+            return .rgba(Data([255, 0, 0, 255, 0, 0, 0, 0]), try frame("""
+                "type":"imagePixels","width":2,"height":1,"bytes":8
+                """))
+        }
         if let tile = request.tile {
             if pause && tile.column == 1 {
                 pause = false
@@ -174,6 +181,21 @@ extension Smoke {
                 modifierFlags: .command, timestamp: 0, windowNumber: parent.window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         }
+        view.imageRegions = [bounds]
+        let menu = view.menu(for: commandClick(.rightMouseDown))!
+        precondition(menu.item(withTitle: "Copy Image") != nil)
+        precondition(menu.item(withTitle: "Copy Link Address") != nil)
+        let downloads = Download.directory
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: downloads) }
+        let file = downloads.appendingPathComponent("Image.png")
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Save Image to Downloads"))
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: file.path) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let bitmap = NSBitmapImageRep(data: try Data(contentsOf: file))
+        precondition(bitmap?.pixelsWide == 2 && bitmap?.pixelsHigh == 1)
+        precondition(bitmap?.colorAt(x: 1, y: 0)?.alphaComponent == 0)
         let generation = parent.generation
         view.mouseDown(with: commandClick(.leftMouseDown))
         view.mouseUp(with: commandClick(.leftMouseUp))

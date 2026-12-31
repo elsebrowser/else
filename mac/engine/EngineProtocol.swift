@@ -258,6 +258,7 @@ struct ScrollBox: Decodable, Sendable {
 }
 
 struct FixedLayer: Decodable, Sendable {
+    var imageRegions: [Run.Box]?
     var scrollers: [ScrollBox]?
     let bands: [StickyBand]?
     let sticky: StickyRange?
@@ -298,6 +299,7 @@ struct Frame: Decodable, Sendable {
     var feed: Feed?
     var feedURL: String?
     var formats: [String]?
+    var imageRegions: [Run.Box]?
     var scrollers: [ScrollBox]?
     var cookieChanges: [StoredCookie]?
     let fixedLayers: Bool?

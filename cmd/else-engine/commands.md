@@ -49,6 +49,8 @@ Browse thumbnails and dimensions of images already loaded on the page. Click
 a thumbnail to open its web address. Scroll the page to load lazy images,
 then run the command again.
 
+To copy or save a still PNG without another request, right-click the image on the page and choose Copy Image or Save Image to Downloads.
+
 ## !links
 
 Browse the links on the current page. Each address appears once. Select a

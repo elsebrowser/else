@@ -145,6 +145,11 @@ final class ReplyReader: @unchecked Sendable {
             } else if count != 0 || reply.fixedLayer?.bytes != nil {
                 throw CocoaError(.fileReadCorruptFile)
             }
+        } else if request.type == "imagePixels" {
+            guard reply.type == request.type, (1...8192).contains(reply.width), (1...8192).contains(reply.height),
+                reply.width <= 8_000_000 / reply.height, count == 4 * reply.width * reply.height
+            else { throw CocoaError(.fileReadCorruptFile) }
+            pending.reserveCapacity(count)
         } else if reply.type == "rgba" {
             guard reply.scale == request.scale, reply.width > 0, count <= 4 * (32 << 20),
                 reply.width == request.pixelWidth, reply.height > 0,
@@ -199,7 +204,7 @@ final class ReplyReader: @unchecked Sendable {
         case "frame":
             guard count == 0, let id = reply.layoutID, id > 0, let change = reply.motion else { throw CocoaError(.fileReadCorruptFile) }
             page = .frame(id, change)
-        case "rgba", "tile": page = .rgba(payload, reply)
+        case "rgba", "tile", "imagePixels": page = .rgba(payload, reply)
         default: throw CocoaError(.fileReadCorruptFile)
         }
         return (id, .success(page))

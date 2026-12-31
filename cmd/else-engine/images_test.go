@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/elsebrowser/else/internal/lib/ipc"
 )
 
 func TestPageImagesPage(t *testing.T) {
@@ -18,14 +20,19 @@ func TestPageImagesPage(t *testing.T) {
 		hits.Add(1)
 		if r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/html")
-			fmt.Fprint(w, `<img alt="red" src="/fallback" srcset="/selected 1x"><img src="/selected">`)
-			for i := range 5 {
+			fmt.Fprint(w, `<div style="position:absolute;inset:0;z-index:5"></div><img alt="red" src="/fallback" srcset="/selected 1x"><img src="/selected">`)
+			fmt.Fprint(w, `<img src="/img4" style="position:absolute;left:0;top:0;width:200px;height:100px;z-index:4">`)
+			for i := range 4 {
 				fmt.Fprintf(w, "<img src='/img%d'>", i)
 			}
 			return
 		}
 		w.Header().Set("Content-Type", "image/png")
 		img := image.NewRGBA(image.Rect(0, 0, 8, 4))
+		if r.URL.Path == "/img4" {
+			png.Encode(w, img)
+			return
+		}
 		for y := range 4 {
 			for x := range 8 {
 				img.Set(x, y, color.RGBA{255, 0, 0, 255})
@@ -61,6 +68,28 @@ func TestPageImagesPage(t *testing.T) {
 		if start == 0 && (row.Address != server.URL+"/selected" || row.Alt != "red") {
 			t.Fatalf("first image %q %q", row.Address, row.Alt)
 		}
+	}
+	r.RequestID = 1
+	r.Native = true
+	r.FixedLayers = true
+	r.Viewport = 300
+	h, err := tab.layoutReply(r)
+	if err != nil || len(h.ImageRegions) == 0 {
+		t.Fatalf("image regions: %v %v", h.ImageRegions, err)
+	}
+	if !h.ImageRegions[0].Min.In(h.ImageRegions[len(h.ImageRegions)-1]) {
+		t.Fatalf("overlay missed first image: %v", h.ImageRegions)
+	}
+	r.Type = "imagePixels"
+	r.LayoutID = h.LayoutID
+	r.Pointer = &ipc.Pointer{Page: h.ImageRegions[0].Min, Fixed: image.Pt(0, -1)}
+	pixels, data, err := tab.render(r)
+	if err != nil || pixels.Width != 8 || pixels.Height != 4 || len(data) != 128 || data[0] != 255 || data[3] != 255 {
+		t.Fatalf("covered image: %dx%d %d bytes %v", pixels.Width, pixels.Height, len(data), err)
+	}
+	r.LayoutID++
+	if _, _, err := tab.render(r); err == nil {
+		t.Fatal("accepted stale layout")
 	}
 	if hits.Load() != before {
 		t.Fatal("inspection fetched resources")

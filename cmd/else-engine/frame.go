@@ -302,6 +302,11 @@ func (e *engine) addRuns(list *paint.List, reply *event) {
 	groups := map[*xhtml.Node]int{} // of text that is selected as a whole
 	var lastNode, block *xhtml.Node
 	for _, c := range list.Commands {
+		if c.Image != nil {
+			if b := e.imageRegion(&c); !b.Empty() {
+				reply.ImageRegions = append(reply.ImageRegions, b)
+			}
+		}
 		if h := c.Scroller; h != nil {
 			b := c.Bounds.Intersect(list.Bounds)
 			if c.Clip != nil {
@@ -386,7 +391,14 @@ func (e *engine) selects(n *xhtml.Node) (whole *xhtml.Node) {
 		}
 		mode := e.prepared.Styles[n].UserSelect
 		if mode == "none" && whole == nil {
-			return n
+			// Authors can exclude control labels, but never ordinary page text.
+			for parent := n; parent != nil; parent = parent.Parent {
+				switch parent.DataAtom {
+				case atom.Button, atom.Input, atom.Select, atom.Option, atom.Textarea:
+					return n
+				}
+			}
+			return nil
 		}
 		if mode != "all" {
 			break

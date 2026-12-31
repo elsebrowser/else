@@ -205,8 +205,9 @@ type Event struct {
 	FeedURL           string        `json:"feedURL,omitempty"`
 	Formats           []string      `json:"formats,omitempty"`
 
-	Scrollers     []Scroller     `json:"scrollers,omitempty"`
-	CookieChanges []StoredCookie `json:"cookieChanges,omitempty"`
+	ImageRegions  []image.Rectangle `json:"imageRegions,omitempty"`
+	Scrollers     []Scroller        `json:"scrollers,omitempty"`
+	CookieChanges []StoredCookie    `json:"cookieChanges,omitempty"`
 
 	ResourcesPending bool         `json:"resourcesPending,omitempty"`
 	TileControls     bool         `json:"tileControls,omitempty"`

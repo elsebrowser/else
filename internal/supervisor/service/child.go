@@ -321,7 +321,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		Motion: r.Motion, ReducedMotion: r.ReducedMotion, Time: r.Time, Pointer: r.Pointer, Keys: r.Keys, Uses: r.Uses,
 	}
 
-	if r.Type == "frame" {
+	if r.Type == "frame" || r.Type == "imagePixels" {
 		r.LayoutID = c.layout
 	}
 	var css, pixels image.Rectangle
@@ -406,6 +406,8 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			maxBody = 128 << 20
 		case "layout":
 			maxBody = 64 << 20
+		case "imagePixels":
+			maxBody = 4 * content.MaxImagePixels
 		case "tile":
 			maxBody = pixels.Dx() * pixels.Dy() * 4
 		default:
@@ -661,6 +663,9 @@ func valid(r ipc.Request, h ipc.Event, n int) bool {
 	}
 	if h.Type != r.Type {
 		return false
+	}
+	if h.Type == "imagePixels" {
+		return content.Fits(image.Pt(h.Width, h.Height), content.MaxImagePixels) && n == 4*h.Width*h.Height
 	}
 	if h.Type == "rss" {
 		return n == 0 && h.Feed != nil

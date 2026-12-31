@@ -177,6 +177,16 @@ extension Smoke {
         precondition(BrowserCommand.statistics(String(repeating: "word ", count: 201)).hasSuffix("2 min read"))
         let first = "https://example.invalid/a", second = "https://example.invalid/b"
         browser.displayed = browser.generation
+        view.browser = browser
+        view.links = [run(first)]
+        let menu = view.contextMenu(at: NSPoint(x: 5, y: 5))!
+        precondition(menu.item(withTitle: "Copy")?.isEnabled == true)
+        precondition(menu.item(withTitle: "Select All") != nil)
+        precondition(menu.item(withTitle: "Open Link in New Tab") != nil)
+        precondition(menu.item(withTitle: "Copy Link Address") != nil)
+        precondition(menu.item(withTitle: "Save Image to Downloads") == nil)
+        precondition(view.contextMenu(at: NSPoint(x: 110, y: 5))?.item(withTitle: "Copy Link Address") == nil)
+        view.links = []
         func exchange(_ address: String, _ status: Int, blocked: Bool = false, cached: Bool = false) -> Exchange {
             Exchange(url: address, kind: "Image", error: status == 404 ? "Not Found" : "",
                      fromCache: cached, blockedBy: blocked ? "example rule" : nil,

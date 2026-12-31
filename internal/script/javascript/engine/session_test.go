@@ -810,6 +810,24 @@ func TestExceptionTrace(t *testing.T) {
 	}
 }
 
+func TestNativePasswordEditCannotBeCancelled(t *testing.T) {
+	s, root := startSession(t, `<!doctype html><input type=password><p></p>`, `
+ for (const type of ["keydown","beforeinput","paste","input"]) {
+ document.addEventListener(type, e => e.preventDefault(), true);
+ }
+ document.querySelector("input").oninput = e => document.querySelector("p").textContent = e.target.value;
+ `)
+	value := "sample password"
+	turn, err := s.Turn(t.Context(), protocol.Event{Target: -1, Uses: []protocol.Use{{Value: &value}}}, nil, selector.QueryAll(root, "input")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := selector.QueryAll(root, "p")[0]
+	if turn.Prevented || p.FirstChild == nil || p.FirstChild.Data != value {
+		t.Fatal("password edit did not reach input listener")
+	}
+}
+
 func TestTrustedScriptExecution(t *testing.T) {
 	const source = `const policy = trustedTypes.createPolicy("app", {createScript: text => text});
  const code = policy.createScript("console.log('approved')");

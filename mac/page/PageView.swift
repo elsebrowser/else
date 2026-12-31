@@ -133,6 +133,8 @@ final class PageView: NSView {
     func setGeometry(_ frame: Frame, newPage: Bool) {
         setScrollers(frame.scrollers ?? [], fixed: frame.fixedLayer?.scrollers ?? [], newPage: newPage)
         sticky = frame.fixedLayer?.sticky
+        imageRegions = frame.imageRegions ?? []
+        fixedImageRegions = frame.fixedLayer?.imageRegions ?? []
         links = frame.links ?? []
         cursors = frame.cursors ?? []
         fixedCursors = frame.fixedLayer?.cursors ?? []
@@ -154,7 +156,12 @@ final class PageView: NSView {
             }
         }
         if newPage { pressed = nil }
-        text = PageText(runs)
+        let updated = PageText(runs)
+        // A relayout while dragging or using the menu need not discard a selection.
+        let keep = !newPage && hasSelection && text.string.isEqual(to: updated.string as String)
+        let previous = selection
+        text = updated
+        if keep { selection = previous }
     }
 
     private func parentFrame(_ box: CGRect) -> CGRect {
@@ -285,7 +292,13 @@ final class PageView: NSView {
     override var isFlipped: Bool { true }
 
     weak var browser: Browser?
+    var imageRegions: [Run.Box] = []
+    var fixedImageRegions: [Run.Box] = []
     var links: [Run] = []
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        contextMenu(at: convert(event.locationInWindow, from: nil))
+    }
     // AppKit's focus getter is nonisolated. Only access the link on the main thread.
     nonisolated(unsafe) private weak var focusedLink: AccessibleLink?
     private var focused: Int? { focusedLink?.group }
@@ -414,6 +427,11 @@ final class PageView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        // Leave Command combinations to AppKit even if no menu item handled them.
+        if event.modifierFlags.contains(.command) {
+            super.keyDown(with: event)
+            return
+        }
         if event.keyCode == 53, let panel = browser?.commandPanel {
             panel.dismiss()
             return

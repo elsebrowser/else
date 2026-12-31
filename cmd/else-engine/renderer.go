@@ -433,6 +433,8 @@ func renderDocument(p rendererpipe.Pipe) error {
 			h, err = e.moveOn(r)
 		case "tile":
 			h, data, err = e.tileReply(r)
+		case "imagePixels":
+			h, data, err = e.imagePixels(r)
 		case "images", "typography", "digest", "source", "dom", "boxes", "styles":
 			data, err = e.inspect(r)
 			h = event{Type: r.Type, Bytes: len(data)}
