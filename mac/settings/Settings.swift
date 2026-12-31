@@ -5,7 +5,7 @@ extension Application {
         Request.Settings(saveSessions: sessions.enabled, restore: sessions.automatic,
                          canForget: sessions.enabled || sessions.store.hasFile,
                          rememberHistory: rememberHistory, canClearHistory: !history.entries.isEmpty,
-                         feedRefresh: feedRefresh.rawValue, userAgent: userAgentOverride, challengeHosts: challengeHosts, denyRules: denyRules, traceAPIs: traceAPIs)
+                         feedRefresh: feeds.schedule.rawValue, userAgent: userAgentOverride, challengeHosts: challengeHosts, denyRules: denyRules, traceAPIs: traceAPIs)
     }
 
     func refreshSettings() {
@@ -47,7 +47,7 @@ extension Browser {
         guard displayed == generation, displayedURL == "else:settings", let owner,
               let choice = FeedRefresh(rawValue: index) else { return }
         elsePages.displayedSettings?.feedRefresh = index
-        owner.feedRefresh = choice
+        owner.feeds.schedule = choice
     }
 
     func applyUserAgent(_ input: NSTextField, reset: Bool) {

@@ -1,107 +1,65 @@
 import AppKit
 
-enum FeedRefresh: Int {
-    case manual, hourly, daily, weekly
+struct RSSPage: Encodable, Equatable, Sendable {
+    struct Row: Encodable, Equatable {
+        let address, id, source, title, link, text, date: String
+        let read: Bool
+        enum CodingKeys: CodingKey { case source, title, link, text, date, read }
+    }
+    let addresses, feeds: [String]
+    let selection: String?
+    let selected: String
+    let selectedIndex: Int
+    let unread, previous, next, failed, refreshing: Bool
+    let rows: [Row]
+    enum CodingKeys: CodingKey { case feeds, selected, selectedIndex, unread, previous, next, failed, refreshing, rows }
 
-    var interval: TimeInterval? {
-        switch self {
-        case .manual: nil
-        case .hourly: 3600
-        case .daily: 86400
-        case .weekly: 604800
+    static let size = 10
+
+    @MainActor
+    static func make(store: FeedStore, failures: Set<String>, refreshing: Bool,
+                     selection: String?, unread: Bool, offset: inout Int) -> RSSPage {
+        let subscriptions = store.subscriptions
+        let index = subscriptions.firstIndex { $0.address == selection }
+        let selected = index.map { subscriptions[$0] }
+        var articles: [(Subscription, Feed.Article)] = []
+        for sub in subscriptions where selected == nil || sub.address == selection {
+            for item in sub.feed.items where !unread || !sub.read.contains(item.id) {
+                articles.append((sub, item))
+            }
         }
+        articles.sort { $0.1.date > $1.1.date }
+        offset = min(offset, max(0, articles.count - 1) / Self.size * Self.size)
+        let rows = articles.dropFirst(offset).prefix(Self.size).map { sub, item in
+            let date = Date(timeIntervalSince1970: Double(item.date))
+            return RSSPage.Row(address: sub.address, id: item.id, source: sub.feed.title, title: item.title,
+                link: item.link, text: item.text, date: item.date == 0 ? "" : date.formatted(),
+                read: sub.read.contains(item.id))
+        }
+        return RSSPage(addresses: subscriptions.map(\.address),
+            feeds: subscriptions.map { $0.feed.title + (failures.contains($0.address) ? " (update failed)" : "") },
+            selection: selected?.address, selected: selected?.feed.title ?? "", selectedIndex: index ?? -1,
+            unread: unread, previous: offset > 0,
+            next: offset + rows.count < articles.count, failed: store.readError != nil, refreshing: refreshing, rows: rows)
     }
 }
 
 extension Application {
-    var feedRefresh: FeedRefresh {
-        get { FeedRefresh(rawValue: defaults.integer(forKey: "FeedRefresh")) ?? .manual }
-        set {
-            defaults.set(newValue.rawValue, forKey: "FeedRefresh")
-            if newValue == .manual && automaticFeedRefresh {
-                automaticFeedRefresh = false
-                feedEngine?.stopLoading()
-            }
-            refreshSettings()
-        }
-    }
-
-    var nextFeedRefresh: Date? {
-        guard let interval = feedRefresh.interval else { return nil }
-        let last = defaults.object(forKey: "LastFeedRefresh") as? Date ?? .distantPast
-        return last.addingTimeInterval(interval)
-    }
-
     func feedsChanged() {
         for tab in browsers {
             tab.updateFavourite()
             tab.refreshRSS()
         }
-        if feeds.subscriptions.isEmpty {
-            feedEngine?.close()
-            feedEngine = nil
-        }
     }
 
     func changeSubscription(_ address: String, feed: Feed?, in browser: Browser) {
         do {
-            try feeds.change { list in
-                if let index = list.firstIndex(where: { $0.address == address }) {
-                    list.remove(at: index)
-                } else if let feed {
-                    list.insert(Subscription(address: address, feed: feed), at: 0)
-                }
-            }
-            feeds.failures.remove(address)
-            feedsChanged()
+            try feeds.toggle(address, feed: feed)
             if feed != nil {
-                browser.showResult(feeds.contains(address) ? "Subscribed to feed" : "Unsubscribed from feed",
+                browser.showResult(feeds.store.contains(address) ? "Subscribed to feed" : "Unsubscribed from feed",
                                    "Type !rss to read your feeds.", temporary: true)
             }
         } catch { browser.showResult("Couldn’t save feeds", error.localizedDescription) }
-    }
-
-    func refreshFeedsIfDue() {
-        if let nextFeedRefresh, Date() >= nextFeedRefresh { refreshFeeds(automatic: true) }
-    }
-
-    // A separate, cookie-free engine keeps HTTP validators between checks.
-    // Use follow so imported addresses go through the public link checks.
-    func refreshFeeds(automatic: Bool = false) {
-        guard !feeds.refreshing, !feeds.subscriptions.isEmpty else { return }
-        defaults.set(Date(), forKey: "LastFeedRefresh")
-        automaticFeedRefresh = automatic
-        feeds.refreshing = true
-        let engine = feedEngine ?? makeEngine()
-        feedEngine = engine
-        let addresses = feeds.subscriptions.map(\.address)
-        feedsChanged()
-        Task {
-            defer {
-                automaticFeedRefresh = false
-                feeds.refreshing = false
-                feedsChanged()
-            }
-            var updates: [String: Feed] = [:]
-            for address in addresses where feeds.contains(address) {
-                if automatic && !automaticFeedRefresh { break }
-                let request = Request(native: true, cookies: false, userAgent: userAgentOverride, denyRules: denyRules,
-                                      disableJavaScript: true, type: "rss", url: address, width: 0, scale: 1)
-                if case .feed(let feed) = try? await engine.load(request) {
-                    updates[address] = feed
-                    feeds.failures.remove(address)
-                } else if !automatic || automaticFeedRefresh {
-                    feeds.failures.insert(address)
-                }
-            }
-            do {
-                try feeds.change { list in
-                    for i in list.indices {
-                        if let feed = updates[list[i].address] { list[i].merge(feed) }
-                    }
-                }
-            } catch { currentBrowser?.showResult("Couldn’t update feeds", error.localizedDescription) }
-        }
     }
 }
 
@@ -112,7 +70,9 @@ extension Browser {
     }
 
     func rssPage() -> RSSPage? {
-        owner?.feeds.page(selection: elsePages.rssSelection, unread: elsePages.rssUnread, offset: &elsePages.rssOffset)
+        guard let reader = owner?.feeds else { return nil }
+        return RSSPage.make(store: reader.store, failures: reader.failures, refreshing: reader.refreshing,
+                            selection: elsePages.rssSelection, unread: elsePages.rssUnread, offset: &elsePages.rssOffset)
     }
 
     func chooseFeed(_ index: Int) {
@@ -128,10 +88,10 @@ extension Browser {
         do {
             switch name {
             case "filter": elsePages.rssUnread.toggle()
-            case "previous" where state.previous: elsePages.rssOffset = max(0, elsePages.rssOffset - FeedStore.size)
-            case "next" where state.next: elsePages.rssOffset += FeedStore.size
+            case "previous" where state.previous: elsePages.rssOffset = max(0, elsePages.rssOffset - RSSPage.size)
+            case "next" where state.next: elsePages.rssOffset += RSSPage.size
             case "refresh":
-                owner.refreshFeeds()
+                owner.feeds.refresh()
                 return
             case "open":
                 if let address = state.selection { follow(address) }
@@ -143,20 +103,20 @@ extension Browser {
                 let panel = NSOpenPanel()
                 panel.title = "Import RSS subscriptions"
                 guard panel.runModal() == .OK, let url = panel.url else { return }
-                try owner.feeds.importOPML(Data(contentsOf: url))
-                owner.refreshFeedsIfDue()
+                try owner.feeds.store.importOPML(Data(contentsOf: url))
+                owner.feeds.refreshIfDue()
                 owner.feedsChanged()
                 return
             case "export":
                 let file = Download(id: 0, suggestion: "Else Feeds.opml")
-                file.append(owner.feeds.opml())
+                file.append(owner.feeds.store.opml())
                 showResult("Exported subscriptions to Downloads", try file.finish().lastPathComponent)
                 return
             default:
                 guard name.hasPrefix("read-"), let index = Int(name.dropFirst(5)),
                       state.rows.indices.contains(index) else { return }
                 let row = state.rows[index]
-                try owner.feeds.change { list in
+                try owner.feeds.store.change { list in
                     guard let i = list.firstIndex(where: { $0.address == row.address }) else { return }
                     if row.read { list[i].read.remove(row.id) }
                     else { list[i].read.insert(row.id) }

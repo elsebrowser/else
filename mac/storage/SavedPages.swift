@@ -148,8 +148,8 @@ extension Application: NSMenuDelegate {
     func clearData(_ command: String, label: String) {
         if command == "clearData" { libraryTotals.clear() }
         if command != "clearCookies" {
-            feedEngine?.close()
-            feedEngine = nil
+            feeds.close()
+            feedsChanged()
         }
         if command == "clearData" || command == "clearCookies" {
             do { try cookieStore.clear() }

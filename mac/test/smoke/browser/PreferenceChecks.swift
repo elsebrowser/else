@@ -80,7 +80,7 @@ extension Smoke {
         precondition(feedSchedule.itemTitles == ["Manual", "Hourly", "Daily", "Weekly"] && feedSchedule.indexOfSelectedItem == 0)
         feedSchedule.selectItem(at: 2)
         feedSchedule.sendAction(feedSchedule.action, to: feedSchedule.target)
-        precondition(settingsApp.feedRefresh == .daily)
+        precondition(settingsApp.feeds.schedule == .daily)
         let restore = try await control("restore")
         precondition(!restore.isEnabled)
         let history = try await control("rememberHistory")

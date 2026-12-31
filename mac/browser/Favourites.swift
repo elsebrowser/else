@@ -6,7 +6,7 @@ extension Browser {
     }
 
     var isSaved: Bool {
-        document.feed != nil ? owner?.feeds.contains(displayedURL) == true : owner?.bookmarks.contains(displayedURL) == true
+        document.feed != nil ? owner?.feeds.store.contains(displayedURL) == true : owner?.bookmarks.contains(displayedURL) == true
     }
 
     var favouriteAction: String {

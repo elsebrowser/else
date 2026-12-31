@@ -3,9 +3,7 @@ import UserNotifications
 
 @MainActor
 final class Application: NSObject, NSApplicationDelegate {
-    let feeds: FeedStore
-    var feedEngine: Engine?
-    var automaticFeedRefresh = false
+    let feeds: FeedReader
     let bookmarks: SavedPages
     let history: SavedPages
     let sessions: BrowserSessions
@@ -53,13 +51,14 @@ final class Application: NSObject, NSApplicationDelegate {
         self.defaults = defaults
         let totals = LibraryTotals(defaults)
         libraryTotals = totals
-        feeds = FeedStore(directory: directory)
         bookmarks = SavedPages("Bookmarks", directory: directory)
         history = SavedPages("History", directory: directory)
         sessions = BrowserSessions(directory: directory.appendingPathComponent("Sessions"), defaults: defaults)
         self.cookieStore = cookieStore
         self.makeEngine = makeEngine ?? { Application.defaultEngine(cookieStore, totals: totals) }
+        feeds = FeedReader(directory: directory, defaults: defaults, makeEngine: self.makeEngine)
         super.init()
+        feeds.app = self
         sessions.app = self
     }
 
@@ -132,11 +131,11 @@ final class Application: NSObject, NSApplicationDelegate {
         idleCheck.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 self?.unloadTabs()
-                self?.refreshFeedsIfDue()
+                self?.feeds.refreshIfDue()
             }
         }
         idleCheck.resume()
-        refreshFeedsIfDue()
+        feeds.refreshIfDue()
         installMenus()
         NSWindow.allowsAutomaticWindowTabbing = false
         if !sessions.launch() { newWindow(self) }
@@ -196,7 +195,7 @@ final class Application: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         sessions.finish()
-        feedEngine?.close()
+        feeds.close()
         for browser in browsers { browser.engine.close() }
     }
 }
