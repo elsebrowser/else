@@ -68,6 +68,66 @@ button.onclick = () => {
 	})
 }
 
+func TestLiveFrameAfterSlowTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root, err := html.Parse(strings.NewReader("<p>start</p>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts := protocol.Inline([]string{`
+const p = document.querySelector("p");
+setTimeout(() => {
+    p.textContent += " timer";
+    requestAnimationFrame(() => p.textContent += " frame");
+    console.log("work");
+}, 1000);
+setTimeout(() => p.textContent += " next", 1000);`})
+		s, err := StartParallel(t.Context(), scripts, root, protocol.Window{Live: true},
+			func(err error) { t.Error(err) }, func(protocol.Note) { time.Sleep(time.Second) }, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		p := selector.QueryAll(root, "p")[0]
+		for i, want := range []string{"start timer", "start timer frame", "start timer frame next"} {
+			turn, err := s.Turn(t.Context(), protocol.Event{Tick: true, Target: -1}, nil)
+			if s.FramePending() != (i == 0) {
+				t.Fatalf("turn %d: frame pending %v", i, s.FramePending())
+			}
+			if err != nil || p.FirstChild.Data != want || i < 2 && turn.Wake <= 0 {
+				t.Fatalf("turn %d: got %q, want %q, wake %v, error %v", i, p.FirstChild.Data, want, turn.Wake, err)
+			}
+		}
+	})
+}
+
+func TestLiveImageLoadSharesTimerSlice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root, err := html.Parse(strings.NewReader(`<img src="a.png"><p>start</p>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts := protocol.Inline([]string{`
+const p = document.querySelector("p");
+document.querySelector("img").onload = () => {
+    p.textContent = "loaded";
+    console.log("work");
+};
+setTimeout(() => p.textContent = "timer", 1000);`})
+		s, err := StartParallel(t.Context(), scripts, root, protocol.Window{Live: true, URL: "https://example.com/"},
+			func(err error) { t.Error(err) }, func(protocol.Note) { time.Sleep(time.Second) }, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Second)
+		event := protocol.Event{Target: -1, Images: map[string]image.Point{"a.png": {X: 20, Y: 30}}}
+		turn, err := s.Turn(t.Context(), event, nil)
+		if got := selector.QueryAll(root, "p")[0].FirstChild.Data; err != nil || got != "loaded" || !s.FramePending() || turn.Wake <= 0 {
+			t.Fatalf("image turn: got %q, wake %v, error %v", got, turn.Wake, err)
+		}
+	})
+}
+
 func TestSlowFirstPaint(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, live := range []bool{false, true} {

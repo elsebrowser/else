@@ -161,7 +161,11 @@ func main() {
 			report(err)
 			os.Exit(1)
 		}
-		nodes, changes = advance(page, &baseline)
+		if page.FramePending() {
+			changes = protocol.Tree{{Count: len(nodes)}}
+		} else {
+			nodes, changes = advance(page, &baseline)
+		}
 		turn.Over = -1
 		if over := page.Hovered(); over != nil {
 			turn.Over = slices.Index(nodes, over)

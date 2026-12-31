@@ -22,6 +22,7 @@ import (
 // it is shown from copies.
 type Session struct {
 	cookieAttempted bool
+	frameDue        bool
 
 	vm         ekuma.VM
 	parentLink *frameLink
@@ -112,6 +113,10 @@ func (s *Session) settle(ctx context.Context) error {
 	return s.workers.page.tell(ctx, "frames.js", "host.keepFrames()")
 }
 
+// FramePending reports whether the renderer should keep the last snapshot
+// until the next turn finishes this frame.
+func (s *Session) FramePending() bool { return s.frameDue }
+
 // Page is a copy of the document as it is to be laid out, with the scripts'
 // node for each of its own.
 func (s *Session) Page(ctx context.Context) (*html.Node, map[*html.Node]*html.Node, error) {
@@ -138,8 +143,10 @@ func (s *Session) Turn(ctx context.Context, event protocol.Event, target *html.N
 			s.timers.until = until
 		}
 	}
-	s.timers.slice = time.Now().Add(turnSlice)
-	if event.CookieCheck && !event.Clicked && !event.Pressed && len(event.Keys) == 0 && len(event.Uses) == 0 {
+	started := time.Now()
+	s.timers.slice = started.Add(turnSlice)
+	input := event.Clicked || event.Pressed || len(event.Keys) != 0 || len(event.Uses) != 0
+	if event.CookieCheck && !input {
 		if err := s.checkConsent(ctx, &turn); err != nil {
 			return turn, err
 		}
@@ -170,7 +177,7 @@ func (s *Session) Turn(ctx context.Context, event protocol.Event, target *html.N
 		}
 	}
 	if s.timers.late(lateSlice) {
-		s.timers.slice = time.Now().Add(lateSlice)
+		s.timers.slice = started.Add(lateSlice)
 		s.timers.prolong(eventLife, lateLife)
 	}
 	if !event.Tick {
@@ -254,12 +261,25 @@ func (s *Session) Turn(ctx context.Context, event protocol.Event, target *html.N
 			return turn, err
 		}
 	}
-	if err := s.timers.run(ctx, &s.fetches, s.fetch, s.report, s.workerThrew); err != nil {
-		return turn, err
+	if !s.frameDue {
+		if err := s.timers.run(ctx, &s.fetches, s.fetch, s.report, s.workerThrew); err != nil {
+			return turn, err
+		}
 	}
 	framesWake, err := s.runFrames(ctx, event, &turn)
 	if err != nil {
 		return turn, err
+	}
+	// An automatic turn can spend its slice on loaded images or a single
+	// timer. Leave the viewport callbacks and their snapshot together for
+	// the next turn, ahead of any other overdue timers.
+	if !s.frameDue && d.window.Live && s.parentLink == nil && !input &&
+		(event.Tick || len(event.Images) > 0) && time.Now().After(s.timers.slice) {
+		if wake := s.timers.wake(true); wake > 0 {
+			s.frameDue = true
+			turn.Wake = wake.Seconds()
+			return turn, nil
+		}
 	}
 	d.frames = false
 	for _, call := range []string{"host.deliverSlots()", "host.prepareFrame()", "host.deliverFrame()", "host.deliverResize()", "host.deliverIntersections()"} {
@@ -270,7 +290,11 @@ func (s *Session) Turn(ctx context.Context, event protocol.Event, target *html.N
 	if err := s.modules.inserted(ctx, d, s.report, false); err != nil {
 		return turn, err
 	}
-	if err := s.animate(ctx); err != nil {
+	if s.frameDue {
+		// Animation processing also drains timers. Give it a fresh turn.
+		s.frameDue = false
+		d.frames = true
+	} else if err := s.animate(ctx); err != nil {
 		return turn, err
 	}
 	turn.Wake = s.timers.wake(d.frames).Seconds()
