@@ -1,6 +1,6 @@
 # Else Browser release history
 
-## 0.1.0 (alpha)
+## 0.1.0 (alpha) — 2027-01-01
 
 Else is an independent, open-source browser for macOS with a rendering engine written in Go. Try it on public pages first. Some sites still render incorrectly or fail to load, and we recommend avoiding sensitive accounts and banking during the alpha.
 
