@@ -33,7 +33,7 @@ xcrun notarytool history --keychain-profile "$profile" >/dev/null
 
 mkdir -p tmp bin/release
 stage=$(mktemp -d tmp/release.XXXXXXXX)
-trap 'rm -rf "$stage"' EXIT
+trap 'rm -rf "$stage" || echo "Could not fully clean $stage" >&2' EXIT
 app=$stage/Else.app
 plist=$app/Contents/Info.plist
 make candidate-mac APP="$app" SMOKE=0

@@ -300,7 +300,13 @@ sign-release-mac: override MAC_IDENTITY = $(RELEASE_IDENTITY)
 sign-release-mac: override MAC_TIMESTAMP = --timestamp
 sign-release-mac: override BUG_REPORTS =
 sign-release-mac: override ACTIVITY_LOG = 0
-sign-release-mac: check-release-path check-mac-identity
+sign-release-mac: check-release-path check-release-identity
+.PHONY: check-release-identity
+check-release-identity:
+ifeq ($(filter-out -,$(RELEASE_IDENTITY)),)
+	$(error Set RELEASE_IDENTITY to the Developer ID Application certificate hash)
+endif
+
 mac sign-release-mac:
 	$(sign_workers)
 	$(MAC_CODESIGN) $(MEDIA_SIGN) --identifier com.elsebrowser.Else.media $(MEDIA_BUNDLE)/Contents/Helpers/else-media
