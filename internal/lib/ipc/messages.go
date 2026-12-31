@@ -157,13 +157,14 @@ type Scroller struct {
 
 // Motion is how a frame differs from the one before.
 type Motion struct {
-	CookieOutcome string            `json:"cookieOutcome,omitempty"`
-	OpenTab       string            `json:"openTab,omitempty"`
-	Changed       []image.Rectangle `json:"changed,omitempty"` // areas of the document
-	Fixed         []image.Rectangle `json:"fixed,omitempty"`   // and of the layer in front
-	Wake          *float64          `json:"wake,omitempty"`    // when the page next looks different, if it does
-	Pointer       bool              `json:"pointer,omitempty"` // it changes with the pointer
-	Moved         bool              `json:"moved,omitempty"`   // links or text are not where the last layout had them
+	TransitionsOnly bool              `json:"transitionsOnly,omitempty"`
+	CookieOutcome   string            `json:"cookieOutcome,omitempty"`
+	OpenTab         string            `json:"openTab,omitempty"`
+	Changed         []image.Rectangle `json:"changed,omitempty"` // areas of the document
+	Fixed           []image.Rectangle `json:"fixed,omitempty"`   // and of the layer in front
+	Wake            *float64          `json:"wake,omitempty"`    // when the page next looks different, if it does
+	Pointer         bool              `json:"pointer,omitempty"` // it changes with the pointer
+	Moved           bool              `json:"moved,omitempty"`   // links or text are not where the last layout had them
 	// Relayout says that the page needs a new layout, as its size or its
 	// layers are different. The frame before stays as it was.
 	Relayout bool `json:"relayout,omitempty"`

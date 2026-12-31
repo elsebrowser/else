@@ -10,6 +10,8 @@ import (
 	"github.com/elsebrowser/else/internal/render/layout"
 	"github.com/elsebrowser/else/internal/render/paint"
 	"github.com/elsebrowser/else/internal/render/raster"
+
+	"golang.org/x/net/html"
 )
 
 // clock follows the page that is shown while it moves.
@@ -18,6 +20,37 @@ type clock struct {
 	start    float64 // of the page, in the reader's time
 	moved    bool    // links or text are not where the last layout reply had them
 	outgrown bool    // the page needs a new layout, as its size or layers differ
+}
+
+// A cached document starts a new visit with no :hover or :active state.
+// Restyle only the affected nodes, even if the last frame was waiting
+// for a size change. Never reuse pixels from a different pointer state.
+func (e *engine) resetPointer() error {
+	p := e.prepared
+	if e.list == nil || !p.Points() {
+		return nil
+	}
+	changes := p.Point(e.list, layout.Pointer{Away: true})
+	// A transition may still be fading out after the pointer left.
+	p.Motion.VisitTransitions(func(node *html.Node, _ string) {
+		changes = append(changes, style.Restyle{Node: node})
+	})
+	if len(changes) == 0 {
+		return nil
+	}
+	still := p.Motion.Still
+	p.Motion.Still = true
+	list, err := p.Advance(p.Motion.Now, changes, e.list.Bounds.Dx(), e.fixedHeight, e.list.Zoom)
+	p.Motion.Still = still
+	if err != nil {
+		return err
+	}
+	if list != nil {
+		e.list, e.nodes, e.clock = list, nil, clock{}
+		e.layoutID++
+		e.painter.Close()
+	}
+	return nil
 }
 
 // moveOn answers a request for the page at a later time, or with the pointer
@@ -85,6 +118,7 @@ func (e *engine) moveOn(r request) (event, error) {
 	}
 	if !math.IsInf(wake, 0) {
 		reply.Motion.Wake = &wake
+		reply.Motion.TransitionsOnly = e.live == nil && p.Points() && p.Motion.TransitionsOnly()
 	}
 	reply.Motion.Pointer = p.Points()
 	if list != nil {

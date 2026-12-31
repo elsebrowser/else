@@ -1,8 +1,7 @@
 package ipc
 
-// View identifies the settings used to build a static page. History
-// traversal can adapt a live page, but a new visit starts at the top with
-// the original viewport and no interaction state.
+// View identifies the settings used to build a static page. Scroll offsets
+// and pixel-only updates are applied by the renderer on each request.
 type View struct {
 	Width, Height, Scale           int
 	Zoom                           float64
@@ -14,7 +13,7 @@ type View struct {
 }
 
 func (r Request) View() View {
-	if !r.Native || r.Format != "" || r.Submission != nil || r.Top != 0 || len(r.Scrolled) != 0 || r.PixelsOnly {
+	if !r.Native || r.Format != "" || r.Submission != nil {
 		return View{}
 	}
 	return View{

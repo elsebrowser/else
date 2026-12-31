@@ -417,6 +417,12 @@ func renderDocument(p rendererpipe.Pipe) error {
 			// Reused renderers report only the work done for this navigation.
 			if serial > 1 && e.generation != r.Generation {
 				e.timing = timing{}
+				// History traversal supplies Initial=false and keeps its visit state.
+				if r.Initial && e.live == nil {
+					if err := e.resetPointer(); err != nil {
+						return err
+					}
+				}
 			}
 			e.generation, e.shown = r.Generation, r
 			if m.URL != "" {

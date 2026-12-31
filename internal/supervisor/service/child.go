@@ -281,12 +281,13 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		c.scriptRestrictions = r.ScriptRestrictions
 		c.disableJavaScript = r.DisableJavaScript
 	} else if r.Type == "layout" || r.Type == "load" {
-		view := r
-		// A history scroll offset alone leaves a static layout reusable.
-		if r.Type == "layout" && (r.Action == "back" || r.Action == "forward") {
-			view.Top = 0
+		view := r.View()
+		// In-page viewport updates omit the navigation cookie policy.
+		// A new visit still has to match the original policy at lookup.
+		if !r.Initial {
+			view.Cookies = c.view.Cookies
 		}
-		if view.View() != c.view {
+		if view != c.view {
 			c.invalidateView("view changed")
 		}
 	}
@@ -474,8 +475,6 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 				c.invalidateView("video previews")
 			case reply.Note != "":
 				c.invalidateView("renderer warning")
-			case h.ScrollDependent && r.Top != 0:
-				c.invalidateView("scroll position changed")
 			}
 			switch h.Type {
 			case "layout":
@@ -496,12 +495,12 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 					c.fixed = image.Rect(0, 0, r.Width, r.Viewport)
 				}
 			case "frame":
-				// The app polls even static pages once after display. A no-op
-				// frame does not invalidate the initial layout.
-				if h.LayoutID != c.layout || h.Motion.Relayout || h.Motion.Wake != nil || h.Motion.Moved ||
-					len(h.Motion.Changed)+len(h.Motion.Fixed) > 0 || len(r.Uses) > 0 ||
-					r.Pointer != nil && (r.Pointer.Clicked || r.Pointer.Pressed) {
-					c.invalidateView("page interaction or motion")
+				// Pointer styling is reversible. A paint or geometry revision
+				// does not by itself change the underlying document.
+				if h.Motion.Wake != nil && !h.Motion.TransitionsOnly {
+					c.invalidateView("animation")
+				} else if len(r.Uses) > 0 || r.Pointer != nil && r.Pointer.Clicked {
+					c.invalidateView("control interaction or click")
 				}
 				// A renderer cannot request arbitrary navigation or manufacture a click.
 				if dest := h.Motion.OpenTab; dest != "" && (r.Pointer == nil || !r.Pointer.Clicked || !weburl.AllowedTab(dest)) {

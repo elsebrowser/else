@@ -117,6 +117,19 @@ func (m *Motion) Commit() { m.commit(true) }
 
 // Wake returns when the page next looks different if nothing else changes it,
 // which is infinite for a page at rest.
+// TransitionsOnly distinguishes reversible style changes from animations
+// running on the document's timeline.
+func (m *Motion) TransitionsOnly() bool {
+	active := false
+	for _, s := range m.last {
+		if len(s.animations) != 0 {
+			return false
+		}
+		active = active || len(s.transitions) > 0
+	}
+	return active
+}
+
 func (m *Motion) Wake() float64 {
 	wake := math.Inf(1)
 	for _, s := range m.last {

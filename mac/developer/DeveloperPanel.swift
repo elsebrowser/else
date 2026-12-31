@@ -101,12 +101,16 @@ final class DeveloperPanel: NSView {
         performance.spacing = 10
         severe.textColor = .systemRed
         warning.textColor = .systemOrange
-        for field in [severe, warning, reloadLayout] {
+        for field in [severe, warning] {
             field.font = .systemFont(ofSize: 12, weight: .semibold)
             field.isHidden = true
             performance.addArrangedSubview(field)
             field.widthAnchor.constraint(equalTo: performance.widthAnchor).isActive = true
         }
+        reloadLayout.font = .systemFont(ofSize: 12)
+        reloadLayout.isHidden = true
+        render.stack.addArrangedSubview(reloadLayout)
+        reloadLayout.widthAnchor.constraint(equalTo: render.stack.widthAnchor).isActive = true
         for columns in [[page, document, render], [delivery, app, helper], [cache, displayFrames, memory, painters]] {
             let row = NSStackView(views: columns.map(\.stack))
             row.distribution = .fillEqually

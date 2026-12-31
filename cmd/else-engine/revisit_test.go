@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/elsebrowser/else/internal/lib/content"
+	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/supervisor/service"
 )
 
@@ -389,5 +391,97 @@ func TestSharedLayoutCache(t *testing.T) {
 	}
 	if hits.Load() != 6 {
 		t.Fatalf("got %d document requests, want 6", hits.Load())
+	}
+}
+
+// A changed frame or viewport origin isn't a new document. Reload should
+// start at the original position and never display a previous hover state.
+func TestReloadAfterViewportUpdates(t *testing.T) {
+	for _, mode := range []string{"scroll", "fixed", "pointer", "hover", "press", "hover-size", "transition", "fade-out", "click"} {
+		t.Run(mode, func(t *testing.T) {
+			css := ""
+			switch mode {
+			case "fixed":
+				css = "body{background:linear-gradient(red,blue) fixed}"
+			case "hover", "press", "click":
+				css = "div:hover{background:blue} div:active{background:lime}"
+			case "transition", "fade-out":
+				css = "div{transition:background-color 1s linear}div:hover{background-color:blue}"
+			case "hover-size":
+				css = "div:hover{height:1500px;background:blue}"
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				fmt.Fprintf(w, "<!doctype html><style>body{margin:0}div{height:900px;background:red}%s</style><div></div>", css)
+			}))
+			defer srv.Close()
+			tab := newTab(t)
+			r := request{Type: "layout", RequestID: 1, Action: "load", URL: srv.URL, Native: true, Initial: true, Cookies: true, DisableJavaScript: true, Width: 480, Viewport: 300, Generation: 1, Motion: true, FixedLayers: true, Scale: 1}
+			first, err := tab.layoutReply(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pixels := func(id int64) []byte {
+				_, data, err := tab.render(request{Type: "tile", RequestID: 2, LayoutID: id, TileSize: 512, Scale: 1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return data
+			}
+			initial := pixels(first.LayoutID)
+			scroll := r
+			scroll.RequestID, scroll.Initial, scroll.Cookies, scroll.PixelsOnly, scroll.Top = 3, false, false, true, 1
+			next, err := tab.layoutReply(scroll)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "fixed" && (!next.ScrollDependent || next.LayoutID == first.LayoutID) {
+				t.Fatal("did not exercise scroll-dependent layout")
+			}
+			if mode != "scroll" && mode != "fixed" {
+				h, _, err := tab.render(request{Type: "frame", RequestID: 4, LayoutID: next.LayoutID, Generation: 1, Scale: 1, Time: 1, Top: 1, Pointer: &ipc.Pointer{Page: image.Pt(10, 11), Fixed: image.Pt(10, 10), Pressed: mode == "press", Clicked: mode == "click"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "transition" || mode == "fade-out" {
+					if h.Motion.Wake == nil {
+						t.Fatal("transition did not start")
+					}
+					h, _, err = tab.render(request{Type: "frame", RequestID: 6, LayoutID: h.LayoutID, Generation: 1, Scale: 1, Time: 1.5, Pointer: &ipc.Pointer{Page: image.Pt(10, 11), Fixed: image.Pt(10, 10)}})
+					if err != nil || bytes.Equal(initial, pixels(h.LayoutID)) {
+						t.Fatal("transition did not progress", err)
+					}
+					if mode == "fade-out" {
+						h, _, err = tab.render(request{Type: "frame", RequestID: 7, LayoutID: h.LayoutID, Generation: 1, Scale: 1, Time: 1.51})
+						if err != nil || h.Motion.Wake == nil {
+							t.Fatal("missing fade out", err)
+						}
+					}
+				} else if mode == "hover-size" {
+					if !h.Motion.Relayout {
+						t.Fatal("expected a layout change")
+					}
+				} else if mode != "pointer" && bytes.Equal(initial, pixels(h.LayoutID)) {
+					t.Fatal("hover did not change the picture")
+				}
+			}
+			r.RequestID, r.Generation, r.Action, r.PreviousTop = 5, 2, "reload", 1
+			got, err := tab.layoutReply(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "click" {
+				if got.ReloadLayout == "hit" {
+					t.Fatal("reused a click")
+				}
+				return
+			}
+			if got.ReloadLayout != "hit" || got.Timing.Parse != 0 || got.Timing.Prepare != 0 || got.Timing.Layout != 0 || got.Target != 0 || got.DocumentHeight != first.DocumentHeight {
+				t.Fatalf("%s, timings %+v, top %d height %d", got.ReloadLayout, got.Timing, got.Target, got.DocumentHeight)
+			}
+			if !bytes.Equal(initial, pixels(got.LayoutID)) {
+				t.Fatal("reload retained pointer or scroll styling")
+			}
+		})
 	}
 }
