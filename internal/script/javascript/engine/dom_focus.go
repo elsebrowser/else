@@ -89,6 +89,29 @@ func (d *dom) setChain(n *html.Node, marks ...string) []*html.Node {
 	return chain
 }
 
+// A stationary pointer can pass over many elements as the page scrolls.
+// Keep styles lazy if moving the hover mark changes no selector matches.
+func (d *dom) unchangedHover(n *html.Node) bool {
+	if len(d.framed) != 0 || d.view() != d.nodes[1] {
+		return false
+	}
+	if d.cascade == nil {
+		sheets, err := d.sheets()
+		if err != nil {
+			return false
+		}
+		d.compile(sheets)
+	}
+	from, to := d.chain(d.hovered), d.chain(n)
+	if len(d.cascade.Marked(state.HoverMark, from, to)) != 0 {
+		// Restore the old state before capturing the transition baseline.
+		d.cascade.Marked(state.HoverMark, to, from)
+		return false
+	}
+	d.hovered = n
+	return true
+}
+
 // point moves the mark of the pointer. It has only the elements that rules treat
 // differently for it styled again, if the rest of the page is up to date.
 func (d *dom) point(n *html.Node, key string) {

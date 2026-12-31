@@ -54,6 +54,7 @@ type dom struct {
 	scrollPositions, lastPositions, nextPositions map[*html.Node]positionChoice
 
 	pendingPositionFrame bool // a rendered frame still needs its first layout
+	viewportOffsetValid  bool // the renderer supplied the page offset and geometry is still valid
 	scrolling            bool
 	topLayerOrder        int
 
@@ -199,7 +200,13 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 		return nil, errors.New("invalid node")
 	}
 	op, key := args[0].String(), args[2].String()
+	if op == "pointer" && args[3].String() == "clear" {
+		n = nil
+	}
 	if d.pendingStyle {
+		if op == "pointer" && key == "hover" && d.unchangedHover(n) {
+			return nil, nil
+		}
 		switch op {
 		case "set", "removeAttr", "setText", "setHTML", "remove", "insert", "editSheet", "sheets", "shadow", "attachDeclared", "focus", "flag", "value", "pointer":
 			d.pendingStyle = false
@@ -452,12 +459,17 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 		return nil, d.paintHighlights(key)
 	case "selection":
 		return nil, d.selection(n, key, args[3].String())
-	case "scroll":
+	case "viewportOffsetValid":
+		return d.viewportOffsetValid, nil
+	case "scroll", "viewportScroll":
 		from := slices.Clone(n.Attr)
 		mark(n, state.ScrollMark, key+" "+args[3].String(), true)
 		if f := d.framed[d.root(n)]; f != nil {
 			d = f.dom
 		}
+		// The renderer already constrained the vertical offset. Only trust
+		// it until an edit invalidates geometry or a script scrolls again.
+		defer func() { d.viewportOffsetValid = op == "viewportScroll" && key == "0" }()
 		d.marked = true
 		if shown := d.shown(n); shown != nil && shown != n {
 			mark(shown, state.ScrollMark, key+" "+args[3].String(), true)
@@ -497,9 +509,6 @@ func (d *dom) call(_ context.Context, _ ekuma.Value, args []ekuma.Value) (any, e
 		return d.within(n).resnap(d.node(args[2]), d.node(args[3]))
 	case "pointer":
 		// The input driver's pointer is over an element, or presses it.
-		if args[3].String() == "clear" {
-			n = nil
-		}
 		if key == "active" {
 			d.point(n, state.ActiveMark)
 		} else {

@@ -1438,7 +1438,10 @@ func (d *dom) sizes(n *html.Node, enough bool) (map[*html.Node]layout.Geometry, 
 }
 
 // unplace drops where everything is.
-func (d *dom) unplace() { d.boxes, d.sized, d.scrollPositions, d.scrolling = nil, nil, nil, false }
+func (d *dom) unplace() {
+	d.viewportOffsetValid = false
+	d.boxes, d.sized, d.scrollPositions, d.scrolling = nil, nil, nil, false
+}
 
 // shifts is whether two styles of an element differ only in where it is drawn
 // and how opaque it is, so that every box keeps its size.

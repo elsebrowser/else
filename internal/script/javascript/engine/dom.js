@@ -2499,7 +2499,7 @@
             const page = document.documentElement;
             if (!page) return;
             offsets.set(page, {left: scrolledTo(page).left, top});
-            call("scroll", handles.get(page), String(Math.round(scrolledTo(page).left)), String(top));
+            call("viewportScroll", handles.get(page), String(Math.round(scrolledTo(page).left)), String(top));
             host.deliverScrolled();
         };
         // Scripts hear of their own scrolling of the page after it too.

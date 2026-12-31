@@ -514,7 +514,7 @@
         // A final event handler can shrink the document without another
         // rendering opportunity to clamp the saved viewport offset.
         const page = document.documentElement, at = offsets.get(page);
-        if (at && (at.left || at.top)) {
+        if (at && (at.left || at.top) && !call("viewportOffsetValid", handles.get(page), "", "")) {
             const left = scrollOffset(page,at.left,true), top = scrollOffset(page,at.top,false);
             if (left !== at.left || top !== at.top) {
                 Object.assign(at,{left,top});

@@ -951,3 +951,66 @@ func TestDeferredLoadStyles(t *testing.T) {
 		t.Fatal(markup(t, root))
 	}
 }
+
+// A native scroll already fits the rendered page. Only measure the range
+// again if scripts change the page while handling the event.
+func TestViewportScrollRange(t *testing.T) {
+	for _, shrink := range []bool{false, true} {
+		s, _ := startSession(t, `<!doctype html><body style="height:5000px">`, `
+window.addEventListener("scroll", () => {
+	window.heard = window.scrollY;
+	if (window.shrink) document.body.style.height = "1px";
+});`)
+		if shrink {
+			if err := evaluate(t.Context(), &s.vm, "setup.js", "window.shrink = true"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.Turn(t.Context(), protocol.Event{Top: 1700, Target: -1}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Page(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := evaluate(t.Context(), &s.vm, "check.js", `
+if (window.heard !== 1700 || window.scrollY !== (window.shrink ? 0 : 1700))
+    throw Error("scroll handler saw " + window.heard + ", final offset " + window.scrollY);`); err != nil {
+			t.Fatal(err)
+		}
+		if !shrink && (s.dom.boxes != nil || s.dom.styles != nil) {
+			t.Fatal("native scrolling computed document styles or layout")
+		}
+	}
+}
+
+func TestScrollHoverStyles(t *testing.T) {
+	s, root := startSession(t, `<!doctype html><style>
+p {width:100px;transition:width 100s linear -50s}
+p:hover {width:300px}
+</style><body style="height:5000px"><div>plain</div><p>hover</p>`, `
+document.addEventListener("mouseover", e=>{window.target=e.target.localName})
+`)
+	for i, tag := range []string{"div", "p"} {
+		target := selector.QueryAll(root, tag)[0]
+		if _, err := s.Turn(t.Context(), protocol.Event{Top: 100 + i}, target); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Page(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if s.Hovered() != target {
+			t.Fatal("wrong hovered node")
+		}
+		if err := evaluate(t.Context(), &s.vm, "check.js", `if (window.target !== "`+tag+`" || !document.querySelector("`+tag+`:hover")) throw Error("lost hover")`); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && (s.dom.styles != nil || s.dom.boxes != nil) {
+			t.Fatal("unmatched hover computed layout")
+		}
+	}
+	if err := evaluate(t.Context(), &s.vm, "check.js", `
+const width = getComputedStyle(document.querySelector("p")).width;
+if (width !== "200px") throw Error("transition width " + width)`); err != nil {
+		t.Fatal(err)
+	}
+}
