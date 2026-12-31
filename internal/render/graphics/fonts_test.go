@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"image"
 	"image/color"
+	"image/png"
 	"io"
 	"math"
 	"net/http"
@@ -77,6 +79,60 @@ func TestPageFontBudget(t *testing.T) {
 	}
 	if webfont.Parse(&woff, &remaining) != nil || webfont.Parse(&mono, &remaining) != nil || remaining != 0 {
 		t.Fatal("page font budget exceeded")
+	}
+}
+
+// Both sources declare a TrueType font. Only real font data should supply
+// a face, whether the sheet embeds it or the server provides it.
+func TestFontSourceTypes(t *testing.T) {
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		body []byte
+		want bool
+	}{
+		{"TrueType", gomono.TTF, true},
+		{"JavaScript", []byte("const value = 1;"), false},
+		{"PNG", picture.Bytes(), false},
+		{"SVG", []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"><rect width="3" height="2"/></svg>`), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var fetched atomic.Bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fetched.Store(true)
+				w.Header().Set("Content-Type", "font/ttf")
+				w.Write(tc.body)
+			}))
+			defer srv.Close()
+			u, _ := url.Parse(srv.URL)
+			for _, src := range []string{"/face.ttf", "data:font/ttf;base64," + base64.StdEncoding.EncodeToString(tc.body)} {
+				fetched.Store(false)
+				doc, err := html.ParseAt([]byte(`<style>@font-face{font-family:Example;src:url(`+src+`)}body{font:20px Example,sans-serif}</style>Test`), u)
+				if err != nil {
+					t.Fatal(err)
+				}
+				page, err := PrepareWidth(t.Context(), client.New(), &doc, 400)
+				if err != nil {
+					t.Fatal(err)
+				}
+				network := src == "/face.ttf"
+				if fetched.Load() != network {
+					t.Fatalf("network source %t, fetched %t", network, fetched.Load())
+				}
+				var found bool
+				for key, faces := range page.Fonts {
+					if key.Family == "example" && len(faces) > 0 {
+						found = true
+					}
+				}
+				if found != tc.want {
+					t.Errorf("network source %t: author face %t, want %t", network, found, tc.want)
+				}
+			}
+		})
 	}
 }
 
