@@ -222,6 +222,36 @@ func TestRestyleHas(t *testing.T) {
 	}
 }
 
+func TestHasEditedElement(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<!doctype html><style>article:has(.notice.error){color:red} .error{width:20px}</style><s class=error></s><article><i class=notice></i></article>`))
+	n := doc.LastChild.LastChild.LastChild.FirstChild
+	page := CompileViewport(doc, nil, 800, 600)
+	styles, _ := page.All()
+	for _, tc := range []struct {
+		class string
+		want  *html.Node
+	}{
+		{"error", n}, // Neither value matches both classes.
+		{"notice error", n.Parent},
+		{"notice", n.Parent},
+		{"error", n},
+	} {
+		from := n.Attr[0].Val
+		root := page.RestyleRoot(n, "class", from, tc.class)
+		if root != tc.want {
+			t.Fatalf("%q to %q: root %p, want %p", from, tc.class, root, tc.want)
+		}
+		n.Attr[0].Val = tc.class
+		if !page.Again(styles, nil, []*html.Node{root}) {
+			t.Fatal("failed incremental pass")
+		}
+		want, _ := CompileViewport(doc, nil, 800, 600).All()
+		if !reflect.DeepEqual(styles, want) {
+			t.Fatalf("incremental styles differ after %q to %q", from, tc.class)
+		}
+	}
+}
+
 func TestHasOtherMatch(t *testing.T) {
 	for _, tc := range []struct{ sel, body string }{
 		{".box:has(.error)", "<b class=error></b>"},

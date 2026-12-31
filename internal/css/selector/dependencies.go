@@ -12,7 +12,7 @@ func (s selector) crossesSibling(k int) bool {
 }
 
 // Anchors records one required key per :has() anchor. An empty key
-// permits any element.
+// permits any element. Keep the arguments to test the edited element.
 type Anchors struct {
 	keys        map[string][]anchorTest
 	Siblings    bool
@@ -20,8 +20,8 @@ type Anchors struct {
 }
 
 type anchorTest struct {
-	childOnly bool
-	siblings  bool
+	arg      *compound
+	siblings bool
 }
 
 // Reach records simple :has() dependencies. Other outward dependencies
@@ -58,7 +58,7 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 				anchors.keys = map[string][]anchorTest{}
 			}
 			key := p.indexKey()
-			anchors.keys[key] = append(anchors.keys[key], anchorTest{childOnly: rel == '>', siblings: s.crossesSibling(k)})
+			anchors.keys[key] = append(anchors.keys[key], anchorTest{&opt.parts[0], s.crossesSibling(k)})
 			anchors.AboveParent = anchors.AboveParent || rel == 0
 		})
 		if hit {
@@ -77,15 +77,34 @@ func (s selector) Reach(name string, anchors *Anchors) (found, out bool) {
 
 func (a Anchors) Empty() bool { return len(a.keys) == 0 && !a.Siblings }
 
-// Affected reports whether the anchor or its siblings need restyling.
-func (a Anchors) Affected(key string, parent bool) (affected, siblings bool) {
+// Affected reports whether the edit can flip a :has() answer. Only use
+// independent tests on one element, reading live classes even when the
+// last pass cached them.
+func (a Anchors) Affected(key string, anchor, edited, after *html.Node) (affected, siblings bool) {
 	for _, test := range a.keys[key] {
-		if parent || !test.childOnly {
+		arg := test.arg
+		if arg.relation == '>' && anchor != edited.Parent {
+			continue
+		}
+		if !arg.unchanged(edited, after) {
 			affected = true
-			siblings = siblings || test.siblings
+			if test.siblings {
+				return true, true
+			}
 		}
 	}
-	return affected, siblings
+	return affected, false
+}
+
+func (p *compound) unchanged(edited, after *html.Node) bool {
+	if after == nil || p.tree != nil || p.scoped || len(p.functions)+len(p.positions)+len(p.languages)+len(p.directions)+len(p.states)+len(p.headings) != 0 || p.checked {
+		return false
+	}
+	test := *p
+	test.classLists = nil
+	// These simple tests never traverse the tree.
+	budget := 0
+	return test.matches(edited, &budget) == test.matches(after, &budget) && budget == 0
 }
 
 // tests is whether a compound itself names an attribute, or a class after a dot.
