@@ -51,7 +51,7 @@ extension Smoke {
         let total = LibraryStats(downloaded: 8, revalidated: 4, verified: 6, reused: 16, blocked: 2, savedBytes: 8192)
         precondition(LibraryTotals(defaults).snapshot == total)
         let browser = settingsApp.makeBrowser()
-        browser.settingsSection = "security"
+        browser.elsePages.settingsSection = "security"
         precondition(browser.pageSettings?.libraryStats == total)
         settingsApp.libraryTotals.clear()
         precondition(LibraryTotals(defaults).snapshot == LibraryStats())
@@ -73,7 +73,7 @@ extension Smoke {
             let button = try await control(name)
             button.performClick(nil)
             _ = try await ready(tab)
-            precondition(tab.displayedSettings?.section == name)
+            precondition(tab.elsePages.displayedSettings?.section == name)
         }
         let general = try await ready(tab)
         let feedSchedule = general.forms.view(named: "feedRefresh") as! NSPopUpButton
@@ -237,25 +237,25 @@ extension Smoke {
         precondition(settingsApp.webStyles == ["": global.string])
         let manage = try await control("cookies")
         manage.performClick(nil)
-        try await waitFor { tab.displayedSettings?.cookies?.rows.count == 2 }
+        try await waitFor { tab.elsePages.displayedSettings?.cookies?.rows.count == 2 }
         let view = try await ready(tab)
-        precondition(tab.displayedSettings?.cookies?.rows.first?.site == "memory.invalid")
+        precondition(tab.elsePages.displayedSettings?.cookies?.rows.first?.site == "memory.invalid")
         precondition(peer.queries == 1)
         let search = view.forms.view(named: "cookieQuery") as! NSTextField
         search.stringValue = "LOGIN"
         (view.forms.view(named: "filterCookies") as! NSButton).performClick(nil)
         _ = try await ready(tab)
-        let removeSaved = try await control("removeCookie-" + tab.displayedSettings!.cookies!.rows[0].id)
-        precondition(tab.displayedSettings?.cookies?.rows.map(\.name) == ["login"] && peer.queries == 1)
+        let removeSaved = try await control("removeCookie-" + tab.elsePages.displayedSettings!.cookies!.rows[0].id)
+        precondition(tab.elsePages.displayedSettings?.cookies?.rows.map(\.name) == ["login"] && peer.queries == 1)
         removeSaved.performClick(nil)
-        try await waitFor { tab.displayedSettings?.cookies?.rows.isEmpty == true }
+        try await waitFor { tab.elsePages.displayedSettings?.cookies?.rows.isEmpty == true }
         precondition(store.snapshot(since: nil).records == [] && peer.items == [memory])
         let reset = try await control("resetCookies")
         reset.performClick(nil)
         _ = try await ready(tab)
-        let removeSession = try await control("removeCookie-" + tab.displayedSettings!.cookies!.rows[0].id)
+        let removeSession = try await control("removeCookie-" + tab.elsePages.displayedSettings!.cookies!.rows[0].id)
         removeSession.performClick(nil)
-        try await waitFor { peer.items.isEmpty && tab.displayedSettings?.cookies?.rows.isEmpty == true }
+        try await waitFor { peer.items.isEmpty && tab.elsePages.displayedSettings?.cookies?.rows.isEmpty == true }
         store.apply([saved], epoch: initial.epoch)
         peer.items = (0..<20).map { n in
             CookieInfo(origin: memory.origin, name: "temporary-\(n)", domain: "", path: "/account",
@@ -263,17 +263,17 @@ extension Smoke {
         }
         let refresh = try await control("refreshCookies")
         refresh.performClick(nil)
-        try await waitFor { tab.displayedSettings?.cookies?.rows.count == 20 }
+        try await waitFor { tab.elsePages.displayedSettings?.cookies?.rows.count == 20 }
         let next = try await control("nextCookies")
         precondition(next.isEnabled)
         let queries = peer.queries
         next.performClick(nil)
         let previous = try await control("previousCookies")
-        precondition(previous.isEnabled && tab.displayedSettings?.cookies?.rows.count == 1)
+        precondition(previous.isEnabled && tab.elsePages.displayedSettings?.cookies?.rows.count == 1)
         precondition(peer.queries == queries)
         let allow = try await control("allowCookies")
         allow.performClick(nil)
-        try await waitFor { peer.items.isEmpty && tab.displayedSettings?.cookies?.allowed == false }
+        try await waitFor { peer.items.isEmpty && tab.elsePages.displayedSettings?.cookies?.allowed == false }
         precondition(!settingsApp.allowCookies && store.snapshot(since: nil).records == [])
         let optOut = try await control("cookieOptOut")
         precondition(!settingsApp.cookieOptOut)
@@ -285,13 +285,13 @@ extension Smoke {
         let back = try await control("general")
         back.performClick(nil)
         _ = try await ready(tab)
-        precondition(tab.cookieList == nil && tab.displayedSettings?.cookies == nil)
+        precondition(tab.cookieList == nil && tab.elsePages.displayedSettings?.cookies == nil)
         browser.submitAddress("!cookies")
         let cookiesTab = settingsApp.browsers.last!
         defer { cookiesTab.window.close() }
         try await ready(cookiesTab)
         precondition(cookiesTab !== tab && cookiesTab.displayedURL == "else:settings")
-        precondition(cookiesTab.displayedSettings?.cookies != nil)
+        precondition(cookiesTab.elsePages.displayedSettings?.cookies != nil)
         tab.openAddress("else:welcome")
         _ = try await ready(tab)
         tab.applySetting("rememberHistory", button: off)

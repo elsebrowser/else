@@ -182,7 +182,7 @@ final class FormViews: NSObject {
             button.isTransparent = field.pageButton == true
         }
         if let scroll = view as? PageTextArea, let text = scroll.documentView as? NSTextView,
-           let style = field.textStyle, !(origin?.absoluteString == "else:settings" && field.name == "styleCSS") {
+           let style = field.textStyle, !(ElsePages.isStyleEditor(origin, field)) {
             // The page already paints the border and background around the editor.
             scroll.borderType = .noBorder
             scroll.drawsBackground = false
@@ -266,7 +266,7 @@ final class FormViews: NSObject {
             text.textContainer?.widthTracksTextView = true
             scroll.documentView = text
             text.isRichText = false
-            if origin?.absoluteString == "else:settings" && f.name == "styleCSS" {
+            if ElsePages.isStyleEditor(origin, f) {
                 text.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
                 text.isAutomaticQuoteSubstitutionEnabled = false
                 text.isAutomaticDashSubstitutionEnabled = false
@@ -323,17 +323,17 @@ final class FormViews: NSObject {
         tellChoice(id)
     }
 
-    @objc private func choose(_ sender: NSControl) { tellChoice(sender.tag) }
+    @objc private func choose(_ sender: NSControl) {
+        guard views[sender.tag] === sender else { return }
+        tellChoice(sender.tag)
+    }
 
     private func tellChoice(_ id: Int) {
         guard let page, !page.holdingPage, fields.indices.contains(id) else { return }
         let now = selection(fields[id])
-        if origin?.absoluteString == "else:settings", fields[id].name == "feedRefresh", let index = now.first {
-            page.browser?.chooseFeedRefresh(index)
-            return
-        }
-        if origin?.absoluteString == "else:rss", fields[id].name == "feeds", let index = now.first {
-            page.browser?.chooseFeed(index)
+        if let url = origin?.absoluteString, isBundledPage(url) {
+            guard !fields[id].disabled, let index = now.first else { return }
+            page.browser?.chooseElseOption(url, name: fields[id].name, index: index)
             return
         }
         if page.browser?.controlChosen(id, now) == true { chosen[id] = now }
@@ -474,50 +474,9 @@ final class FormViews: NSObject {
             browser.navigate("load", format: "MD", readerAI: f.name == "readerAI")
             return
         }
-        if let browser = page?.browser, let url = origin?.absoluteString, isHelpPage(url) {
-            guard browser.displayedURL == url, browser.displayed == browser.generation,
-                  views[f.id] === sender, !f.disabled, f.kind == "button",
-                  isHelpPage(f.name), url != f.name else { return }
-            browser.openAddress(f.name)
-            return
-        }
-        if origin?.absoluteString == "else:rss" {
-            guard views[f.id] === sender, !f.disabled, f.kind == "button" else { return }
-            page?.browser?.rssAction(f.name)
-            return
-        }
-        if origin?.absoluteString == "else:favourites" || origin?.absoluteString == "else:history" {
-            guard views[f.id] === sender, !f.disabled,
-                  let query = fields.first(where: { $0.name == "query" }),
-                  let input = views[query.id] as? NSTextField else { return }
-            page?.browser?.libraryAction(f.name, query: input.stringValue)
-            return
-        }
-        if origin?.absoluteString == "else:settings" {
+        if let url = origin?.absoluteString, isBundledPage(url) {
             guard views[f.id] === sender, !f.disabled else { return }
-            func editor(_ name: String) -> NSTextView? {
-                guard let scroll = view(named: name) as? NSScrollView else { return nil }
-                return scroll.documentView as? NSTextView
-            }
-            if f.name.hasPrefix("style") {
-                guard let css = editor("styleCSS") else { return }
-                let address = view(named: "styleAddress") as? NSTextField
-                let saved = view(named: "savedStyles") as? NSPopUpButton
-                page?.browser?.editStyles(f.name, css: css, address: address, selected: saved?.titleOfSelectedItem)
-            } else if ["userAgent", "applyAgent", "resetAgent"].contains(f.name) {
-                guard let agent = fields.first(where: { $0.name == "userAgent" }),
-                      let input = views[agent.id] as? NSTextField else { return }
-                page?.browser?.applyUserAgent(input, reset: f.name == "resetAgent")
-            } else if f.name == "applyRules" || f.name == "resetRules" {
-                guard let deny = editor("denyRules"), let allow = editor("challengeHosts") else { return }
-                page?.browser?.applyRules(deny: deny, allow: allow, reset: f.name == "resetRules")
-            } else if f.name == "cookieQuery" || f.name == "filterCookies" {
-                guard let query = fields.first(where: { $0.name == "cookieQuery" }),
-                      let input = views[query.id] as? NSTextField else { return }
-                page?.browser?.filterCookies(input.stringValue)
-            } else if let button = sender as? NSButton {
-                page?.browser?.applySetting(f.name, button: button)
-            }
+            page?.browser?.activateElseControl(url, field: f, sender: sender, forms: self)
             return
         }
         if f.kind == "file", let button = sender as? NSButton {

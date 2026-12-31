@@ -92,7 +92,7 @@ extension Smoke {
         tab.currentURL = "else:rss"
         tab.displayedURL = tab.currentURL
         tab.displayed = tab.generation
-        tab.displayedRSS = tab.rssPage()
+        tab.elsePages.displayedRSS = tab.rssPage()
         tab.rssAction("refresh")
         precondition(app.feeds.refreshing && tab.rssPage()?.rows.first?.text == item.text)
         // The fixture engine supplies no feed, as on a failed offline check.
@@ -136,9 +136,29 @@ extension Smoke {
         precondition(browser.currentURL == "else:rss")
         browser.displayedURL = browser.currentURL
         browser.feed = nil
-        browser.displayedRSS = browser.rssPage()
+        browser.elsePages.displayedRSS = browser.rssPage()
         browser.displayed = browser.generation
+        let other = app.makeBrowser()
+        defer { other.window.close() }
+        other.currentURL = "else:rss"
+        other.elsePages.rssUnread = true
+        var request = Request(type: "back", url: url, width: 600, scale: 1)
+        other.elsePages.prepare(&request, in: other, traversal: true)
+        precondition(request.rss?.rows.count == 1 && request.history != nil && request.settings != nil)
+        browser.chooseElseOption(url, name: "feeds", index: 1)
+        precondition(browser.elsePages.rssSelection == nil)
         browser.rssAction("read-0")
+        // Another tab marked the row read before this traversal committed.
+        other.displayedURL = other.currentURL
+        other.elsePages.present(other.displayedURL, request: request)
+        other.displayed = other.generation
+        precondition(other.rssPage()?.rows.isEmpty == true && browser.rssPage()?.rows.count == 1)
+        other.elsePages.refresh(in: other)
+        precondition(other.displayed != other.generation)
+        other.chooseElseOption("else:rss", name: "feeds", index: 1)
+        precondition(other.elsePages.rssSelection == nil)
+        other.elsePages.present(url, request: request)
+        precondition(other.elsePages.displayedRSS == nil)
         let reopened = FeedStore(directory: directory)
         precondition(reopened.subscriptions.first?.read == ["a"])
         let newer = Feed.Article(id: "b", title: "Second", link: "", text: "More", date: 456)
@@ -163,11 +183,11 @@ extension Smoke {
         defer { reader.window.close() }
         reader.displayedURL = "else:rss"
         reader.displayed = reader.generation
-        reader.rssSelection = url
-        reader.rssUnread = true
-        reader.displayedRSS = reader.rssPage()
+        reader.elsePages.rssSelection = url
+        reader.elsePages.rssUnread = true
+        reader.elsePages.displayedRSS = reader.rssPage()
         reader.unload()
-        precondition(reader.displayedRSS == nil && reader.rssSelection == url && reader.rssUnread)
+        precondition(reader.elsePages.displayedRSS == nil && reader.elsePages.rssSelection == url && reader.elsePages.rssUnread)
     }
 
     static func checkFavourites() throws {
@@ -205,26 +225,26 @@ extension Smoke {
         browser.submitAddress("!favourites")
         func presentFavourites() {
             browser.displayedURL = "else:favourites"
-            browser.displayedLibrary = browser.libraryPage(history: false)
+            browser.elsePages.displayedLibrary = browser.libraryPage(history: false)
             browser.displayed = browser.generation
         }
         presentFavourites()
-        precondition(browser.displayedLibrary?.rows == [second, saved] && !star.isEnabled)
+        precondition(browser.elsePages.displayedLibrary?.rows == [second, saved] && !star.isEnabled)
         browser.libraryAction("search", query: "CAFE")
         presentFavourites()
-        precondition(browser.displayedLibrary?.rows == [saved])
+        precondition(browser.elsePages.displayedLibrary?.rows == [saved])
         browser.libraryAction("remove-0", query: "")
         precondition(other.controls.bar.star.toolTip == "Add to Favourites (⌘D)")
         precondition(SavedPages("Bookmarks", directory: directory).entries == [second])
         presentFavourites()
-        precondition(browser.displayedLibrary?.rows.isEmpty == true)
+        precondition(browser.elsePages.displayedLibrary?.rows.isEmpty == true)
         other.toggleFavourite()
         precondition(browser.displayed != browser.generation)
         presentFavourites()
-        precondition(browser.displayedLibrary?.rows == [saved])
+        precondition(browser.elsePages.displayedLibrary?.rows == [saved])
         browser.libraryAction("query", query: "docs.invalid")
         presentFavourites()
-        precondition(browser.displayedLibrary?.rows == [second])
+        precondition(browser.elsePages.displayedLibrary?.rows == [second])
         browser.follow(second.address)
         precondition(browser.currentURL == second.address && browser.action == "load")
         browser.libraryAction("remove-0", query: "")
@@ -234,8 +254,8 @@ extension Smoke {
         precondition(browser.currentURL == "else:history")
         browser.displayedURL = browser.currentURL
         browser.displayed = browser.generation
-        browser.displayedLibrary = browser.libraryPage(history: true)
-        precondition(browser.displayedLibrary?.rows == [second])
+        browser.elsePages.displayedLibrary = browser.libraryPage(history: true)
+        precondition(browser.elsePages.displayedLibrary?.rows == [second])
         browser.libraryAction("remove-0", query: "")
         precondition(app.history.entries.isEmpty && app.bookmarks.contains(second.address))
     }

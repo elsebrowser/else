@@ -150,7 +150,7 @@ extension Browser {
             target = self
         }
         if displayed == generation, displayedURL == "else:favourites" || displayedURL == "else:history",
-           displayedLibrary?.rows.contains(where: { $0.address == url }) == true {
+           elsePages.displayedLibrary?.rows.contains(where: { $0.address == url }) == true {
             target.openAddress(url)
             return
         }
@@ -259,10 +259,10 @@ extension Browser {
         if type != "reload" {
             // A new Settings tab may start directly on its Cookies section.
             if generation != 0 || currentURL != "else:settings" { cookieList = nil }
-            settingsSection = "general"
+            elsePages.settingsSection = "general"
             styleEditor = StyleEditor()
-            libraryQuery = ""
-            libraryOffset = 0
+            elsePages.libraryQuery = ""
+            elsePages.libraryOffset = 0
         }
         navigation.format = format
         navigation.readerAI = readerAI

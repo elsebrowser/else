@@ -17,7 +17,7 @@ extension Browser {
     var pageSettings: Request.Settings? {
         guard let owner else { return nil }
         var settings = owner.settings
-        settings.section = cookieList == nil ? settingsSection : "cookies"
+        settings.section = cookieList == nil ? elsePages.settingsSection : "cookies"
         if settings.section == "reading" { styleEditor.populate(&settings, from: owner) }
         if settings.section == "security" && !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
         settings.cookies = cookieList?.page(allowed: owner.allowCookies)
@@ -37,7 +37,7 @@ extension Browser {
 
     func refreshSettings() {
         guard displayed == generation, displayedURL == "else:settings", let owner,
-              displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
+              elsePages.displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
         navigate("reload", restore: sessionTab)
@@ -46,7 +46,7 @@ extension Browser {
     func chooseFeedRefresh(_ index: Int) {
         guard displayed == generation, displayedURL == "else:settings", let owner,
               let choice = FeedRefresh(rawValue: index) else { return }
-        displayedSettings?.feedRefresh = index
+        elsePages.displayedSettings?.feedRefresh = index
         owner.feedRefresh = choice
     }
 
@@ -59,7 +59,7 @@ extension Browser {
         }
         input.stringValue = value
         owner.userAgentOverride = value.isEmpty ? nil : value
-        displayedSettings?.userAgent = owner.userAgentOverride
+        elsePages.displayedSettings?.userAgent = owner.userAgentOverride
         owner.refreshSettings()
         status.stringValue = value.isEmpty ? "Using Else’s default User-Agent" : "User-Agent saved. Reload the page."
     }
@@ -105,8 +105,8 @@ extension Browser {
         allow.string = hosts.joined(separator: "\n")
         owner.denyRules = denied
         owner.challengeHosts = hosts
-        displayedSettings?.denyRules = denied
-        displayedSettings?.challengeHosts = hosts
+        elsePages.displayedSettings?.denyRules = denied
+        elsePages.displayedSettings?.challengeHosts = hosts
         owner.refreshSettings()
         status.stringValue = "Both lists saved. Reload the page."
     }
@@ -122,13 +122,13 @@ extension Browser {
         // AppKit has already changed these checkboxes. No other controls
         // depend on them, so the current tab can keep its rendered page.
         case "restore":
-            displayedSettings?.restore = enabled
+            elsePages.displayedSettings?.restore = enabled
             if enabled != owner.sessions.automatic { owner.toggleRestore(button) }
         case "rememberHistory":
-            displayedSettings?.rememberHistory = enabled
+            elsePages.displayedSettings?.rememberHistory = enabled
             if enabled != owner.rememberHistory { owner.toggleHistory(button) }
         case "traceAPIs":
-            displayedSettings?.traceAPIs = enabled
+            elsePages.displayedSettings?.traceAPIs = enabled
             owner.traceAPIs = enabled
             owner.refreshSettings()
         case "trustedFontsOnly":
@@ -146,8 +146,8 @@ extension Browser {
         case "forgetSession": owner.forgetSession(button)
         case "clearHistory": owner.clearHistory(button)
         case "general", "reading", "security", "cookies", "developer":
-            guard name != displayedSettings?.section else { return }
-            settingsSection = name
+            guard name != elsePages.displayedSettings?.section else { return }
+            elsePages.settingsSection = name
             if name == "cookies" { loadCookieList(owner) } else { cookieList = nil }
             navigate("reload")
         case "cookieOptOut":
@@ -174,6 +174,32 @@ extension Browser {
         case "clearCache": owner.clearCache(button)
         case "clearData": owner.clearBrowsingData(button)
         default: break
+        }
+    }
+}
+
+extension Browser {
+    func activateSetting(_ f: FormControl, sender: NSControl, forms: FormViews) {
+        func editor(_ name: String) -> NSTextView? {
+            guard let scroll = forms.view(named: name) as? NSScrollView else { return nil }
+            return scroll.documentView as? NSTextView
+        }
+        if f.name.hasPrefix("style") {
+            guard let css = editor("styleCSS") else { return }
+            let address = forms.view(named: "styleAddress") as? NSTextField
+            let saved = forms.view(named: "savedStyles") as? NSPopUpButton
+            editStyles(f.name, css: css, address: address, selected: saved?.titleOfSelectedItem)
+        } else if ["userAgent", "applyAgent", "resetAgent"].contains(f.name) {
+            guard let input = forms.view(named: "userAgent") as? NSTextField else { return }
+            applyUserAgent(input, reset: f.name == "resetAgent")
+        } else if f.name == "applyRules" || f.name == "resetRules" {
+            guard let deny = editor("denyRules"), let allow = editor("challengeHosts") else { return }
+            applyRules(deny: deny, allow: allow, reset: f.name == "resetRules")
+        } else if f.name == "cookieQuery" || f.name == "filterCookies" {
+            guard let input = forms.view(named: "cookieQuery") as? NSTextField else { return }
+            filterCookies(input.stringValue)
+        } else if let button = sender as? NSButton {
+            applySetting(f.name, button: button)
         }
     }
 }

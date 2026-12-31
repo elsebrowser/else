@@ -68,7 +68,7 @@ extension Browser {
                 return
             }
             if let address { styleEditor.site = address.stringValue }
-            if css.string != displayedSettings?.styleCSS || mode == .site {
+            if css.string != elsePages.displayedSettings?.styleCSS || mode == .site {
                 styleEditor.drafts[mode] = css.string
             }
             styleEditor.mode = next
@@ -124,7 +124,7 @@ extension Browser {
             }
             styleEditor.drafts[mode] = nil
             if !reset && mode != .site {
-                displayedSettings?.styleCSS = value
+                elsePages.displayedSettings?.styleCSS = value
                 owner.refreshSettings()
                 status.stringValue = mode == .markdown ? "Stylesheet saved. Reopen the Markdown view." : "Stylesheet saved. Reload open pages."
                 return

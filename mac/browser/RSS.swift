@@ -107,29 +107,29 @@ extension Application {
 
 extension Browser {
     func refreshRSS() {
-        guard displayed == generation, displayedURL == "else:rss", displayedRSS != rssPage() else { return }
+        guard displayed == generation, displayedURL == "else:rss", elsePages.displayedRSS != rssPage() else { return }
         navigate("reload", restore: sessionTab)
     }
 
     func rssPage() -> RSSPage? {
-        owner?.feeds.page(selection: rssSelection, unread: rssUnread, offset: &rssOffset)
+        owner?.feeds.page(selection: elsePages.rssSelection, unread: elsePages.rssUnread, offset: &elsePages.rssOffset)
     }
 
     func chooseFeed(_ index: Int) {
-        guard displayed == generation, displayedURL == "else:rss", let state = displayedRSS,
+        guard displayed == generation, displayedURL == "else:rss", let state = elsePages.displayedRSS,
               (0...state.addresses.count).contains(index) else { return }
-        rssSelection = index == 0 ? nil : state.addresses[index - 1]
-        rssOffset = 0
+        elsePages.rssSelection = index == 0 ? nil : state.addresses[index - 1]
+        elsePages.rssOffset = 0
         navigate("reload")
     }
 
     func rssAction(_ name: String) {
-        guard displayed == generation, displayedURL == "else:rss", let state = displayedRSS, let owner else { return }
+        guard displayed == generation, displayedURL == "else:rss", let state = elsePages.displayedRSS, let owner else { return }
         do {
             switch name {
-            case "filter": rssUnread.toggle()
-            case "previous" where state.previous: rssOffset = max(0, rssOffset - FeedStore.size)
-            case "next" where state.next: rssOffset += FeedStore.size
+            case "filter": elsePages.rssUnread.toggle()
+            case "previous" where state.previous: elsePages.rssOffset = max(0, elsePages.rssOffset - FeedStore.size)
+            case "next" where state.next: elsePages.rssOffset += FeedStore.size
             case "refresh":
                 owner.refreshFeeds()
                 return
@@ -164,7 +164,7 @@ extension Browser {
                 owner.feedsChanged()
                 return
             }
-            if name != "previous" && name != "next" { rssOffset = 0 }
+            if name != "previous" && name != "next" { elsePages.rssOffset = 0 }
             navigate("reload")
         } catch { showResult("Couldn’t update feeds", error.localizedDescription) }
     }

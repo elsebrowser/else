@@ -105,17 +105,9 @@ final class Browser: NSObject, NSWindowDelegate {
     var certificate: PageCertificate?
     var feed: Feed?
     var feedURL: String?
-    var displayedRSS: RSSPage?
-    var rssSelection: String?
-    var rssUnread = false
-    var rssOffset = 0
-    var libraryQuery = ""
-    var libraryOffset = 0
-    var displayedLibrary: Request.LibraryPage?
-    var settingsSection = "general"
+    let elsePages = ElsePages()
     var styleEditor = StyleEditor()
     var cookieList: CookieList?
-    var displayedSettings: Request.Settings?
     var cookiePause: String?
     var cookieOutcome: String?
     var displayedCookieOptOut = false
@@ -370,9 +362,7 @@ final class Browser: NSObject, NSWindowDelegate {
         certificate = nil
         feed = nil
         feedURL = nil
-        displayedRSS = nil
-        displayedLibrary = nil
-        displayedSettings = nil
+        elsePages.unload()
         cookieList = nil
         styleEditor = StyleEditor()
         if panel != nil { toggleDeveloperPanel(self) }

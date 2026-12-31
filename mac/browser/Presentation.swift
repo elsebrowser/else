@@ -77,9 +77,7 @@ extension Browser {
                     certificate = frame.certificate
                     feed = frame.feed
                     feedURL = frame.feedURL
-                    displayedRSS = frame.url == "else:rss" ? request.rss : nil
-                    displayedLibrary = frame.url == "else:favourites" ? request.favourites : (frame.url == "else:history" ? request.history : nil)
-                    displayedSettings = frame.url == "else:settings" ? request.settings : nil
+                    elsePages.present(frame.url, request: request)
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true
                     displayedBlockingDisabled = request.disableDomainBlocking == true
                     displayedCrossSiteBlockingDisabled = request.disableCrossSiteBlocking == true

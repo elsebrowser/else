@@ -29,7 +29,7 @@ extension Browser {
         let view = viewport.view
         // Only Go knows the destination of a history traversal.
         let traversal = action == "back" || action == "forward"
-        return Request(
+        var request = Request(
             cookieOptOut: owner?.cookieOptOut, cookiePause: cookiePause,
             motion: tiled ? true : nil, reducedMotion: tiled && Browser.reducedMotion ? true : nil,
             previewVideos: resourcesPending ? true : nil,
@@ -39,12 +39,6 @@ extension Browser {
             scheduling: tiled ? TileLayout.scheduling : nil, native: true, fixedLayers: tiled ? true : nil, stickyLayers: tiled ? true : nil,
             stickyBands: tiled ? true : nil, backdropLayers: tiled ? true : nil,
             staged: tiled ? true : nil,
-            rss: displayed != generation && (traversal || currentURL == "else:rss") ? rssPage() : nil,
-            history: displayed != generation && (traversal || currentURL == "else:history") ? libraryPage(history: true) : nil,
-            favourites: displayed != generation && (traversal || currentURL == "else:favourites") ? libraryPage(history: false) : nil,
-            settings: displayed != generation && (traversal || currentURL == "else:settings") ? pageSettings : nil,
-            readerCSS: displayed != generation && (traversal || currentURL != "else:settings") ? owner?.readerCSS : nil,
-            webStyles: displayed != generation && (traversal || !isBundledPage(currentURL)) ? owner?.webStyles : nil,
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,
@@ -53,6 +47,8 @@ extension Browser {
             viewport: viewport.height, zoom: zoom,
             generation: generation, type: tiled ? "layout" : action, url: currentURL,
             width: viewport.width, scale: viewport.scale)
+        if request.initial { elsePages.prepare(&request, in: self, traversal: traversal) }
+        return request
     }
 
     func replacementViewport(for layout: TileLayout, zoom: CGFloat, target: Int?) -> CGRect {
