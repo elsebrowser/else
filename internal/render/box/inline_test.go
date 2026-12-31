@@ -235,3 +235,15 @@ func TestDoctypeBreakHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedWordWrapAcrossStyles(t *testing.T) {
+	const word = "abcdefghijklmno"
+	r, g := lay(t, standards+`<div style="width:62px;overflow-wrap:anywhere;letter-spacing:0.375px">
+<div id=a>`+word+`</div>
+<div id=b style="font-size:32px">`+word+`</div>
+<div id=c>`+word+`</div></div>`, 390)
+	a, b, c := g["a"].Bounds.Dy(), g["b"].Bounds.Dy(), g["c"].Bounds.Dy()
+	if a <= 20 || b <= a || c != a {
+		t.Fatalf("wrapped heights %d, %d, %d, want extra lines only for the larger font\n%s", a, b, c, r.Dump())
+	}
+}

@@ -662,9 +662,13 @@ func (l *liner) split(it Item) {
 	face := l.e.faces.Face(style)
 	lead := it.lead
 	it.lead = 0
-	l.next = &it
+	l.next = &l.tokens[it.n] // clone only needs the original chain.
+	var widths *typography.Advances
+	if l.e.advances != nil {
+		widths = (*l.e.advances)[style]
+	}
 	part := func(from, to int) {
-		p := l.e.slice(it, from, to)
+		p := it.slice(from, to, style, face, widths)
 		p.lead, lead = lead, 0
 		l.put(p)
 	}

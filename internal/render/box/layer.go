@@ -117,10 +117,11 @@ type piece struct {
 func (r *Result) layers() *layer {
 	root := &layer{moving: &moving{contents: func(n *html.Node) bool { c := r.page.Styles[n]; return c.Contents }, scrolls: r.page.Scroll, still: r.front(), unseen: r.page.GeometryOnly, contexts: map[*Box]*layer{}}, first: map[*Fragment]firstLine{}}
 	root.flow = r.flow
+	// Rows and row groups create fragments outside engine.layout.
 	// Most fragments contribute one piece. Avoid repeatedly copying the
 	// entire flow on a long page, but bound the estimate for relayouts.
 	if root.flow == nil {
-		root.flow = make([]piece, 0, min(r.Stats.Layouts, 16<<10))
+		root.flow = make([]piece, 0, min(r.Stats.Layouts+r.tableParts, 16<<10))
 	}
 	start := spot{at: r.Root.Pos, root: true, windowSize: whole(r.e.viewport)}
 	root.view.Max = whole(r.e.viewport)

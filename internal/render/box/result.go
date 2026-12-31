@@ -9,6 +9,7 @@ import (
 	styles "github.com/elsebrowser/else/internal/css/style"
 	"github.com/elsebrowser/else/internal/css/value"
 	"github.com/elsebrowser/else/internal/dom/forms"
+	"github.com/elsebrowser/else/internal/lib/memo"
 	"github.com/elsebrowser/else/internal/render/paint"
 	"github.com/elsebrowser/else/internal/render/svg"
 	"github.com/elsebrowser/else/internal/render/typography"
@@ -23,10 +24,11 @@ type Result struct {
 	Width int
 	Stats Stats
 
-	page  Page
-	e     *engine
-	boxes map[*html.Node][]*Box
-	pins  []Pin
+	page       Page
+	e          *engine
+	boxes      map[*html.Node][]*Box
+	pins       []Pin
+	tableParts int
 	// Only scratch storage is reused. The previous list may still be on screen.
 	flow                             []piece
 	links                            map[*html.Node]*link
@@ -106,6 +108,9 @@ func Layout(page Page) *Result {
 	e := &engine{zoom: page.Zoom, faces: typography.Faces{}, sizes: map[*Box][2]unit{}, known: map[*Box]unit{}, contained: map[*Box]*content{}, leadings: map[*styles.Inherited]extent{}, viewport: image.Pt(width, page.Height)}
 	if page.ProbeStyles != nil {
 		e.advances = &page.ProbeStyles.widths
+	} else {
+		// Intrinsic sizing and final layout often measure the same words.
+		e.advances = new(memo.Cache[typography.Style, *typography.Advances])
 	}
 	e.view, e.page = Build(page), &page
 	e.older = looseLines(page.Root)
@@ -124,10 +129,11 @@ func Layout(page Page) *Result {
 		}
 	})
 	for _, b := range tables {
+		r.tableParts += len(b.grid.rows) + len(b.Children)
 		b.columnWidths() // again, as some may have been in characters
 	}
 	r.Root = e.layout(e.view, space(px(width)))
-	e.advances = nil // Release the reference into the probe's scratch buffer.
+	e.advances = nil // Do not retain measurements with the result.
 	r.Stats = e.Stats
 	if sticky {
 		r.pins = r.findPins()

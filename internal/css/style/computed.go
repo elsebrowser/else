@@ -160,54 +160,58 @@ func (c *Inherited) Fill() color.RGBA {
 }
 
 type Computed struct {
-	BorderImage                              *BorderImage
-	blockRTL                                 bool            // Direction of the nearest block ancestor for logical floats and clearance.
-	Content                                  string          // as specified, for what a script reads back
-	Marker                                   *html.Node      // of a list item, unless it is a plain shape
-	Bullet                                   string          // the shape beside a list item: disc, circle or square
-	Picture                                  ImageSource     // the only item of content
-	Drawn                                    *paint.Gradient // in place of an element's contents, from content
-	WillChange                               string          // as specified
-	playing                                  []string        // what its animations set
-	promised                                 promises        // what will-change does to the element already
-	canvas                                   bool            // it is the root element, whose filters apply to the whole canvas
-	Translate, Rotate, Scale                 string          // as computed
-	OriginZ                                  float64
+	BorderImage              *BorderImage
+	Content                  string          // as specified, for what a script reads back
+	Marker                   *html.Node      // of a list item, unless it is a plain shape
+	Bullet                   string          // the shape beside a list item: disc, circle or square
+	Picture                  ImageSource     // the only item of content
+	Drawn                    *paint.Gradient // in place of an element's contents, from content
+	WillChange               string          // as specified
+	playing                  []string        // what its animations set
+	Translate, Rotate, Scale string          // as computed
+	OriginZ                  float64
+	Perspective              float64 // how far the viewer is, or zero if there is none
+	PerspectiveOrigin        *[2]paint.Extent
+	Origin                   *[2]paint.Extent // of the transform, or nil for the centre
+	TransformBox             string           // transform-box, or empty for the usual one
+	list                     *Transform       // the transform property by itself
+	declared                 *declared        // for scripts to read
+	timelineTrees            map[string][]*html.Node
+	motion                   map[string][]string // its animation lists, which what is in it can inherit
+	Fade                     float64             // how far opacity is below one
+	Blend                    string              // mix-blend-mode, or empty for normal
+	Bidi                     string              // unicode-bidi, or empty for normal
+	ScrollbarWidth           string
+	Resize                   string // both, horizontal or vertical, or empty for none
+	Outline                  Outline
+	ContainerNames           string
+	unboxed                  [2]*Computed // the styles of ::before and ::after that have no box
+	QueryPaddingBasis        float64
+	QueryFloatBands          int
+	fontMeasure              *fontMeasure
+	BlendModes               []string
+	Backgrounds              Backgrounds
+	Mask                     *Mask
+	// Keep the flags together. Both the cascade and layout store a style per element.
+	blockRTL                                 bool     // Direction of the nearest block ancestor for logical floats and clearance.
+	promised                                 promises // what will-change does to the element already
+	canvas                                   bool     // it is the root element, whose filters apply to the whole canvas
 	Preserve3D                               bool
-	OneSided                                 bool    // backface-visibility: hidden
-	Perspective                              float64 // how far the viewer is, or zero if there is none
-	unmoved                                  bool    // it is on a line, where nothing can be transformed
-	PerspectiveOrigin                        *[2]paint.Extent
-	Origin                                   *[2]paint.Extent // of the transform, or nil for the centre
-	TransformBox                             string           // transform-box, or empty for the usual one
-	Untransformed                            bool             // transform is set to none
-	list                                     *Transform       // the transform property by itself
-	declared                                 *declared        // for scripts to read
-	timelineTrees                            map[string][]*html.Node
-	motion                                   map[string][]string // its animation lists, which what is in it can inherit
-	Fade                                     float64             // how far opacity is below one
-	Blend                                    string              // mix-blend-mode, or empty for normal
-	Bidi                                     string              // unicode-bidi, or empty for normal
-	ScrollbarWidth                           string
-	Resize                                   string // both, horizontal or vertical, or empty for none
-	TrimStart, TrimEnd                       bool   // text-box-trim
-	Outline                                  Outline
+	OneSided                                 bool // backface-visibility: hidden
+	unmoved                                  bool // it is on a line, where nothing can be transformed
+	Untransformed                            bool // transform is set to none
+	TrimStart, TrimEnd                       bool // text-box-trim
 	FieldContent                             bool
 	NoAppearance                             bool
 	BaseSelect                               bool
 	usualLook                                bool // of a button, menu, text area or text field, until the page sets a background or a border
 	SelfScrollTimeline                       bool
-	ContainerNames                           string
-	unboxed                                  [2]*Computed // the styles of ::before and ::after that have no box
 	SizeContainer, BlockContainer            bool
-	QueryPaddingBasis                        float64
-	QueryFloatBands                          int
 	AnchorContainer                          bool // for anchored()
 	StateContainer                           bool // for scroll-state()
-	fontMeasure                              *fontMeasure
-	BlendModes                               []string
-	Backgrounds                              Backgrounds
-	Mask                                     *Mask
+	Underline, Overline, LineThrough         bool // text-decoration-line
+	Overlay                                  bool // in the top layer, or on its way out of it
+	ListMark                                 bool // a marker with the symbol of a list-style-type, or the picture in one from list-style-image
 	MarkerInside                             bool // it starts the first line
 	DisplaySet                               bool // the page gave a display, which may stop a table being one
 	Display                                  Display
@@ -222,7 +226,6 @@ type Computed struct {
 	InitialSize, InitialSink                 float64 // initial-letter in lines
 	BaselineSource                           string  // first or last, empty for auto
 	Vertical                                 string  // vertical-align as a keyword
-	Underline, Overline, LineThrough         bool    // text-decoration-line
 	decorationInset                          *[2]Length
 	thickness                                Thickness // text-decoration-thickness
 	lineStyle                                string    // text-decoration-style, or empty for solid
@@ -235,12 +238,10 @@ type Computed struct {
 	Before                                   *html.Node
 
 	Behind       *html.Node // ::backdrop, for what is in the top layer
-	Overlay      bool       // in the top layer, or on its way out of it
 	After        *html.Node
 	FirstLetter  *html.Node // on the text node that starts with it
 	FirstLine    *Computed  // its colour replaces the block's own text colour
 	OnFirstLine  *Computed  // an inline box's style where it is on a first line with a colour or font of its own
-	ListMark     bool       // a marker with the symbol of a list-style-type, or the picture in one from list-style-image
 	lineAbove    *Computed  // the ::first-line of a block that this one starts
 	letter       *html.Node // the ::first-letter of the block
 	readingFlow  string     // only scripts and the Tab key follow these

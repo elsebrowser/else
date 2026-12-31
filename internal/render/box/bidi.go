@@ -318,11 +318,15 @@ func (it *Item) kern(by unit) {
 
 // slice returns an item with only part of its text.
 func (e *engine) slice(it Item, from, to int) Item {
+	style := it.style()
+	return it.slice(from, to, style, e.faces.Face(style), nil)
+}
+
+func (it Item) slice(from, to int, style typography.Style, face font.Face, widths *typography.Advances) Item {
 	drawn := it.shown(from, to)
 	it.Text = it.Text[from:to]
 	var part float64
-	style := it.style()
-	drawn, it.Width = typography.MeasureFace(style, e.faces.Face(style), drawn, &part)
+	drawn, it.Width = typography.MeasureCached(widths, style, face, drawn, &part)
 	it.part, it.pull, it.kerned = float32(part), 0, 0
 	if it.drawn = drawn; drawn == it.Text {
 		it.drawn = ""

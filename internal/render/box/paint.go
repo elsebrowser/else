@@ -171,7 +171,12 @@ func (r *Result) paintFrame(backgrounds decoration.Images, previous int, boxes [
 		if previous > 0 {
 			limit = max(4096, previous+previous/8)
 		}
-		list.Hits = make([]paint.Hit, 0, r.hitCount)
+		hits := r.hitCount
+		if hits == 0 && r.page.Hits {
+			// Allow for an element and its text sharing each line.
+			hits = min(2*len(r.page.Styles), limit)
+		}
+		list.Hits = make([]paint.Hit, 0, hits)
 		if r.linkCount > 0 {
 			list.Links = make([]paint.Link, 0, r.linkCount)
 		}
@@ -761,7 +766,9 @@ func (p *painter) content(k piece) {
 	if (p.page.Hits || !p.page.GeometryOnly) && f.Box.Bullet != "" && (f.part == nil && !f.continued() || f.part != nil && f.part.marker) {
 		p.bullet(f, k.inner)
 	}
-	p.lines(k, nil)
+	if len(f.Lines) > 0 {
+		p.lines(k, nil)
+	}
 }
 
 // lines paints the text and inline boxes on a fragment's lines, less what is in
@@ -790,6 +797,8 @@ func (p *painter) lines(k piece, within *Box) {
 	physical := inner
 	was := p.lined
 	defer func() { p.lined = was }()
+	lifted := k.lifted
+	shown := func(b *Box) bool { return !lifted || b.lifter(f.Box) == within }
 	for i, line := range f.Lines {
 		inner := inner
 		if p.lined = nil; i == 0 && k.first != nil {
@@ -892,10 +901,10 @@ func (p *painter) lines(k piece, within *Box) {
 				items = p.e.elide(line, f.Box)
 			}
 		}
-		p.selected(items, func(b *Box) bool { return !k.lifted || b.lifter(f.Box) == within }, physical, &line, vertical, f.Box.Style.BottomUp)
+		p.selected(items, shown, physical, &line, vertical, f.Box.Style.BottomUp)
 		held := &queue{p: p, holds: slices.ContainsFunc(items, func(it Item) bool { return len(it.Box.Style.Lines) > 0 && len(it.Box.Style.TextShadows) > 0 })}
 		lines := &ruler{p: p, f: f, at: i, line: &line, items: items, left: left, top: top, spot: inner, first: k.first, vertical: vertical, queue: held,
-			shown: func(b *Box) bool { return !k.lifted || b.lifter(f.Box) == within }}
+			shown: shown}
 		for n, it := range items {
 			// Plain inline boundaries do not interrupt the shadow layer.
 			if held.holds {
