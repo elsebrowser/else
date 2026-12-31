@@ -39,6 +39,7 @@ Else Browser is written in Go with the else-browser CLI and a native macOS app, 
 - Never send WPT results to a scratch folder. Always run `wptreftest` without `-out`, so results go in `testdata/wpt`. The runner only skips tests that passed before if it finds their results in its output folder, so any other folder makes it run every test. Check that its output says how many tests were not run again.
 - Use local fixtures, saved recordings or HAR imports for all site tests, benchmarks and comparisons. Check `testdata/recordings/` and `testdata/imports/` in the main checkout, even when testing from another worktree.
 - Only use a live URL on the first run of a new test page with no existing capture. Save that run for offline replay. Never fetch missing resources live during replay or repeat a live capture because a file is missing. Report any gaps.
+- Never ask for access to Chrome. If a check requires Chrome, ask the user to perform it and share the result.
 - Never launch headless Chrome from the shell or through comparison tools, including `sitecompare -har`. For HAR imports use the offline reader directly. Use the Else engine and saved screenshots for comparisons. If a matching Chrome reference is missing, report the gap and leave that comparison unscored.
 - Use Go 1.27.5 or later and Make.
 - Use `make compile-mac` to check macOS builds. It compiles the app, services and helpers without a signing identity and leaves the app bundle untouched.
