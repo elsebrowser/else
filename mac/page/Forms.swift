@@ -182,7 +182,7 @@ final class FormViews: NSObject {
             button.isTransparent = field.pageButton == true
         }
         if let scroll = view as? PageTextArea, let text = scroll.documentView as? NSTextView,
-           let style = field.textStyle, !(origin?.absoluteString == "about:settings" && field.name == "styleCSS") {
+           let style = field.textStyle, !(origin?.absoluteString == "else:settings" && field.name == "styleCSS") {
             // The page already paints the border and background around the editor.
             scroll.borderType = .noBorder
             scroll.drawsBackground = false
@@ -266,7 +266,7 @@ final class FormViews: NSObject {
             text.textContainer?.widthTracksTextView = true
             scroll.documentView = text
             text.isRichText = false
-            if origin?.absoluteString == "about:settings" && f.name == "styleCSS" {
+            if origin?.absoluteString == "else:settings" && f.name == "styleCSS" {
                 text.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
                 text.isAutomaticQuoteSubstitutionEnabled = false
                 text.isAutomaticDashSubstitutionEnabled = false
@@ -328,11 +328,11 @@ final class FormViews: NSObject {
     private func tellChoice(_ id: Int) {
         guard let page, !page.holdingPage, fields.indices.contains(id) else { return }
         let now = selection(fields[id])
-        if origin?.absoluteString == "about:settings", fields[id].name == "feedRefresh", let index = now.first {
+        if origin?.absoluteString == "else:settings", fields[id].name == "feedRefresh", let index = now.first {
             page.browser?.chooseFeedRefresh(index)
             return
         }
-        if origin?.absoluteString == "about:rss", fields[id].name == "feeds", let index = now.first {
+        if origin?.absoluteString == "else:rss", fields[id].name == "feeds", let index = now.first {
             page.browser?.chooseFeed(index)
             return
         }
@@ -481,19 +481,19 @@ final class FormViews: NSObject {
             browser.openAddress(f.name)
             return
         }
-        if origin?.absoluteString == "about:rss" {
+        if origin?.absoluteString == "else:rss" {
             guard views[f.id] === sender, !f.disabled, f.kind == "button" else { return }
             page?.browser?.rssAction(f.name)
             return
         }
-        if origin?.absoluteString == "about:favourites" || origin?.absoluteString == "about:history" {
+        if origin?.absoluteString == "else:favourites" || origin?.absoluteString == "else:history" {
             guard views[f.id] === sender, !f.disabled,
                   let query = fields.first(where: { $0.name == "query" }),
                   let input = views[query.id] as? NSTextField else { return }
             page?.browser?.libraryAction(f.name, query: input.stringValue)
             return
         }
-        if origin?.absoluteString == "about:settings" {
+        if origin?.absoluteString == "else:settings" {
             guard views[f.id] === sender, !f.disabled else { return }
             func editor(_ name: String) -> NSTextView? {
                 guard let scroll = view(named: name) as? NSScrollView else { return nil }

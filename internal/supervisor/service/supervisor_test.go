@@ -66,7 +66,7 @@ func TestRestrictedBundle(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(path, "Contents/MacOS/Else"), "--sitecompare")
 	cmd.Env = append(os.Environ(), "ELSE_TEST_STARTUP=1")
-	cmd.Stdin = strings.NewReader(`{"url":"about:welcome","width":500,"height":320,"scale":1,"blockAds":true}` + "\n")
+	cmd.Stdin = strings.NewReader(`{"url":"else:welcome","width":500,"height":320,"scale":1,"blockAds":true}` + "\n")
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
@@ -300,7 +300,7 @@ func TestRendererBoundaryFrame(t *testing.T) {
 
 func TestFailedLaunchDoesNotRender(t *testing.T) {
 	var out bytes.Buffer
-	in := strings.NewReader("{\"type\":\"layout\",\"generation\":1,\"url\":\"about:welcome\",\"width\":480,\"scale\":1,\"requestID\":5}\n")
+	in := strings.NewReader("{\"type\":\"layout\",\"generation\":1,\"url\":\"else:welcome\",\"width\":480,\"scale\":1,\"requestID\":5}\n")
 	err := Serve(t.Context(), in, &out, func() (*exec.Cmd, error) { return nil, io.ErrClosedPipe })
 	var h ipc.Event
 	if err != nil || json.Unmarshal(out.Bytes(), &h) != nil || h.Type != "error" || h.RequestID != 5 || h.Bytes != 0 {
@@ -313,7 +313,7 @@ func TestFailedLaunchDoesNotRender(t *testing.T) {
 
 func TestDocumentLock(t *testing.T) {
 	base, _ := url.Parse("https://example.invalid/page?q=1")
-	for _, address := range []string{"https://example.invalid/page?q=1#heading", "https://example.invalid/page?q=2", "https://example.invalid:444/page?q=1", "https://sub.example.invalid/page?q=1", "http://example.invalid/page?q=1", "about:welcome"} {
+	for _, address := range []string{"https://example.invalid/page?q=1#heading", "https://example.invalid/page?q=2", "https://example.invalid:444/page?q=1", "https://sub.example.invalid/page?q=1", "http://example.invalid/page?q=1", "else:welcome"} {
 		u, _ := url.Parse(address)
 		if sameDocument(base, u) != (u.Fragment == "heading") {
 			t.Errorf("unexpected document match for %s", u)
@@ -513,7 +513,7 @@ func TestRendererStartupReport(t *testing.T) {
 			return worker.NewPipes(new(idleRenderer), io.NopCloser(&hello), http.NoBody), nil
 		}
 		var out bytes.Buffer
-		in := strings.NewReader(`{"type":"load","generation":1,"url":"about:welcome","width":1,"scale":1}
+		in := strings.NewReader(`{"type":"load","generation":1,"url":"else:welcome","width":1,"scale":1}
 {"type":"clearCookies"}
 `)
 		if err := Serve(t.Context(), in, &out, nil); err != nil {
@@ -549,8 +549,8 @@ func TestRendererStartupTimeout(t *testing.T) {
 }
 
 func TestHistoryAfterFailedTrim(t *testing.T) {
-	in := strings.NewReader(`{"type":"load","generation":1,"url":"about:welcome","width":1,"scale":1}
-{"type":"load","generation":2,"url":"about:else","width":1,"scale":1}
+	in := strings.NewReader(`{"type":"load","generation":1,"url":"else:welcome","width":1,"scale":1}
+{"type":"load","generation":2,"url":"else:about","width":1,"scale":1}
 {"type":"trim"}
 {"type":"back","generation":3,"width":1,"scale":1}
 {"type":"forward","generation":4,"width":1,"scale":1}
@@ -562,7 +562,7 @@ func TestHistoryAfterFailedTrim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range []string{"about:welcome", "about:else", "about:welcome", "about:else"} {
+	for i, want := range []string{"else:welcome", "else:about", "else:welcome", "else:about"} {
 		var reply ipc.Event
 		header, err := out.ReadBytes('\n')
 		if err != nil || json.Unmarshal(header, &reply) != nil || reply.Type != "rgba" || reply.URL != want || reply.Back != (i%2 == 1) || reply.Forward != (i == 2) {
@@ -575,7 +575,7 @@ func TestHistoryAfterFailedTrim(t *testing.T) {
 func TestRendererPrelaunch(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		var out bytes.Buffer
-		in := strings.NewReader(`{"type":"load","generation":1,"url":"about:welcome","width":1,"scale":1}` + "\n")
+		in := strings.NewReader(`{"type":"load","generation":1,"url":"else:welcome","width":1,"scale":1}` + "\n")
 		launches := 0
 		err := Serve(t.Context(), in, &out, func() (*exec.Cmd, error) {
 			launches++
@@ -922,7 +922,7 @@ func TestLocalPageIsolation(t *testing.T) {
 		Favourites: &ipc.LibraryPage{Query: "private-favourite"},
 		RSS:        &ipc.RSSPage{Selected: "private-feed"},
 		History:    &ipc.LibraryPage{Query: "private-history"}}
-	for _, address := range []string{"about:settings", "about:favourites", "about:history", "about:rss", "about:welcome", "https://example.invalid/"} {
+	for _, address := range []string{"else:settings", "else:favourites", "else:history", "else:rss", "else:welcome", "https://example.invalid/"} {
 		t.Run(address, func(t *testing.T) {
 			u, _ := url.Parse(address)
 			doc := &content.Document{URL: u, MediaType: "text/html"}
@@ -943,10 +943,10 @@ func TestLocalPageIsolation(t *testing.T) {
 					t.Fatal(err)
 				}
 				r := m.Request
-				if (r.Settings != nil) != (serial == 1 && address == "about:settings") ||
-					(r.Favourites != nil) != (serial == 1 && address == "about:favourites") ||
-					(r.RSS != nil) != (serial == 1 && address == "about:rss") ||
-					(r.History != nil) != (serial == 1 && address == "about:history") ||
+				if (r.Settings != nil) != (serial == 1 && address == "else:settings") ||
+					(r.Favourites != nil) != (serial == 1 && address == "else:favourites") ||
+					(r.RSS != nil) != (serial == 1 && address == "else:rss") ||
+					(r.History != nil) != (serial == 1 && address == "else:history") ||
 					(m.ScriptAgent != "") != (serial == 1 && u.Scheme == "https") {
 					t.Fatalf("wrong local data or script permission on command %d", serial)
 				}
@@ -956,7 +956,7 @@ func TestLocalPageIsolation(t *testing.T) {
 }
 
 func TestBuiltInPagesRejectBrokerRequests(t *testing.T) {
-	u, _ := url.Parse("about:settings")
+	u, _ := url.Parse("else:settings")
 	resources := client.New().Resources(u)
 	defer resources.Close()
 	for _, kind := range []string{"script", "get", "prefetch"} {

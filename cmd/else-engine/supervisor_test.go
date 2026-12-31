@@ -72,7 +72,7 @@ func BenchmarkDocument(b *testing.B) {
 				count = 20
 			}
 			for i := range count {
-				enc.Encode(request{Type: "layout", RequestID: int64(i + 1), Generation: 1, Width: 800, Scale: 1, URL: "about:welcome", Geometry: binaryGeometry})
+				enc.Encode(request{Type: "layout", RequestID: int64(i + 1), Generation: 1, Width: 800, Scale: 1, URL: "else:welcome", Geometry: binaryGeometry})
 			}
 			if workload == "first-tile" {
 				enc.Encode(request{Type: "tile", RequestID: 2, LayoutID: 1, Scale: 1, TileSize: 512})

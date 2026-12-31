@@ -67,7 +67,7 @@ func TestRSSReader(t *testing.T) {
 }
 
 func TestRSSLibrary(t *testing.T) {
-	r := request{Type: "load", URL: "about:rss", Native: true, Initial: true, Width: 390, Scale: 1, Generation: 1,
+	r := request{Type: "load", URL: "else:rss", Native: true, Initial: true, Width: 390, Scale: 1, Generation: 1,
 		RSS: &ipc.RSSPage{Feeds: []string{"Example"}, Rows: []ipc.RSSRow{{Source: "Example", Title: "Headline", Link: "https://example.org/post", Text: "<button>Bad</button>"}}}}
 	h, _, err := newTab(t).render(r)
 	if err != nil || h.Title != "RSS feeds" || len(h.Links) == 0 {

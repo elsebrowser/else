@@ -46,7 +46,7 @@ func (e *engine) moveOn(r request) (event, error) {
 		reply.Motion.Prevented, reply.Motion.Told, edited = e.tell(r, at)
 		p = e.prepared
 		reply.Motion.CookieOutcome = e.cookieOutcome()
-	} else if d := p.Controls; d != nil && d.HasCheckbox && p.Page.URL != nil && p.Page.URL.Scheme != "about" {
+	} else if d := p.Controls; d != nil && d.HasCheckbox && p.Page.URL != nil && p.Page.URL.Scheme != "else" {
 		changed := false
 		for _, use := range r.Uses {
 			if use.Clicked && d.ClickControl(use.ID) {

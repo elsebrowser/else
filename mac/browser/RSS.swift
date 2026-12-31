@@ -107,7 +107,7 @@ extension Application {
 
 extension Browser {
     func refreshRSS() {
-        guard displayed == generation, displayedURL == "about:rss", displayedRSS != rssPage() else { return }
+        guard displayed == generation, displayedURL == "else:rss", displayedRSS != rssPage() else { return }
         navigate("reload", restore: sessionTab)
     }
 
@@ -116,7 +116,7 @@ extension Browser {
     }
 
     func chooseFeed(_ index: Int) {
-        guard displayed == generation, displayedURL == "about:rss", let state = displayedRSS,
+        guard displayed == generation, displayedURL == "else:rss", let state = displayedRSS,
               (0...state.addresses.count).contains(index) else { return }
         rssSelection = index == 0 ? nil : state.addresses[index - 1]
         rssOffset = 0
@@ -124,7 +124,7 @@ extension Browser {
     }
 
     func rssAction(_ name: String) {
-        guard displayed == generation, displayedURL == "about:rss", let state = displayedRSS, let owner else { return }
+        guard displayed == generation, displayedURL == "else:rss", let state = displayedRSS, let owner else { return }
         do {
             switch name {
             case "filter": rssUnread.toggle()

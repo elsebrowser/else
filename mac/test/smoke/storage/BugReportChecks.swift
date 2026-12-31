@@ -125,7 +125,7 @@ extension Smoke {
         precondition(entries.count == 2)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let legacy = Data(#"{"url":"about:welcome","note":"","createdAt":"2026-12-27T12:34:56Z"}"#.utf8)
+        let legacy = Data(#"{"url":"else:welcome","note":"","createdAt":"2026-12-27T12:34:56Z"}"#.utf8)
         let old = try decoder.decode(BugReport.self, from: legacy)
         precondition(old.environment == nil && old.rendererStartup == nil)
         for entry in entries {

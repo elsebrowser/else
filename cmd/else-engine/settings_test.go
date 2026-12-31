@@ -13,12 +13,12 @@ import (
 
 func TestSettingsPage(t *testing.T) {
 	tab := newTab(t)
-	r := request{Type: "load", Generation: 1, URL: "about:settings", Width: 390, Scale: 1, Native: true, WebStyles: map[string]string{"": "body {display:none!important}"}, Settings: &ipc.Settings{RememberHistory: true, StyleMode: "markdown"}}
+	r := request{Type: "load", Generation: 1, URL: "else:settings", Width: 390, Scale: 1, Native: true, WebStyles: map[string]string{"": "body {display:none!important}"}, Settings: &ipc.Settings{RememberHistory: true, StyleMode: "markdown"}}
 	checkSection := func(section string) {
 		r.Settings.Section = section
 		t.Helper()
 		f, _, err := tab.render(r)
-		if err != nil || f.URL != "about:settings" || f.Title != "Settings" {
+		if err != nil || f.URL != "else:settings" || f.Title != "Settings" {
 			t.Fatalf("settings: %q %q %v", f.URL, f.Title, err)
 		}
 		var text strings.Builder
@@ -150,7 +150,7 @@ func TestSettingsPage(t *testing.T) {
 	check()
 	r.Generation++
 	r.Type = "load"
-	r.URL = "about:welcome"
+	r.URL = "else:welcome"
 	if _, _, err := tab.render(r); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestWebPageCannotEnableSettingsButtons(t *testing.T) {
 		io.WriteString(w, `<button type="button" name="clearData">Clear browsing data…</button>`)
 	}))
 	defer server.Close()
-	f, _, err := newTab(t).render(request{Type: "load", Generation: 1, URL: server.URL + "/about:settings", Width: 390, Scale: 1, Native: true, DisableJavaScript: true})
+	f, _, err := newTab(t).render(request{Type: "load", Generation: 1, URL: server.URL + "/else:settings", Width: 390, Scale: 1, Native: true, DisableJavaScript: true})
 	if err != nil || len(f.Controls) != 1 || !f.Controls[0].Disabled {
 		t.Fatalf("web controls: %+v, %v", f.Controls, err)
 	}
@@ -194,7 +194,7 @@ func TestSettingsCookies(t *testing.T) {
 		Allowed: true, Next: true, Query: `"><button type="button" name="clearData">bad</button>`,
 		Rows: []ipc.CookieRow{{ID: "sample", Site: "example.invalid", Name: "login", Storage: "Saved", Path: "/<input>", HTTPOnly: true, Strict: true}},
 	}
-	r := request{Type: "load", Generation: 1, URL: "about:settings", Width: 360, Scale: 1, Native: true, Settings: &ipc.Settings{Cookies: cookies}}
+	r := request{Type: "load", Generation: 1, URL: "else:settings", Width: 360, Scale: 1, Native: true, Settings: &ipc.Settings{Cookies: cookies}}
 	tab := newTab(t)
 	f, _, err := tab.render(r)
 	if err != nil {

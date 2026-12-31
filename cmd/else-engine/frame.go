@@ -47,11 +47,11 @@ var commands []byte
 // bundled returns a page built into the app, or nil for any other address.
 func bundled(address string) []byte {
 	switch address {
-	case "about:commands":
+	case "else:commands":
 		return commands
-	case "about:welcome":
+	case "else:welcome":
 		return welcome
-	case "about:else":
+	case "else:about":
 		return []byte(strings.ReplaceAll(builtinStyles(about), "{{version}}", version.Number))
 	}
 	return nil

@@ -12,7 +12,7 @@ import (
 
 func TestFavouritesPage(t *testing.T) {
 	const address = "https://example.invalid/docs?q=abc&lang=en#intro"
-	r := request{Type: "load", Generation: 1, URL: "about:favourites", Width: 390, Scale: 1, Native: true}
+	r := request{Type: "load", Generation: 1, URL: "else:favourites", Width: 390, Scale: 1, Native: true}
 	for _, tc := range []struct {
 		state *ipc.LibraryPage
 		text  string
@@ -52,7 +52,7 @@ func TestFavouritesPage(t *testing.T) {
 }
 
 func TestHistoryPage(t *testing.T) {
-	r := request{Type: "load", Generation: 1, URL: "about:history", Width: 390, Scale: 1, Native: true,
+	r := request{Type: "load", Generation: 1, URL: "else:history", Width: 390, Scale: 1, Native: true,
 		History:    &ipc.LibraryPage{Rows: []ipc.LibraryEntry{{Title: "Visit", Address: "https://visit.invalid/"}}},
 		Favourites: &ipc.LibraryPage{Rows: []ipc.LibraryEntry{{Title: "Saved", Address: "https://saved.invalid/"}}}}
 	f, _, err := newTab(t).render(r)
@@ -75,7 +75,7 @@ func TestLibraryBindStaysOffline(t *testing.T) {
 	var wire bytes.Buffer
 	loader := &remoteLoader{pipe: rendererpipe.Pipe{In: &bytes.Buffer{}, Out: &wire}}
 	r := request{Width: 390, Scale: 1, Favourites: &ipc.LibraryPage{Query: "private-search"}}
-	m := rendererpipe.Message{URL: "about:favourites", Media: "text/html", Request: &r, ScriptAgent: "test"}
+	m := rendererpipe.Message{URL: "else:favourites", Media: "text/html", Request: &r, ScriptAgent: "test"}
 	var e engine
 	defer e.painter.Close()
 	if err := e.bind(m, nil, loader); err != nil {
@@ -89,7 +89,7 @@ func TestLibraryBindStaysOffline(t *testing.T) {
 func TestLibraryViewport(t *testing.T) {
 	for _, width := range []int{390, 1120} {
 		page := &ipc.LibraryPage{Rows: []ipc.LibraryEntry{{Title: "One", Address: "https://one.invalid/"}, {Title: "Two", Address: "https://two.invalid/"}}}
-		r := request{RequestID: 1, Generation: 1, URL: "about:favourites", Width: width, Viewport: 800, Scale: 1, Native: true, FixedLayers: true, Initial: true, Favourites: page}
+		r := request{RequestID: 1, Generation: 1, URL: "else:favourites", Width: width, Viewport: 800, Scale: 1, Native: true, FixedLayers: true, Initial: true, Favourites: page}
 		f, err := newTab(t).layoutReply(r)
 		if err != nil || f.DocumentHeight != r.Viewport || f.DocumentWidth != width || len(f.Controls) != 4 {
 			t.Fatalf("width %d: %dx%d, %d controls, %v", width, f.DocumentWidth, f.DocumentHeight, len(f.Controls), err)

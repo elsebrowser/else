@@ -11,7 +11,7 @@ import (
 // Parse frames only. Mutated URLs and submissions must never be dispatched.
 func FuzzRequest(f *testing.F) {
 	for _, s := range []string{
-		"{\"type\":\"layout\",\"width\":390,\"url\":\"about:welcome\"}\n",
+		"{\"type\":\"layout\",\"width\":390,\"url\":\"else:welcome\"}\n",
 		"{\"type\":\"tile\",\"row\":1,\"requestID\":2}\r\n{}\n",
 		"{\"submission\":{\"form\":1,\"fields\":[{\"name\":\"q\",\"value\":\"abc\"}]}}\n",
 		"{\"type\":\"load\"}", "bad json\n{}\npartial",

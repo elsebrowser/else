@@ -30,13 +30,13 @@ extension Browser {
     }
 
     func filterCookies(_ query: String) {
-        guard displayed == generation, displayedURL == "about:settings", let cookieList else { return }
+        guard displayed == generation, displayedURL == "else:settings", let cookieList else { return }
         cookieList.filter(query)
         navigate("reload")
     }
 
     func refreshSettings() {
-        guard displayed == generation, displayedURL == "about:settings", let owner,
+        guard displayed == generation, displayedURL == "else:settings", let owner,
               displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
@@ -44,14 +44,14 @@ extension Browser {
     }
 
     func chooseFeedRefresh(_ index: Int) {
-        guard displayed == generation, displayedURL == "about:settings", let owner,
+        guard displayed == generation, displayedURL == "else:settings", let owner,
               let choice = FeedRefresh(rawValue: index) else { return }
         displayedSettings?.feedRefresh = index
         owner.feedRefresh = choice
     }
 
     func applyUserAgent(_ input: NSTextField, reset: Bool) {
-        guard displayed == generation, displayedURL == "about:settings", let owner else { return }
+        guard displayed == generation, displayedURL == "else:settings", let owner else { return }
         let value = reset ? "" : input.stringValue.trimmingCharacters(in: .whitespaces)
         guard value.utf8.count <= 1024, value.utf8.allSatisfy({ (32...126).contains($0) }) else {
             status.stringValue = "Use up to 1,024 printable ASCII characters."
@@ -65,7 +65,7 @@ extension Browser {
     }
 
     func applyRules(deny: NSTextView, allow: NSTextView, reset: Bool) {
-        guard displayed == generation, displayedURL == "about:settings", let owner else { return }
+        guard displayed == generation, displayedURL == "else:settings", let owner else { return }
         if reset {
             owner.denyRules = nil
             owner.challengeHosts = nil
@@ -113,7 +113,7 @@ extension Browser {
 
     func applySetting(_ name: String, button: NSButton) {
         // Only the current, committed local document may issue these actions.
-        guard displayed == generation, displayedURL == "about:settings", let owner else { return }
+        guard displayed == generation, displayedURL == "else:settings", let owner else { return }
         let enabled = button.state == .on
         switch name {
         case "saveSessions":

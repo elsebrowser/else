@@ -242,18 +242,18 @@ extension Smoke {
         precondition(duplicate.motion.closed && !other.motion.closed && list.rows.count == 1)
         let row = list.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as! NSStackView
         precondition(row.arrangedSubviews.last is NSButton)
-        hidden.submitAddress("about:tabs")
+        hidden.submitAddress("else:tabs")
         let privateList = hidden.commandPanel!.body as! CommandList
         precondition(privateList.rows.count == 1 && privateList.selection?.tab === hidden)
         browser.submitAddress("!tabs docu")
         let filtered = browser.commandPanel!.body as! CommandList
         precondition(filtered.rows.count == 1 && filtered.selection?.tab === other)
         precondition(filtered.control(filtered.search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
-        precondition(other.window.isVisible && browser.currentURL == "about:welcome" && browser.generation == 0)
+        precondition(other.window.isVisible && browser.currentURL == "else:welcome" && browser.generation == 0)
         other.submitAddress("!help")
         let manual = app.browsers.last!
         try await ready(manual)
-        precondition(manual !== other && manual.displayedURL == "about:help")
+        precondition(manual !== other && manual.displayedURL == "else:help")
         precondition(other.currentURL == "https://example.invalid/guide")
     }
 

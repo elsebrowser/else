@@ -62,7 +62,7 @@ struct SiteComparison: Decodable {
         guard (1...16384).contains(width), (1...16384).contains(height),
               (1...4).contains(scale), width * height * scale * scale <= 32 << 20,
               let address = URLComponents(string: url), address.user == nil, address.password == nil,
-              url == "about:welcome" || address.scheme == "https" || address.scheme == "http"
+              url == "else:welcome" || address.scheme == "https" || address.scheme == "http"
         else { throw URLError(.badURL) }
         let engine = ProcessEngine()
         defer {

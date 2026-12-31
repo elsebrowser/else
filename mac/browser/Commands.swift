@@ -95,7 +95,7 @@ extension Browser {
 
     func runCommand(_ input: String) -> Bool {
         let line = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if line.lowercased() == "about:tabs" { return runCommand("!tabs") }
+        if ["else:tabs", "about:tabs"].contains(line.lowercased()) { return runCommand("!tabs") }
         guard line.hasPrefix("!") else { return false }
         let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
         let filter = parts.count == 2 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
@@ -119,15 +119,15 @@ extension Browser {
         case .cookies, .settings:
             owner?.openSettings(from: self, cookies: command == .cookies)
         case .rss:
-            openAddress("about:rss")
+            openAddress("else:rss")
         case .favourites:
             showFavourites()
         case .history:
-            openAddress("about:history")
+            openAddress("else:history")
         case .help:
-            guard let owner else { openAddress("about:help"); break }
+            guard let owner else { openAddress("else:help"); break }
             let tab = owner.makeBrowser(isPrivate: isPrivate)
-            tab.address.stringValue = "about:help"
+            tab.address.stringValue = "else:help"
             tab.show(tabOf: window)
         case .count:
             guard !scroll.holdingPage, displayedError == nil, view != nil || plain != nil else {

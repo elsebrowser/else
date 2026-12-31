@@ -8,7 +8,7 @@ import (
 
 func TestScrollRegion(t *testing.T) {
 	e := newTab(t)
-	r := request{URL: "about:welcome", Type: "load", Width: 480, Scale: 2}
+	r := request{URL: "else:welcome", Type: "load", Width: 480, Scale: 2}
 	full, pix, err := e.render(r)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestScrollRegion(t *testing.T) {
 
 func TestHistoryOnlyChangesOnNavigation(t *testing.T) {
 	e := newTab(t)
-	r := request{URL: "about:welcome", Type: "load", Width: 480, Scale: 1}
+	r := request{URL: "else:welcome", Type: "load", Width: 480, Scale: 1}
 	for _, tc := range []struct {
 		action        string
 		generation    int
@@ -51,7 +51,7 @@ func TestHistoryOnlyChangesOnNavigation(t *testing.T) {
 func TestZoomRegion(t *testing.T) {
 	e := newTab(t)
 	// Keep the CSS width and generation fixed so only zoom can invalidate layout.
-	r := request{Type: "load", URL: "about:welcome", Width: 477, Scale: 2}
+	r := request{Type: "load", URL: "else:welcome", Width: 477, Scale: 2}
 	for _, zoom := range []float64{0.5, 0.67, 1.1, 1.25, 1.5, 1} {
 		r.Zoom = zoom
 		full, pixels, err := e.render(r)
@@ -79,7 +79,7 @@ func TestZoomRegion(t *testing.T) {
 func TestLayoutLifetime(t *testing.T) {
 	e := newTab(t)
 
-	r := request{URL: "about:welcome", Type: "layout", RequestID: 1, Width: 641, Scale: 1, Zoom: 1}
+	r := request{URL: "else:welcome", Type: "layout", RequestID: 1, Width: 641, Scale: 1, Zoom: 1}
 	var id int64
 	for _, change := range []string{"initial", "scale", "resize", "zoom", "reload"} {
 

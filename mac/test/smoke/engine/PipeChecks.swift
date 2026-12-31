@@ -12,7 +12,7 @@ extension Smoke {
     }
 
     static func checkDisconnect(_ engine: ProcessEngine) async throws {
-        let request = Request(generation: 10, type: "reload", url: "about:welcome", width: 480, scale: 1)
+        let request = Request(generation: 10, type: "reload", url: "else:welcome", width: 480, scale: 1)
         func expectDisconnect(_ session: ProcessEngine) async throws {
             do {
                 _ = try await session.load(request)
@@ -52,7 +52,7 @@ extension Smoke {
         defer { engine.close() }
         for (width, viewport) in [(256, 86), (512, 171), (960, 0)] {
             var request = Request(
-                viewport: viewport, generation: 1, url: "about:welcome", width: width, scale: 2)
+                viewport: viewport, generation: 1, url: "else:welcome", width: width, scale: 2)
             var samples: [Double] = []
             var metrics = PageMetrics()
             for trial in 0..<33 {

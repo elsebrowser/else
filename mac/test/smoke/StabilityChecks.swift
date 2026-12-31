@@ -115,13 +115,13 @@ extension Smoke {
                 view.scroll(NSPoint(x: 0, y: view.frame.height))
                 view.scroll(.zero)
                 try await ready(tab)
-                tab.openAddress("about:welcome")
+                tab.openAddress("else:welcome")
                 try await ready(tab)
                 tab.back(self)
                 try await ready(tab)
                 tab.reload(self)
                 try await ready(tab)
-                precondition(tab.displayedURL == "about:welcome" && tab.window.isVisible == visible)
+                precondition(tab.displayedURL == "else:welcome" && tab.window.isVisible == visible)
             }
             // App Sandbox can deny sampling another process, even a live supervisor.
             let samples = pids.compactMap { ProcessSample.read($0)?.resident }

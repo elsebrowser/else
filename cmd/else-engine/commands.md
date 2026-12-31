@@ -6,7 +6,7 @@ complete its name or **Escape** to dismiss the suggestions.
 
 ## !help
 
-Open the offline Else manual in a new tab. Choose a topic in the sidebar. Type `about:commands` for this command reference.
+Open the offline Else manual in a new tab. Choose a topic in the sidebar. Type `else:commands` for this command reference.
 
 ## !cert
 
@@ -33,7 +33,7 @@ spaces, digits and punctuation.
 
 ## !favourites
 
-Open `about:favourites` in the current tab. Search by title or address.
+Open `else:favourites` in the current tab. Search by title or address.
 Click a site to open it or choose **Remove** to take it off the list.
 
 Click the star beside the address or press **⌘D** to add or remove a favourite.
@@ -76,11 +76,11 @@ saving a private page or an address containing a query or fragment.
 
 ## !rss
 
-Open `about:rss` to read saved feeds, filter unread articles or import and export subscriptions as OPML. Open an RSS or Atom feed directly or choose **RSS** in a site’s format menu. In the feed view, click the star or press **⌘D** to subscribe or unsubscribe. Click Refresh to check now. Settings → General offers Manual (the default), Hourly, Daily and Weekly checks.
+Open `else:rss` to read saved feeds, filter unread articles or import and export subscriptions as OPML. Open an RSS or Atom feed directly or choose **RSS** in a site’s format menu. In the feed view, click the star or press **⌘D** to subscribe or unsubscribe. Click Refresh to check now. Settings → General offers Manual (the default), Hourly, Daily and Weekly checks.
 
 ## !settings
 
-Open `about:settings` in a new tab or press **⌘,**. Choose Reading to edit Markdown and website styles. Use **⌘1**, **⌘2** and **⌘3** to switch between HTML, Markdown and plain text.
+Open `else:settings` in a new tab or press **⌘,**. Choose Reading to edit Markdown and website styles. Use **⌘1**, **⌘2** and **⌘3** to switch between HTML, Markdown and plain text.
 
 ## !tabs
 

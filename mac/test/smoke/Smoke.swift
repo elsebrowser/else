@@ -126,8 +126,8 @@ struct Smoke {
         precondition(ProcessSample.read(getpid()) != nil)
         var heights: [Int] = []
         for (address, width, density) in [
-            ("about:welcome", 960, 2), ("bad\naddress", 480, 1),
-            ("about:welcome", 480, 1), ("about:welcome", 480, 2),
+            ("else:welcome", 960, 2), ("bad\naddress", 480, 1),
+            ("else:welcome", 480, 1), ("else:welcome", 480, 2),
         ] {
             let request = Request(generation: heights.count, url: address, width: width, scale: density)
             do {
@@ -135,7 +135,7 @@ struct Smoke {
                     fatalError("Missing frame")
                 }
                 precondition(
-                    address == "about:welcome" && frame.scale == density && frame.width == width * density)
+                    address == "else:welcome" && frame.scale == density && frame.width == width * density)
                 precondition(data.count == frame.width * frame.height * 4 && frame.runs?.isEmpty == false)
                 let text = PageText(frame.runs ?? [])
                 guard let title = text.find("else", after: 0) else {
@@ -174,7 +174,7 @@ struct Smoke {
                 heights.append(frame.height / density)
                 print(frame.width, frame.height)
             } catch {
-                precondition(address != "about:welcome")
+                precondition(address != "else:welcome")
             }
         }
         // App Sandbox can deny proc_pid_rusage for a child even while

@@ -26,7 +26,7 @@ extension Browser {
 
     @objc func toggleFavourite() { owner?.toggleFavourite(in: self) }
 
-    func showFavourites() { openAddress("about:favourites") }
+    func showFavourites() { openAddress("else:favourites") }
 
     private static let pageSize = 20
 
@@ -45,13 +45,13 @@ extension Browser {
     }
 
     func refreshLibrary() {
-        guard displayed == generation, displayedURL == "about:favourites" || displayedURL == "about:history",
-              displayedLibrary != libraryPage(history: displayedURL == "about:history") else { return }
+        guard displayed == generation, displayedURL == "else:favourites" || displayedURL == "else:history",
+              displayedLibrary != libraryPage(history: displayedURL == "else:history") else { return }
         navigate("reload", restore: sessionTab)
     }
 
     func libraryAction(_ name: String, query: String) {
-        guard displayed == generation, displayedURL == "about:favourites" || displayedURL == "about:history",
+        guard displayed == generation, displayedURL == "else:favourites" || displayedURL == "else:history",
               let page = displayedLibrary, let owner else { return }
         switch name {
         case "query", "search", "clear":
@@ -64,7 +64,7 @@ extension Browser {
             guard name.hasPrefix("remove-"), let index = Int(name.dropFirst(7)),
                   page.rows.indices.contains(index) else { return }
             let entry = page.rows[index]
-            if displayedURL == "about:history" {
+            if displayedURL == "else:history" {
                 do {
                     try owner.history.remove(entry.address)
                     owner.refreshHistory()

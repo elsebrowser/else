@@ -12,8 +12,8 @@ import (
 )
 
 func TestBinaryLayoutPipe(t *testing.T) {
-	const req = `{"type":"layout","requestID":1,"geometry":"unknown","url":"about:welcome","width":960,"scale":2}
-{"type":"layout","requestID":2,"generation":1,"geometry":"binary-v2","url":"about:welcome","width":960,"scale":2}
+	const req = `{"type":"layout","requestID":1,"geometry":"unknown","url":"else:welcome","width":960,"scale":2}
+{"type":"layout","requestID":2,"generation":1,"geometry":"binary-v2","url":"else:welcome","width":960,"scale":2}
 {"type":"layout","requestID":3,"generation":1,"width":960,"scale":2}
 `
 	var stream bytes.Buffer

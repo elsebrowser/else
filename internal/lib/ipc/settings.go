@@ -1,6 +1,6 @@
 package ipc
 
-// Settings contains only the state needed to render about:settings.
+// Settings contains only the state needed to render else:settings.
 type Settings struct {
 	Section         string        `json:"section,omitempty"`
 	StyleMode       string        `json:"styleMode,omitempty"`

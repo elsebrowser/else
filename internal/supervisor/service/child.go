@@ -282,17 +282,17 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			userCSS = userStyles(r, doc.URL)
 			c.userCSS = userCSS
 		}
-		if (content.FeedType(doc.MediaType) || doc.MediaType == "text/markdown" || r.Format == "MD") && doc.URL.Scheme != "about" && r.Format != "TXT" {
+		if (content.FeedType(doc.MediaType) || doc.MediaType == "text/markdown" || r.Format == "MD") && doc.URL.Scheme != "else" && r.Format != "TXT" {
 			readerCSS = r.ReaderCSS
 		}
 		switch doc.URL.String() {
-		case "about:rss":
+		case "else:rss":
 			rss = r.RSS
-		case "about:settings":
+		case "else:settings":
 			settings = r.Settings
-		case "about:history":
+		case "else:history":
 			history = r.History
-		case "about:favourites":
+		case "else:favourites":
 			favourites = r.Favourites
 		}
 	}
@@ -419,7 +419,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		first = false
 		// Built-in documents are self-contained. Never broker a worker or
 		// resource request for them, including on later frames and relayouts.
-		if c.origin != nil && c.origin.Scheme == "about" && reply.Type != "reply" {
+		if c.origin != nil && c.origin.Scheme == "else" && reply.Type != "reply" {
 			return frame{}, m, errProtocol
 		}
 		if reply.Type == "meta" {

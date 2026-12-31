@@ -143,7 +143,7 @@ extension Smoke {
         for (scale, zoom) in [(1, 1.0), (2, 1.0), (1, 0.67), (2, 1.25)] {
             var request = Request(action: "load", geometry: "binary-v2", scheduling: TileLayout.scheduling, initial: true,
                 viewport: 400, zoom: zoom, generation: 1, type: "layout",
-                url: "about:welcome", width: 960, scale: scale)
+                url: "else:welcome", width: 960, scale: scale)
             guard case .layout(let frame, let layout) = try await engine.load(request)
             else { fatalError("Missing binary layout") }
             request.geometry = nil
@@ -468,7 +468,7 @@ extension Smoke {
             let engine = ProcessEngine(executable: executable)
             defer { engine.close() }
             let request = Request(geometry: "binary-v2", scheduling: concurrent ? TileLayout.scheduling : nil,
-                generation: 1, type: "layout", url: "about:welcome", width: 960, scale: 2)
+                generation: 1, type: "layout", url: "else:welcome", width: 960, scale: 2)
             guard case .layout(let frame, let layout) = try await engine.load(request),
                 layout.concurrent == concurrent else { fatalError("Scheduling negotiation failed") }
             var first: [Double] = [], all: [Double] = []

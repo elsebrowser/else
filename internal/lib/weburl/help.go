@@ -3,9 +3,18 @@ package weburl
 // IsHelpPage recognises only the manual pages bundled with the browser.
 func IsHelpPage(address string) bool {
 	switch address {
-	case "about:help", "about:help/tabs", "about:help/reading", "about:help/library", "about:help/feeds",
-		"about:help/privacy", "about:help/cookies", "about:help/commands", "about:help/shortcuts":
+	case "else:help", "else:help/tabs", "else:help/reading", "else:help/library", "else:help/feeds",
+		"else:help/privacy", "else:help/cookies", "else:help/commands", "else:help/shortcuts":
 		return true
 	}
 	return false
+}
+
+// IsElsePage matches the local documents served by the renderer.
+func IsElsePage(address string) bool {
+	switch address {
+	case "else:welcome", "else:about", "else:commands", "else:settings", "else:favourites", "else:rss", "else:history":
+		return true
+	}
+	return IsHelpPage(address)
 }

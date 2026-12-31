@@ -111,7 +111,7 @@ func TestSupervisedSiteParity(t *testing.T) {
 }
 
 func TestSupervisedFrameParity(t *testing.T) {
-	const input = `{"type":"layout","generation":1,"url":"about:welcome","requestID":1,"width":480,"scale":1,"viewport":300,"zoom":1,"fixedLayers":true,"geometry":"binary-v2"}
+	const input = `{"type":"layout","generation":1,"url":"else:welcome","requestID":1,"width":480,"scale":1,"viewport":300,"zoom":1,"fixedLayers":true,"geometry":"binary-v2"}
 {"type":"tile","layoutID":1,"requestID":2,"tileSize":512,"row":0,"column":0,"scale":1}
 {"type":"source","generation":1}
 {"type":"dom","generation":1}

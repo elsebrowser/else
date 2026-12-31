@@ -35,7 +35,7 @@ func TestGrid(t *testing.T) {
 func TestLayoutReply(t *testing.T) {
 	e := welcomeRenderer(t, 1)
 
-	r := request{Type: "layout", RequestID: 1, URL: "about:welcome", Generation: 1, Width: 960, Scale: 2}
+	r := request{Type: "layout", RequestID: 1, URL: "else:welcome", Generation: 1, Width: 960, Scale: 2}
 	a, err := e.layoutReply(r)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestStitchedTiles(t *testing.T) {
 		width, scale int
 		zoom         float64
 	}{{960, 1, 1}, {960, 2, 1}, {513, 1, .63}, {773, 1, 1.1}, {693, 2, 1.33}, {257, 2, 2.25}} {
-		layout, err := e.layoutReply(request{RequestID: 1, Width: cfg.width, Scale: cfg.scale, Zoom: cfg.zoom, URL: "about:welcome"})
+		layout, err := e.layoutReply(request{RequestID: 1, Width: cfg.width, Scale: cfg.scale, Zoom: cfg.zoom, URL: "else:welcome"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +107,7 @@ func TestTileValidation(t *testing.T) {
 	if _, _, err := e.tileReply(req); !errors.Is(err, errStaleLayout) {
 		t.Fatal(err)
 	}
-	r := request{RequestID: 1, URL: "about:welcome", Width: 800, Scale: 2}
+	r := request{RequestID: 1, URL: "else:welcome", Width: 800, Scale: 2}
 	layout, err := e.layoutReply(r)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestTileValidation(t *testing.T) {
 func TestTileSnapshotSurvivesRelayout(t *testing.T) {
 	e := welcomeRenderer(t, 1)
 
-	r := request{RequestID: 1, Generation: 1, URL: "about:welcome", Width: 960, Scale: 1}
+	r := request{RequestID: 1, Generation: 1, URL: "else:welcome", Width: 960, Scale: 1}
 	if _, err := e.layoutReply(r); err != nil {
 		t.Fatal(err)
 	}

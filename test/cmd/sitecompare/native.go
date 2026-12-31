@@ -46,7 +46,7 @@ func checkApp(path string, timeout time.Duration, requireMedia bool) (string, er
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var info capture
-	if _, err := nativeRender(ctx, path, "about:welcome", image.Pt(390, 844), 1, false, &info); err != nil {
+	if _, err := nativeRender(ctx, path, "else:welcome", image.Pt(390, 844), 1, false, &info); err != nil {
 		return "", fmt.Errorf("Else app preflight failed (build with make mac and run from Terminal): %w", err)
 	}
 	if info.snapshotVersion != 1 {

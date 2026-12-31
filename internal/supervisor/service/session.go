@@ -467,7 +467,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		// results and history entry. Format alone would reopen the old page.
 		if pref := r.PreferredFormat; err == nil && r.Format == "" && (pref == "MD" || pref == "TXT") {
 			page := t.session.Page()
-			if formats := page.Formats(); len(formats) > 0 && page.URL.Scheme != "about" && slices.Contains(formats[1:], pref) {
+			if formats := page.Formats(); len(formats) > 0 && page.URL.Scheme != "else" && slices.Contains(formats[1:], pref) {
 				r.Format = pref
 				err = t.showFormat(ctx, pref)
 			}

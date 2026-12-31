@@ -14,7 +14,7 @@ import (
 	"github.com/elsebrowser/else/internal/lib/ipc"
 )
 
-const concurrentLayout = `{"type":"layout","requestID":1,"generation":1,"url":"about:welcome","width":960,"scale":2,"geometry":"binary-v2","scheduling":"concurrent-v1"}` + "\n"
+const concurrentLayout = `{"type":"layout","requestID":1,"generation":1,"url":"else:welcome","width":960,"scale":2,"geometry":"binary-v2","scheduling":"concurrent-v1"}` + "\n"
 
 func readFrame(t testing.TB, rd *bufio.Reader) (event, []byte) {
 	t.Helper()
@@ -50,7 +50,7 @@ func TestConcurrentFrames(t *testing.T) {
 	}
 	e := welcomeRenderer(t, 1)
 
-	if _, err := e.layoutReply(request{RequestID: 1, Generation: 1, URL: "about:welcome", Width: 960, Scale: 2}); err != nil {
+	if _, err := e.layoutReply(request{RequestID: 1, Generation: 1, URL: "else:welcome", Width: 960, Scale: 2}); err != nil {
 		t.Fatal(err)
 	}
 	seen := map[int64]bool{}
@@ -208,7 +208,7 @@ func TestScrollReversalsAndRelayout(t *testing.T) {
 	}))
 	defer srv.Close()
 	var input bytes.Buffer
-	input.WriteString(strings.NewReplacer("about:welcome", srv.URL, `"scale":2`, `"scale":1`).Replace(concurrentLayout))
+	input.WriteString(strings.NewReplacer("else:welcome", srv.URL, `"scale":2`, `"scale":1`).Replace(concurrentLayout))
 	enc := json.NewEncoder(&input)
 	id := int64(1)
 	expected := map[int64]string{1: "layout"}

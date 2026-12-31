@@ -182,7 +182,7 @@ func checkRecovery(t *testing.T, tiles bool) {
 	}()
 	enc := json.NewEncoder(send)
 	rd := bufio.NewReader(out)
-	r := request{Type: "layout", Generation: 1, Width: 400, Scale: 1, URL: "about:welcome"}
+	r := request{Type: "layout", Generation: 1, Width: 400, Scale: 1, URL: "else:welcome"}
 	if tiles {
 		r.Scheduling = ipc.ConcurrentTiles
 	}
@@ -240,7 +240,7 @@ func checkRecovery(t *testing.T, tiles bool) {
 func TestSupervisedFailedNavigation(t *testing.T) {
 	var input, output bytes.Buffer
 	enc := json.NewEncoder(&input)
-	r := request{Type: "layout", URL: "about:welcome", RequestID: 1, Generation: 1, Width: 500, Scale: 1}
+	r := request{Type: "layout", URL: "else:welcome", RequestID: 1, Generation: 1, Width: 500, Scale: 1}
 	enc.Encode(r)
 	r.RequestID++
 	r.Generation++

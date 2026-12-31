@@ -156,7 +156,7 @@ final class Application: NSObject, NSApplicationDelegate {
     private func makeNewTab(isPrivate: Bool = false) -> Browser {
         let hasOpenTab = !browsers.isEmpty
         let tab = makeBrowser(isPrivate: isPrivate)
-        if hasOpenTab { tab.address.stringValue = "about:favourites" }
+        if hasOpenTab { tab.address.stringValue = "else:favourites" }
         return tab
     }
 
@@ -173,7 +173,7 @@ final class Application: NSObject, NSApplicationDelegate {
     @objc func showAbout(_ sender: Any) {
         let parent = currentBrowser ?? browsers.first
         let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
-        tab.address.stringValue = "about:else"
+        tab.address.stringValue = "else:about"
         tab.show(tabOf: parent?.window)
     }
 
@@ -184,7 +184,7 @@ final class Application: NSObject, NSApplicationDelegate {
     func openSettings(from parent: Browser?, cookies: Bool) {
         let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
         if cookies { tab.loadCookieList(self) }
-        tab.address.stringValue = "about:settings"
+        tab.address.stringValue = "else:settings"
         tab.show(tabOf: parent?.window)
     }
 

@@ -8,7 +8,7 @@ extension Smoke {
         let parent = app.browsers.first!
         defer { parent.window.close() }
         try await ready(parent)
-        precondition(parent.displayedURL == "about:welcome")
+        precondition(parent.displayedURL == "else:welcome")
         parent.newWindowForTab(nil)
         let tab = app.browsers.last!
         defer { tab.window.close() }
@@ -20,18 +20,18 @@ extension Smoke {
         }
         checkSelection()
         try await ready(tab)
-        precondition(tab.displayedURL == "about:favourites")
+        precondition(tab.displayedURL == "else:favourites")
         checkSelection()
-        tab.openAddress("about:help")
+        tab.openAddress("else:help")
         let manual = try await ready(tab)
         let topics = manual.forms.views.values.compactMap { $0 as? NSButton }
         precondition(topics.count == 7)
-        (manual.forms.view(named: "about:help/tabs") as! NSButton).performClick(nil)
+        (manual.forms.view(named: "else:help/tabs") as! NSButton).performClick(nil)
         try await ready(tab)
-        precondition(tab.displayedURL == "about:help/tabs")
-        tab.openAddress("about:commands")
+        precondition(tab.displayedURL == "else:help/tabs")
+        tab.openAddress("else:commands")
         let help = try await ready(tab)
-        precondition(tab.displayedURL == "about:commands")
+        precondition(tab.displayedURL == "else:commands")
         for command in BrowserCommand.allCases {
             precondition(help.text.string.contains(command.name), "Missing help for \(command.name)")
         }
@@ -79,7 +79,7 @@ extension Smoke {
         for scale in [1, 2, 1] {
             let request = Request(
                 pixelsOnly: first != nil, top: 400, viewport: 100, generation: 1,
-                url: "about:welcome", width: 480, scale: scale)
+                url: "else:welcome", width: 480, scale: scale)
             guard case .rgba(let pixels, let frame) = try await engine.load(request) else {
                 fatalError("Expected page pixels")
             }
@@ -413,7 +413,7 @@ extension Smoke {
         view.mouseMoved(with: mouse(.mouseMoved))
         precondition(browser.status.stringValue == "https://github.com/elsebrowser/else")
         // Redirect the fixture link locally so the click never needs the network.
-        view.links = [Run(Bounds: link.Bounds, Text: "about:welcome", group: 1, ends: nil)]
+        view.links = [Run(Bounds: link.Bounds, Text: "else:welcome", group: 1, ends: nil)]
         // A selection drag stays cancelled even if it ends back on the link.
         let beforeDrag = browser.generation
         view.mouseDown(with: mouse(.leftMouseDown))

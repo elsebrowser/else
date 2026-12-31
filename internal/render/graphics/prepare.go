@@ -96,7 +96,7 @@ func (u *PageResources) Update(ctx context.Context, d Display) bool {
 func (s *Session) prepare(ctx context.Context, resources Loader, p *document.Page, display Display, staged bool, updates *PageResources, filter MediaFilter) (*layout.Prepared, Finish, error) {
 	// Internal documents always use Else's own font selection, including
 	// when the preference being displayed is off.
-	if p.URL != nil && p.URL.Scheme == "about" {
+	if p.URL != nil && (p.URL.Scheme == "about" || p.URL.Scheme == "else") {
 		display.TrustedFontsOnly = true
 	}
 	budget := decodeBudget{display: display, css: parser.MaxBytes, pixels: MaxPagePixels, fonts: maxPageFontBytes}

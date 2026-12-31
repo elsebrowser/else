@@ -15,7 +15,7 @@ extension Smoke {
         }
         precondition(SessionTab.eligible("https://[2606:4700:4700::1111]/"))
         precondition(SessionTab.eligible("https://1.1.1.1/"))
-        precondition(SessionTab.eligible("about:else"))
+        precondition(SessionTab.eligible("else:about"))
         let tab = SessionTab(address: url, zoom: 125, offset: 640, extent: 1280)
         precondition(tab.position(in: 1280) == 640 && tab.position(in: 300) == 150 && tab.position(in: -8) == 0)
         let window = SessionWindow(frame: CGRect(x: 3000, y: -400, width: 1500, height: 750),
@@ -23,11 +23,23 @@ extension Smoke {
         let screen = CGRect(x: 0, y: 20, width: 1200, height: 800)
         precondition(screen.contains(window.fitted(to: [screen])))
         let snapshot = SessionSnapshot(state: .clean, active: 1, windows: [window, window])
+        for name in "welcome about commands settings favourites rss history help help/tabs help/reading help/library help/feeds help/privacy help/cookies help/commands help/shortcuts".components(separatedBy: " ") {
+            let address = "else:" + name
+            let old = name == "about" ? "about:else" : "about:" + name
+            precondition(addressDestination(old) == address && isBundledPage(address))
+        }
+        for bad in "else:unknown else:help/unknown else:settings?x else://settings about:blank".components(separatedBy: " ") {
+            precondition(!isBundledPage(bad) && !SessionTab.eligible(bad))
+        }
         var large = snapshot
         let longTab = SessionTab(address: url + "?q=" + String(repeating: "a", count: 1_200) + "#result")
         large.windows[0].tabs = Array(repeating: longTab, count: 997)
         try store.write(large, wait: true)
         precondition(SessionStore(directory: dir).previous == large)
+        var legacy = snapshot
+        legacy.windows[0].tabs[0].address = "about:else"
+        try JSONEncoder().encode(legacy).write(to: file)
+        precondition(SessionStore(directory: dir).previous?.windows[0].tabs[0].address == "else:about")
         try store.write(snapshot, wait: true)
         let saved = try Data(contentsOf: file)
         precondition(SessionStore(directory: dir).previous == snapshot)
@@ -96,7 +108,7 @@ private final class SessionPeer: Engine {
             try await Task.sleep(for: .milliseconds(100))
             throw URLError(.timedOut)
         }
-        guard request.url != "about:welcome" else { return try await helper.load(request, progress: progress) }
+        guard request.url != "else:welcome" else { return try await helper.load(request, progress: progress) }
         precondition(request.url == "https://example.invalid/article" && request.action == "follow")
         var local = request
         local.action = "load"
@@ -174,7 +186,7 @@ extension Smoke {
         precondition(tabs[1].formNavigation && tabs[1].sessionTab == SessionTab())
         tabs[2].window.tabGroup?.selectedWindow = tabs[2].window
         try await ready(tabs[2])
-        precondition(tabs[2].displayedURL == "about:welcome" && tabs[2].address.stringValue == "about:welcome")
+        precondition(tabs[2].displayedURL == "else:welcome" && tabs[2].address.stringValue == "else:welcome")
         tabs[4].window.tabGroup?.selectedWindow = tabs[4].window
         try await ready(tabs[4])
         precondition(tabs[0].engine.processID == nil)
@@ -208,7 +220,7 @@ extension Smoke {
         precondition(restoredTabs[3].zoom == 1.5 && restoredTabs[4].zoom == 1.5)
         precondition(restoredTabs[1].sessionTab.address == nil && restoredTabs[1].engine.processID == nil)
         try await ready(restoredTabs[2])
-        precondition(restoredTabs[2].displayedURL == "about:welcome" && restoredTabs[2].displayedZoom == 1)
+        precondition(restoredTabs[2].displayedURL == "else:welcome" && restoredTabs[2].displayedZoom == 1)
         automatic.sessions.finish()
         for tab in restoredTabs { tab.window.close() }
         let cleared = application()

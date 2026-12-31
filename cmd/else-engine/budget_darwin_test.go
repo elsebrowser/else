@@ -30,7 +30,7 @@ func TestBudgetPeer(t *testing.T) {
 }
 
 func TestRendererBudget(t *testing.T) {
-	const input = `{"type":"layout","generation":1,"url":"about:welcome","requestID":1,"width":800,"scale":1,"geometry":"binary-v2"}
+	const input = `{"type":"layout","generation":1,"url":"else:welcome","requestID":1,"width":800,"scale":1,"geometry":"binary-v2"}
 {"type":"tile","layoutID":1,"requestID":2,"tileSize":512,"row":0,"column":0,"scale":1}
 `
 	var child *exec.Cmd

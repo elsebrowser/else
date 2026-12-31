@@ -35,7 +35,7 @@ struct StyleEditor {
 
 extension Browser {
     func editStyles(_ action: String, css: NSTextView, address: NSTextField?, selected: String?) {
-        guard displayed == generation, displayedURL == "about:settings", let owner else { return }
+        guard displayed == generation, displayedURL == "else:settings", let owner else { return }
         let mode = styleEditor.mode
         switch action {
         case "styleLinks":

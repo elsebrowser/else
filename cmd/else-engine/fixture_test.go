@@ -32,7 +32,7 @@ func welcomeRenderer(t testing.TB, generation int) *engine {
 func bindWelcome(t testing.TB, r request) *engine {
 	t.Helper()
 	e := &engine{generation: r.Generation}
-	if err := e.bind(rendererpipe.Message{URL: "about:welcome", Media: "text/html", Request: &r}, nil, &remoteLoader{}); err != nil {
+	if err := e.bind(rendererpipe.Message{URL: "else:welcome", Media: "text/html", Request: &r}, nil, &remoteLoader{}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.painter.Close)

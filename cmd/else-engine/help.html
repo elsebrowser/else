@@ -11,18 +11,18 @@ main h3 { margin-bottom:8px }
 <body>
 <aside><nav>
 <h2>Else Help</h2>
-<button type="button" name="about:help" {{if eq . "about:help"}}class="active"{{end}}>Getting started</button>
-<button type="button" name="about:help/tabs" {{if eq . "about:help/tabs"}}class="active"{{end}}>Tabs &amp; windows</button>
-<button type="button" name="about:help/reading" {{if eq . "about:help/reading"}}class="active"{{end}}>Reading</button>
-<button type="button" name="about:help/library" {{if eq . "about:help/library"}}class="active"{{end}}>Saved pages</button>
-<button type="button" name="about:help/feeds" {{if eq . "about:help/feeds"}}class="active"{{end}}>RSS feeds</button>
-<button type="button" name="about:help/privacy" {{if eq . "about:help/privacy"}}class="active"{{end}}>Privacy &amp; security</button>
-<button type="button" name="about:help/cookies" {{if eq . "about:help/cookies"}}class="active"{{end}}>Cookies &amp; network</button>
-<button type="button" name="about:help/commands" {{if eq . "about:help/commands"}}class="active"{{end}}>Commands</button>
-<button type="button" name="about:help/shortcuts" {{if eq . "about:help/shortcuts"}}class="active"{{end}}>Keyboard shortcuts</button>
+<button type="button" name="else:help" {{if eq . "else:help"}}class="active"{{end}}>Getting started</button>
+<button type="button" name="else:help/tabs" {{if eq . "else:help/tabs"}}class="active"{{end}}>Tabs &amp; windows</button>
+<button type="button" name="else:help/reading" {{if eq . "else:help/reading"}}class="active"{{end}}>Reading</button>
+<button type="button" name="else:help/library" {{if eq . "else:help/library"}}class="active"{{end}}>Saved pages</button>
+<button type="button" name="else:help/feeds" {{if eq . "else:help/feeds"}}class="active"{{end}}>RSS feeds</button>
+<button type="button" name="else:help/privacy" {{if eq . "else:help/privacy"}}class="active"{{end}}>Privacy &amp; security</button>
+<button type="button" name="else:help/cookies" {{if eq . "else:help/cookies"}}class="active"{{end}}>Cookies &amp; network</button>
+<button type="button" name="else:help/commands" {{if eq . "else:help/commands"}}class="active"{{end}}>Commands</button>
+<button type="button" name="else:help/shortcuts" {{if eq . "else:help/shortcuts"}}class="active"{{end}}>Keyboard shortcuts</button>
 </nav></aside>
 <main>
-{{if eq . "about:help"}}
+{{if eq . "else:help"}}
 <h1>Getting started</h1>
 <section>
 <article>
@@ -43,7 +43,7 @@ main h3 { margin-bottom:8px }
 <p>Press <strong>⌘,</strong> for Settings. You can save your window sessions, edit reading styles and manage cookies and blocking rules. This manual works offline. Type <code>!help</code> to open it again.</p>
 </article>
 </section>
-{{else if eq . "about:help/tabs"}}
+{{else if eq . "else:help/tabs"}}
 <h1>Tabs &amp; windows</h1>
 <section>
 <article>
@@ -65,7 +65,7 @@ main h3 { margin-bottom:8px }
 <p>Sessions can hold up to 1,000 tabs across 50 windows. They include full addresses with query strings and fragments, which may contain searches or access tokens. Private tabs and form results are excluded.</p>
 </article>
 </section>
-{{else if eq . "about:help/reading"}}
+{{else if eq . "else:help/reading"}}
 <h1>Reading</h1>
 <section>
 <article>
@@ -84,7 +84,7 @@ main h3 { margin-bottom:8px }
 <p class="tip">For larger text, try <code>body { font-size: 22px; }</code> in the Markdown stylesheet. To enlarge a whole website, use <strong>⌘+</strong>. Else remembers zoom by hostname.</p>
 </article>
 </section>
-{{else if eq . "about:help/library"}}
+{{else if eq . "else:help/library"}}
 <h1>Saved pages</h1>
 <section>
 <article>
@@ -102,7 +102,7 @@ main h3 { margin-bottom:8px }
 <p>macOS stores the full address with the notification. Else asks before saving a private page or an address with a query or fragment.</p>
 </article>
 </section>
-{{else if eq . "about:help/feeds"}}
+{{else if eq . "else:help/feeds"}}
 <h1>RSS feeds</h1>
 <section>
 <article>
@@ -111,14 +111,14 @@ main h3 { margin-bottom:8px }
 </article>
 <article>
 <h3>Read and refresh</h3>
-<p>Type <code>!rss</code> to open <code>about:rss</code>. Read all feeds together or select one, show unread articles and mark them as read. Else saves up to 100 recent items per feed on this Mac for offline reading. Click Refresh to check for new articles. In Settings → General, choose Manual (the default), Hourly, Daily or Weekly. Else checks feeds without cookies. Saved articles remain available if a check fails.</p>
+<p>Type <code>!rss</code> to open <code>else:rss</code>. Read all feeds together or select one, show unread articles and mark them as read. Else saves up to 100 recent items per feed on this Mac for offline reading. Click Refresh to check for new articles. In Settings → General, choose Manual (the default), Hourly, Daily or Weekly. Else checks feeds without cookies. Saved articles remain available if a check fails.</p>
 </article>
 <article>
 <h3>Move your subscriptions</h3>
 <p>Import an OPML file to add subscriptions. Export saves subscription addresses to Downloads, including any private tokens in those addresses.</p>
 </article>
 </section>
-{{else if eq . "about:help/privacy"}}
+{{else if eq . "else:help/privacy"}}
 <h1>Privacy &amp; security</h1>
 <section>
 <article>
@@ -138,7 +138,7 @@ main h3 { margin-bottom:8px }
 <p>Click the lock or type <code>!cert</code> to check the site’s certificate, issuer and expiry date. A valid certificate doesn’t tell you whether to trust what a page says.</p>
 </article>
 </section>
-{{else if eq . "about:help/cookies"}}
+{{else if eq . "else:help/cookies"}}
 <h1>Cookies &amp; network</h1>
 <section>
 <article>
@@ -162,7 +162,7 @@ main h3 { margin-bottom:8px }
 <p>The page total covers all domains, even when filtered. It separates third-party writes from other policy blocks. It excludes malformed headers, local cache hits, JavaScript cookie writes and banner choices.</p>
 </article>
 </section>
-{{else if eq . "about:help/commands"}}
+{{else if eq . "else:help/commands"}}
 <h1>Commands</h1>
 <section>
 <article>
@@ -183,7 +183,7 @@ main h3 { margin-bottom:8px }
 <article>
 <h3>Manage Else</h3>
 <p><code>!settings</code> opens Settings. <code>!cookies</code> goes straight to Cookies.</p>
-<p><code>!help</code> opens this manual. Enter <code>about:commands</code> for the compact reference.</p>
+<p><code>!help</code> opens this manual. Enter <code>else:commands</code> for the compact reference.</p>
 </article>
 </section>
 {{else}}

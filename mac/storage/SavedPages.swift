@@ -191,10 +191,10 @@ extension Application: NSMenuDelegate {
         defaults.set(rememberHistory, forKey: "DisableHistory")
     }
 
-    @objc private func showHistory(_ sender: Any) { currentBrowser?.openAddress("about:history") }
+    @objc private func showHistory(_ sender: Any) { currentBrowser?.openAddress("else:history") }
 
     func refreshHistory() {
-        for tab in browsers where tab.displayedURL == "about:history" { tab.refreshLibrary() }
+        for tab in browsers where tab.displayedURL == "else:history" { tab.refreshLibrary() }
     }
 
     @objc func clearHistory(_ sender: Any) {
@@ -227,7 +227,7 @@ extension Application: NSMenuDelegate {
         if let address = item.representedObject as? String { currentBrowser?.openAddress(address) }
     }
 
-    @objc private func showRSS(_ sender: Any) { currentBrowser?.openAddress("about:rss") }
+    @objc private func showRSS(_ sender: Any) { currentBrowser?.openAddress("else:rss") }
 
     @objc private func showFavourites(_ sender: Any) { currentBrowser?.showFavourites() }
 
@@ -258,9 +258,9 @@ extension Application: NSMenuDelegate {
             try bookmarks.toggle(entry)
             for tab in browsers {
                 tab.updateFavourite()
-                if tab.displayedURL == "about:favourites" { tab.refreshLibrary() }
+                if tab.displayedURL == "else:favourites" { tab.refreshLibrary() }
             }
-            if browser.displayedURL != "about:favourites" {
+            if browser.displayedURL != "else:favourites" {
                 browser.showResult(bookmarks.contains(entry.address) ? "Added to Favourites" : "Removed from Favourites",
                                    pageTitle(entry.title), temporary: true)
             }

@@ -74,7 +74,7 @@ func TestHelperProcess(t *testing.T) {
 		t.Fatal("expected cancellation")
 	}
 	r.Generation++
-	r.URL = "about:welcome"
+	r.URL = "else:welcome"
 	if err = send.Encode(r); err != nil {
 		t.Fatal(err)
 	}

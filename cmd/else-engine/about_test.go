@@ -10,11 +10,11 @@ import (
 )
 
 func TestAboutPage(t *testing.T) {
-	page := bundled("about:else")
+	page := bundled("else:about")
 	if !bytes.Contains(page, []byte("Version "+version.Number+"<")) || bytes.Contains(page, []byte("{{")) {
 		t.Fatalf("about page does not show the version: %s", page)
 	}
-	f, _, err := newTab(t).render(request{URL: "about:else", Type: "load", Width: 480, Scale: 1})
+	f, _, err := newTab(t).render(request{URL: "else:about", Type: "load", Width: 480, Scale: 1})
 	if err != nil || !strings.Contains(f.Title, "About Else") {
 		t.Fatalf("title %q: %v", f.Title, err)
 	}
@@ -22,12 +22,12 @@ func TestAboutPage(t *testing.T) {
 
 func TestCommandsPage(t *testing.T) {
 	tab := newTab(t)
-	r := request{Type: "load", Generation: 1, URL: "about:welcome", Width: 800, Scale: 1, Native: true}
+	r := request{Type: "load", Generation: 1, URL: "else:welcome", Width: 800, Scale: 1, Native: true}
 	if _, _, err := tab.render(r); err != nil {
 		t.Fatal(err)
 	}
 	r.Generation++
-	r.URL = "about:commands"
+	r.URL = "else:commands"
 	f, _, err := tab.render(r)
 	if err != nil || !f.Back || f.URL != r.URL || f.Title != "Else commands" {
 		t.Fatalf("commands page %q, title %q: %v", f.URL, f.Title, err)
@@ -41,13 +41,13 @@ func TestCommandsPage(t *testing.T) {
 	}
 	r.Generation++
 	r.Type = "back"
-	if previous, _, err := tab.render(r); err != nil || previous.URL != "about:welcome" {
+	if previous, _, err := tab.render(r); err != nil || previous.URL != "else:welcome" {
 		t.Fatalf("back from help: %q, %v", previous.URL, err)
 	}
 }
 
 func TestWelcomeSunrise(t *testing.T) {
-	r := request{Type: "layout", URL: "about:welcome", Generation: 1, RequestID: 1, Width: 1312, Viewport: 957, Scale: 1,
+	r := request{Type: "layout", URL: "else:welcome", Generation: 1, RequestID: 1, Width: 1312, Viewport: 957, Scale: 1,
 		FixedLayers: true, Native: true, Staged: true, Motion: true}
 	e := bindWelcome(t, r)
 	first, err := e.layoutReply(r)
@@ -86,7 +86,7 @@ func TestWelcomeSunrise(t *testing.T) {
 }
 
 func TestHelpManual(t *testing.T) {
-	pages := []string{"about:help", "about:help/tabs", "about:help/reading", "about:help/library", "about:help/feeds", "about:help/privacy", "about:help/cookies", "about:help/commands", "about:help/shortcuts"}
+	pages := []string{"else:help", "else:help/tabs", "else:help/reading", "else:help/library", "else:help/feeds", "else:help/privacy", "else:help/cookies", "else:help/commands", "else:help/shortcuts"}
 	phrases := []string{"Open a page", "1,000", "DuckDuckGo", "Reminders", "OPML", "!cert", "Rejection unconfirmed", "!count", "Zoom out"}
 	for _, width := range []int{390, 1100} {
 		tab := newTab(t)

@@ -66,7 +66,7 @@ extension Smoke {
         defer { tab.window.close() }
         func control(_ name: String) async throws -> NSButton {
             let view = try await ready(tab)
-            precondition(tab.displayedURL == "about:settings")
+            precondition(tab.displayedURL == "else:settings")
             return view.forms.view(named: name) as! NSButton
         }
         func section(_ name: String) async throws {
@@ -290,9 +290,9 @@ extension Smoke {
         let cookiesTab = settingsApp.browsers.last!
         defer { cookiesTab.window.close() }
         try await ready(cookiesTab)
-        precondition(cookiesTab !== tab && cookiesTab.displayedURL == "about:settings")
+        precondition(cookiesTab !== tab && cookiesTab.displayedURL == "else:settings")
         precondition(cookiesTab.displayedSettings?.cookies != nil)
-        tab.openAddress("about:welcome")
+        tab.openAddress("else:welcome")
         _ = try await ready(tab)
         tab.applySetting("rememberHistory", button: off)
         precondition(settingsApp.rememberHistory && settingsApp.history.entries.isEmpty)
@@ -303,7 +303,7 @@ extension Smoke {
         _ = try await helper.load(query)
         precondition(helper.processID == nil)
         _ = try await helper.load(Request(native: true, cookies: true, initial: true,
-            generation: 1, type: "layout", url: "about:welcome", width: 540, scale: 1))
+            generation: 1, type: "layout", url: "else:welcome", width: 540, scale: 1))
         guard case .sessionCookies(let entries) = try await helper.load(query) else { fatalError() }
         precondition(entries.isEmpty)
     }

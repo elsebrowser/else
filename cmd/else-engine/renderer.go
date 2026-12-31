@@ -220,13 +220,13 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 		builtIn, err = helpPage(m.URL)
 	}
 	switch m.URL {
-	case "about:settings":
+	case "else:settings":
 		builtIn, err = settingsPage(m.Request)
-	case "about:favourites":
+	case "else:favourites":
 		builtIn, err = libraryPage(m.Request.Favourites, false)
-	case "about:rss":
+	case "else:rss":
 		builtIn, err = rssPage(m.Request.RSS)
-	case "about:history":
+	case "else:history":
 		builtIn, err = libraryPage(m.Request.History, true)
 	}
 	if err != nil {
@@ -274,7 +274,7 @@ func (e *engine) bind(m rendererpipe.Message, body []byte, l *remoteLoader) erro
 			page, err = reader.SearchPage(u, m.Search, m.Request.ReaderAI, m.Request.ReaderCSS)
 		} else {
 			css := m.Request.ReaderCSS
-			if m.URL == "about:commands" {
+			if m.URL == "else:commands" {
 				css = new(builtinCSS + `
 body { max-width:720px; margin:0 auto; padding:44px 24px; box-sizing:border-box }
 h2 { margin-top:32px }
@@ -285,7 +285,7 @@ code { background:#e6e8ed; padding:2px 5px }`)
 		if err != nil {
 			return err
 		}
-		if m.URL == "about:commands" {
+		if m.URL == "else:commands" {
 			page.Title = "Else commands"
 		}
 	case "text/plain":

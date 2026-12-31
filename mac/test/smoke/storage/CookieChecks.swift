@@ -56,7 +56,7 @@ extension Smoke {
         let welcome = ProcessEngine(executable: executable, cookieStore: locked)
         for (index, action) in ["load", "reload"].enumerated() {
             _ = try await welcome.load(Request(action: action, native: true, cookies: true, initial: true,
-                generation: index + 1, type: "layout", url: "about:welcome", width: 540, scale: 1))
+                generation: index + 1, type: "layout", url: "else:welcome", width: 540, scale: 1))
         }
         welcome.close()
         for status in [errSecUserCanceled, errSecAuthFailed] {

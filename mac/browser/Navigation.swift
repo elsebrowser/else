@@ -68,7 +68,7 @@ extension Browser {
         navigation.deferredTab = nil
         guard let url = tab.address else {
             // Keep the tab's place without restoring any excluded page state.
-            openAddress("about:welcome")
+            openAddress("else:welcome")
             return
         }
         currentURL = url
@@ -104,7 +104,7 @@ extension Browser {
         if request.initial {
             if let selected = request.format {
                 navigation.preferredFormat = selected == "MD" || selected == "TXT" ? selected : nil
-            } else if let preferred = request.preferredFormat, !frame.url.hasPrefix("about:"),
+            } else if let preferred = request.preferredFormat, !isBundledPage(frame.url),
                       frame.formats?.contains(preferred) == true {
                 navigation.format = preferred
             }
@@ -149,7 +149,7 @@ extension Browser {
         } else {
             target = self
         }
-        if displayed == generation, displayedURL == "about:favourites" || displayedURL == "about:history",
+        if displayed == generation, displayedURL == "else:favourites" || displayedURL == "else:history",
            displayedLibrary?.rows.contains(where: { $0.address == url }) == true {
             target.openAddress(url)
             return
@@ -258,7 +258,7 @@ extension Browser {
         commandPanel?.dismiss()
         if type != "reload" {
             // A new Settings tab may start directly on its Cookies section.
-            if generation != 0 || currentURL != "about:settings" { cookieList = nil }
+            if generation != 0 || currentURL != "else:settings" { cookieList = nil }
             settingsSection = "general"
             styleEditor = StyleEditor()
             libraryQuery = ""
@@ -282,7 +282,7 @@ extension Browser {
             }
             scroll.layer?.removeAnimation(forKey: "transition")
             let hold = !view.isHidden && view.tiles?.hasViewport == true
-                && (displayedURL != "about:welcome" || currentURL != displayedURL)
+                && (displayedURL != "else:welcome" || currentURL != displayedURL)
             scroll.hold = hold ? .loading : nil
             // Never show the old page under a different origin's address.
             let sameOrigin = currentURL == displayedURL || CookieStore.origin(displayedURL).map {

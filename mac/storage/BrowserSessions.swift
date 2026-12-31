@@ -163,8 +163,8 @@ final class BrowserSessions {
         reopened = true
         protected = false
         assembling = true
-        let welcome = app.browsers.count == 1 && !app.browsers[0].isPrivate && app.browsers[0].serial == 1 && app.browsers[0].currentURL == "about:welcome"
-            && app.browsers[0].address.stringValue == "about:welcome" ? app.browsers[0] : nil
+        let welcome = app.browsers.count == 1 && !app.browsers[0].isPrivate && app.browsers[0].serial == 1 && app.browsers[0].currentURL == "else:welcome"
+            && app.browsers[0].address.stringValue == "else:welcome" ? app.browsers[0] : nil
         var selected: [Browser] = []
         let screens = NSScreen.screens.map(\.visibleFrame)
         for group in snapshot.windows {

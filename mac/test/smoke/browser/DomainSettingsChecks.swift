@@ -113,7 +113,7 @@ extension Smoke {
         precondition(kept == ["other": "keep"])
         reopened.clearDomainSettings()
         precondition(defaults.object(forKey: "DomainSettings") == nil)
-        precondition(DomainSettings.domain(for: "about:welcome") == nil)
+        precondition(DomainSettings.domain(for: "else:welcome") == nil)
         precondition(DomainSettings.domain(for: "file:///tmp/page") == nil)
     }
 }

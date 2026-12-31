@@ -77,9 +77,9 @@ extension Browser {
                     certificate = frame.certificate
                     feed = frame.feed
                     feedURL = frame.feedURL
-                    displayedRSS = frame.url == "about:rss" ? request.rss : nil
-                    displayedLibrary = frame.url == "about:favourites" ? request.favourites : (frame.url == "about:history" ? request.history : nil)
-                    displayedSettings = frame.url == "about:settings" ? request.settings : nil
+                    displayedRSS = frame.url == "else:rss" ? request.rss : nil
+                    displayedLibrary = frame.url == "else:favourites" ? request.favourites : (frame.url == "else:history" ? request.history : nil)
+                    displayedSettings = frame.url == "else:settings" ? request.settings : nil
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true
                     displayedBlockingDisabled = request.disableDomainBlocking == true
                     displayedCrossSiteBlockingDisabled = request.disableCrossSiteBlocking == true

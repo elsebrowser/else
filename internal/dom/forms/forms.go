@@ -218,7 +218,7 @@ func Parse(page *document.Page) (*Document, error) {
 				c.Disabled = true
 			case "button":
 				// The app handles reader tabs and built-in page buttons directly, without scripts.
-				c.Disabled = c.Disabled || !page.Scripted && page.Search == nil && (page.URL == nil || !weburl.IsHelpPage(page.URL.String()) && page.URL.String() != "about:settings" && page.URL.String() != "about:favourites" && page.URL.String() != "about:rss" && page.URL.String() != "about:history")
+				c.Disabled = c.Disabled || !page.Scripted && page.Search == nil && (page.URL == nil || !weburl.IsHelpPage(page.URL.String()) && page.URL.String() != "else:settings" && page.URL.String() != "else:favourites" && page.URL.String() != "else:rss" && page.URL.String() != "else:history")
 			default:
 				c.Kind = "text"
 			}

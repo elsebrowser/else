@@ -14,7 +14,7 @@ extension Smoke {
         let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
         precondition(attributes[.posixPermissions] as? Int == 0o600)
         try reopened.toggle(page)
-        try reopened.toggle(.init(title:"Local",address:"about:welcome"))
+        try reopened.toggle(.init(title:"Local",address:"else:welcome"))
         precondition(SavedPages("Bookmarks", directory: dir).entries.isEmpty)
         let history = SavedPages("History", directory: dir)
         let first = SavedPages.Entry(title: "One", address: "https://example.invalid/one")
@@ -23,7 +23,7 @@ extension Smoke {
         try history.record(second)
         try history.record(first)
         for url in ["https://example.invalid/?id=1#private", "https://example.invalid/#token",
-                    "https://user:pass@example.invalid/", "about:welcome", "file:///local"] {
+                    "https://user:pass@example.invalid/", "else:welcome", "file:///local"] {
             try history.record(.init(title: "Private", address: url))
         }
         let recent = SavedPages("History", directory: dir)
@@ -62,7 +62,7 @@ extension Smoke {
         for input in ["", "0m", "-1h", "3", "5x", "999999999999999999d"] {
             precondition(PageReminder(input, address: address, isPrivate: false) == nil)
         }
-        precondition(PageReminder("1h", address: "about:settings", isPrivate: false) == nil)
+        precondition(PageReminder("1h", address: "else:settings", isPrivate: false) == nil)
         let browser = Browser(engine: SuggestionEngine())
         defer { browser.window.close() }
         browser.displayedURL = address
@@ -89,7 +89,7 @@ extension Smoke {
         precondition(app.feedEngine == nil)
         let tab = app.makeBrowser()
         defer { tab.window.close() }
-        tab.currentURL = "about:rss"
+        tab.currentURL = "else:rss"
         tab.displayedURL = tab.currentURL
         tab.displayed = tab.generation
         tab.displayedRSS = tab.rssPage()
@@ -133,7 +133,7 @@ extension Smoke {
         precondition(star.toolTip == "Unsubscribe from Feed (⌘D)" && app.bookmarks.entries.isEmpty)
         precondition(FeedStore(directory: directory).subscriptions.first?.feed == feed)
         browser.submitAddress("!rss")
-        precondition(browser.currentURL == "about:rss")
+        precondition(browser.currentURL == "else:rss")
         browser.displayedURL = browser.currentURL
         browser.feed = nil
         browser.displayedRSS = browser.rssPage()
@@ -161,7 +161,7 @@ extension Smoke {
         precondition(browser.feed == nil && browser.feedURL == nil)
         let reader = app.makeBrowser()
         defer { reader.window.close() }
-        reader.displayedURL = "about:rss"
+        reader.displayedURL = "else:rss"
         reader.displayed = reader.generation
         reader.rssSelection = url
         reader.rssUnread = true
@@ -179,7 +179,7 @@ extension Smoke {
         defer { browser.window.close(); other.window.close() }
         let address = "https://example.invalid/article"
         browser.submitAddress("!favourites")
-        precondition(browser.currentURL == "about:favourites" && browser.commandPanel == nil)
+        precondition(browser.currentURL == "else:favourites" && browser.commandPanel == nil)
         precondition(browser.libraryPage(history: false)?.rows.isEmpty == true)
         let star = browser.controls.bar.star
         precondition(!star.isEnabled)
@@ -204,7 +204,7 @@ extension Smoke {
         try app.bookmarks.toggle(second)
         browser.submitAddress("!favourites")
         func presentFavourites() {
-            browser.displayedURL = "about:favourites"
+            browser.displayedURL = "else:favourites"
             browser.displayedLibrary = browser.libraryPage(history: false)
             browser.displayed = browser.generation
         }
@@ -231,7 +231,7 @@ extension Smoke {
         precondition(app.bookmarks.contains(second.address))
         try app.history.record(second)
         browser.submitAddress("!history")
-        precondition(browser.currentURL == "about:history")
+        precondition(browser.currentURL == "else:history")
         browser.displayedURL = browser.currentURL
         browser.displayed = browser.generation
         browser.displayedLibrary = browser.libraryPage(history: true)
@@ -307,7 +307,7 @@ extension Smoke {
         type("exam")
         let list = browser.suggestions
         precondition(list.superview != nil && list.contentView?.subviews.count == 4)
-        precondition(!browser.loading && browser.currentURL == "about:welcome")
+        precondition(!browser.loading && browser.currentURL == "else:welcome")
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
@@ -342,7 +342,7 @@ extension Smoke {
         type("!cou")
         (list.contentView!.subviews.first as! NSButton).performClick(nil)
         precondition(browser.commandPanel?.heading.stringValue == "No page to count" && list.superview == nil)
-        precondition(!browser.loading && browser.currentURL == "about:welcome")
+        precondition(!browser.loading && browser.currentURL == "else:welcome")
         browser.focus(self)
         app.toggleHistory(self)
         type("docs")

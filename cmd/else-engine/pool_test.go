@@ -60,7 +60,7 @@ func BenchmarkTilePool(b *testing.B) {
 					b.Error(err)
 				}
 			}()
-			io.WriteString(send, strings.NewReplacer("960", "1024", "about:welcome", srv.URL, concurrentTiles, mode).Replace(concurrentLayout))
+			io.WriteString(send, strings.NewReplacer("960", "1024", "else:welcome", srv.URL, concurrentTiles, mode).Replace(concurrentLayout))
 			<-sink.done
 			var batch bytes.Buffer
 			enc := json.NewEncoder(&batch)

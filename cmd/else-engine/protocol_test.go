@@ -17,7 +17,7 @@ import (
 // request and a legacy frame after binary data. A newline in the pixels
 // must never be interpreted as a header terminator.
 func TestTileProtocol(t *testing.T) {
-	const commands = `{"type":"layout","requestID":1,"generation":1,"action":"load","url":"about:welcome","initial":true,"width":960,"viewport":400,"scale":2,"zoom":1}
+	const commands = `{"type":"layout","requestID":1,"generation":1,"action":"load","url":"else:welcome","initial":true,"width":960,"viewport":400,"scale":2,"zoom":1}
 {"type":"tile","requestID":2,"layoutID":1,"tileSize":512,"column":1,"row":1,"scale":2}
 {"type":"tile","requestID":3,"layoutID":1,"tileSize":512,"column":200,"row":0,"scale":2}
 {"type":"layout","requestID":4,"generation":1,"width":480,"scale":1}

@@ -24,7 +24,7 @@ private final class AddressPeer: Engine {
 extension Smoke {
     static func checkAddressBar() async throws {
         for address in [
-            "about:welcome", "https://bad address", "http://localhost:8000", "file:///tmp",
+            "else:welcome", "https://bad address", "http://localhost:8000", "file:///tmp",
             "example.com", "example.com:8443/docs", "example.com./a?b#c", "café.example",
             "localhost", "localhost:8080", "127.0.0.1:8000", "[::1]:8080", "user@example.org", "~/notes",
         ] {
@@ -39,7 +39,7 @@ extension Smoke {
 
         precondition(addressDisplay("https://café.example:8443/a") == "https://xn--caf-dma.example:8443/a")
         precondition(addressDisplay("https://example.org/\u{202E}a") == "https://example.org/%E2%80%AEa")
-        precondition(addressDisplay("about:welcome") == "about:welcome")
+        precondition(addressDisplay("else:welcome") == "else:welcome")
 
         // A name too long for the field keeps its end, which says whose it is.
         let font = NSFont.systemFont(ofSize: 13)
@@ -47,7 +47,7 @@ extension Smoke {
         let fitted = AddressField.fitted(long, width: 400, font: font)
         precondition(fitted.hasPrefix("https://…") && fitted.hasSuffix(".other.invalid/sign-in") && !fitted.contains("accounts"), fitted)
         precondition((fitted.dropLast("/sign-in".count) as NSString).size(withAttributes: [.font: font]).width <= 400)
-        for plain in ["https://example.invalid/" + String(repeating: "a", count: 500), "about:welcome", "two words"] {
+        for plain in ["https://example.invalid/" + String(repeating: "a", count: 500), "else:welcome", "two words"] {
             precondition(AddressField.fitted(plain, width: 400, font: font) == plain)
         }
 
@@ -140,7 +140,7 @@ extension Smoke {
         browser.displayed = browser.generation
         precondition(!bar.lock.isHidden && bar.lock.isEnabled)
         browser.generation += 1
-        browser.currentURL = "about:welcome"
+        browser.currentURL = "else:welcome"
         field.stringValue = browser.currentURL
         precondition(!bar.lock.isHidden && !bar.lock.isEnabled)
         browser.displayedURL = browser.currentURL
@@ -190,7 +190,7 @@ extension Smoke {
             exchange(second, 404), exchange(first, 0, blocked: true),
             exchange("https://ads.invalid/banner", 0, blocked: true),
             exchange("https://local.invalid/cached", 200, cached: true),
-            exchange("https://failed.invalid/", 0), exchange("about:help", 200),
+            exchange("https://failed.invalid/", 0), exchange("else:help", 200),
         ]
         submit("!network EXAMPLE")
         let until = SuspendingClock.now + .seconds(3)
@@ -268,6 +268,6 @@ extension Smoke {
         try await waitForFailure()
         browser.submitAddress("!help")
         try await waitForFailure()
-        precondition(peer.loads == [second, search, "example.invalid", "intranet", "about:help"])
+        precondition(peer.loads == [second, search, "example.invalid", "intranet", "else:help"])
     }
 }

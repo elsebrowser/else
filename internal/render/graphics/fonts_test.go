@@ -95,8 +95,8 @@ func TestTrustedFontsOnly(t *testing.T) {
 	}{
 		{server.URL, data, false, true},
 		{server.URL, data, true, false},
-		{"about:settings", data, false, false},
-		{"about:settings", data, true, false},
+		{"else:settings", data, false, false},
+		{"else:settings", data, true, false},
 		{server.URL, "/web.ttf", true, false},
 		{server.URL, "/web.ttf", false, true},
 	} {

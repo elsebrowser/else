@@ -38,7 +38,7 @@ final class Browser: NSObject, NSWindowDelegate {
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
         backing: .buffered, defer: false)
     let suggestions = AddressSuggestions(frame: .zero)
-    let address = AddressField(string: "about:welcome")
+    let address = AddressField(string: "else:welcome")
     private(set) lazy var controls = BrowserToolbar(browser: self)
     let navigation = NavigationState()
     static let zoomLevels = SessionTab.zoomLevels
@@ -122,8 +122,8 @@ final class Browser: NSObject, NSWindowDelegate {
     var displayedTrustedFontsOnly = false
     var displayedBlockingDisabled = false
     var displayedCrossSiteBlockingDisabled = false
-    var displayedURL = "about:welcome"
-    var currentURL = "about:welcome" {
+    var displayedURL = "else:welcome"
+    var currentURL = "else:welcome" {
         didSet { if currentURL != oldValue { owner?.updateTabLists() } }
     }
 
