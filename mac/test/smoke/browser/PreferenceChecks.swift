@@ -275,6 +275,12 @@ extension Smoke {
         allow.performClick(nil)
         try await waitFor { peer.items.isEmpty && tab.displayedSettings?.cookies?.allowed == false }
         precondition(!settingsApp.allowCookies && store.snapshot(since: nil).records == [])
+        let optOut = try await control("cookieOptOut")
+        precondition(!settingsApp.cookieOptOut)
+        optOut.performClick(nil)
+        precondition(settingsApp.cookieOptOut && !settingsApp.allowCookies)
+        optOut.performClick(nil)
+        precondition(!settingsApp.cookieOptOut)
         settingsApp.toggleCookies(self)
         let back = try await control("general")
         back.performClick(nil)

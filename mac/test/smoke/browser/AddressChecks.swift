@@ -182,8 +182,11 @@ extension Smoke {
                      fromCache: cached, blockedBy: blocked ? "example rule" : nil,
                      status: status, bytes: 0, start: 0, duration: 0)
         }
+        var foreign = exchange("https://EXAMPLE.invalid:8443/a?private=1", 302)
+        foreign.cookiesBlocked = 3
+        foreign.cookieRejection = "cross-origin resource"
         peer.exchanges = [
-            exchange("https://EXAMPLE.invalid:8443/a?private=1", 302),
+            foreign,
             exchange(second, 404), exchange(first, 0, blocked: true),
             exchange("https://ads.invalid/banner", 0, blocked: true),
             exchange("https://local.invalid/cached", 200, cached: true),
@@ -195,7 +198,7 @@ extension Smoke {
             try await Task.sleep(for: .milliseconds(10))
         }
         let domains = browser.commandPanel!.body as! NetworkDomains
-        let mixed = DomainActivity(host: "example.invalid", contacted: 2, blocked: 1)
+        let mixed = DomainActivity(host: "example.invalid", contacted: 2, blocked: 1, cookieWrites: 3, thirdParty: 3)
         precondition(domains.rows == [mixed] && domains.frame.width > 300)
         domains.search.stringValue = ""
         domains.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))

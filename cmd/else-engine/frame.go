@@ -73,6 +73,7 @@ func imageDisplay(r request) graphics.Display {
 }
 
 type engine struct {
+	consent       consentState
 	renderSession graphics.Session
 	pageResources *graphics.PageResources
 	fixedHeight   int
@@ -99,6 +100,15 @@ func (e *engine) prepareLayout(r request) error {
 	if e.prepared == nil || r.Generation != e.generation {
 		return fmt.Errorf("renderer has no navigation authority")
 	}
+	p := e.prepared
+	var notice *xhtml.Node
+	if noticesEnabled(r, p) {
+		notice = goNotice(p)
+	}
+	if p.HiddenNotice != notice {
+		p.HiddenNotice = notice
+		e.list = nil
+	}
 	height := 0
 	if r.FixedLayers {
 		height = r.Viewport
@@ -115,6 +125,10 @@ func (e *engine) prepareLayout(r request) error {
 		e.prepared.Scrolled = maps.Clone(r.Scrolled)
 		e.prepared.EnsureViewport(r.Width, height)
 		list, err := e.prepared.LayoutViewport(r.Width, height, r.Zoom)
+		if err == nil && notice != nil && goNotice(p) == nil {
+			p.HiddenNotice = nil
+			list, err = p.LayoutViewport(r.Width, height, r.Zoom)
+		}
 		e.timing.Layout = time.Since(start)
 		if err != nil {
 			e.prepared.Scrolled = old
@@ -151,7 +165,7 @@ func (e *engine) metadata(r request) event {
 	}
 	p := e.prepared.Page
 	t := e.timing
-	h := event{Timing: &t, Target: r.Top, DocumentHeight: list.Bounds.Dy(), Scale: r.Scale, FromForm: p.FromForm, URL: p.URL.String(), Title: p.Title}
+	h := event{CookieOutcome: e.cookieOutcome(), Timing: &t, Target: r.Top, DocumentHeight: list.Bounds.Dy(), Scale: r.Scale, FromForm: p.FromForm, URL: p.URL.String(), Title: p.Title}
 
 	return h
 }

@@ -188,7 +188,10 @@ extension Smoke {
 
     static func checkOpenTabs() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let app = Application(directory: directory) { NavigationPeer() }
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = Application(directory: directory, defaults: defaults) { NavigationPeer() }
         let previous = NSApp.mainMenu
         let windows = NSApp.windowsMenu
         app.installMenus()
@@ -206,6 +209,19 @@ extension Smoke {
         hidden.owner = app
         app.browsers.append(hidden)
         hidden.currentURL = "https://private.invalid/"
+        precondition(!app.cookieOptOut)
+        app.cookieOptOut = true
+        for tab in [other, hidden] {
+            tab.displayed = tab.generation
+            tab.displayedURL = tab.currentURL
+            tab.cookieOutcome = "rejected"
+            let menu = NSMenu()
+            tab.addCookieMenu(to: menu)
+            precondition(menu.items.first?.title == "Optional cookies rejected")
+            if tab.isPrivate { tab.showCookieNotice(menu.items.last!) }
+        }
+        precondition(hidden.cookiePause == "private.invalid" && other.cookiePause == nil)
+        app.cookieOptOut = false
         app.commands.forEach { $0.target = browser }
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift],
             timestamp: 0, windowNumber: browser.window.windowNumber, context: nil,

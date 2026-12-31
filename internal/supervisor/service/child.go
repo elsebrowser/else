@@ -296,8 +296,13 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			favourites = r.Favourites
 		}
 	}
+	// Only send the effective preference, never a previous site's name.
+	if c.origin != nil && r.CookiePause != "" && strings.EqualFold(r.CookiePause, c.origin.Hostname()) {
+		r.CookieOptOut = false
+	}
 	r = ipc.Request{
 		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS, UserCSS: userCSS,
+		CookieOptOut:     r.CookieOptOut,
 		TrustedFontsOnly: c.trustedFontsOnly, RSS: rss, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
 		Staged: r.Staged, PreviewVideos: r.PreviewVideos, DisableDomainBlocking: r.DisableDomainBlocking,
 		DisableCrossSiteBlocking: r.DisableCrossSiteBlocking,

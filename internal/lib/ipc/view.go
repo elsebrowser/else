@@ -9,6 +9,8 @@ type View struct {
 	Fixed, Backdrop, Sticky, Bands bool
 	Staged, Motion, Reduced        bool
 	NoScript, Cookies              bool
+	CookieOptOut                   bool
+	CookiePause                    string
 }
 
 func (r Request) View() View {
@@ -20,5 +22,6 @@ func (r Request) View() View {
 		Fixed: r.FixedLayers, Backdrop: r.BackdropLayers, Sticky: r.StickyLayers, Bands: r.StickyBands,
 		Staged: r.Staged, Motion: r.Motion, Reduced: r.ReducedMotion,
 		NoScript: r.DisableJavaScript, Cookies: r.Cookies,
+		CookieOptOut: r.CookieOptOut, CookiePause: r.CookiePause,
 	}
 }

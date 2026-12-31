@@ -258,6 +258,7 @@ extension Browser {
         motion.top = max(0, Int(view.visibleRect.minY))
         let layout = surface.layoutInfo
         let request = Request(
+            cookieOptOut: owner?.cookieOptOut, cookiePause: cookiePause,
             reducedMotion: Browser.reducedMotion ? true : nil, time: motion.started, pointer: click?.pointer ?? motion.asked,
             keys: keys.isEmpty ? nil : keys, uses: uses.isEmpty ? nil : uses, layoutID: layout.id, top: motion.top, generation: generation, type: "frame", url: "", width: 0, scale: layout.scale)
         var reply: Page?
@@ -326,6 +327,7 @@ extension Browser {
         }
         // A layout that was asked for meanwhile has all of this in it.
         guard shows(surface) else { return }
+        cookieOutcome = change.cookieOutcome
         motion.scripted = change.scripted == true && !isBundledPage(displayedURL)
         if let top = change.scroll {
             motion.top = top

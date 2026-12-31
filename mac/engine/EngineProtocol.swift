@@ -15,6 +15,8 @@ struct Request: Encodable, Equatable, Sendable {
         let key: String
         var shift, control, alt, meta: Bool?
     }
+    var cookieOptOut: Bool?
+    var cookiePause: String?
     var motion: Bool?
     var reducedMotion: Bool?
     var time: TimeInterval?
@@ -190,7 +192,7 @@ struct Exchange: Decodable, Sendable {
     let url, kind, error: String
     var fromCache: Bool? = nil
     var blockedBy: String? = nil
-    var cookiesSent, cookiesReceived, cookiesAccepted: Int?
+    var cookiesSent, cookiesReceived, cookiesAccepted, cookiesBlocked: Int?
     var cookieRejection: String? = nil
     var library: String?
     var librarySavedBytes: Int?
@@ -265,6 +267,7 @@ struct FixedLayer: Decodable, Sendable {
 struct FrameChange: Decodable, Sendable {
     var changed, fixed: [Run.Box]?
     var wake: TimeInterval?
+    var cookieOutcome: String?
     var pointer, moved, relayout, prevented, scripted: Bool?
     var openTab: String?
     var scroll: Int?  // how far down the page's scripts have scrolled it
@@ -301,6 +304,7 @@ struct Frame: Decodable, Sendable {
     var fixedLayer: FixedLayer?
     let tileControls: Bool?
     let stats: TileStats?
+    var cookieOutcome: String? = nil
     let fromForm: Bool?
     let forms: [PageForm]?
     let controls: [FormControl]?

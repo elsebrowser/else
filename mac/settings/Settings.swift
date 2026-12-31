@@ -37,7 +37,7 @@ extension Browser {
 
     func refreshSettings() {
         guard displayed == generation, displayedURL == "about:settings", let owner,
-              displayedSettings != pageSettings || displayedTrustedFontsOnly != owner.trustedFontsOnly
+              displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
         navigate("reload", restore: sessionTab)
@@ -150,6 +150,15 @@ extension Browser {
             settingsSection = name
             if name == "cookies" { loadCookieList(owner) } else { cookieList = nil }
             navigate("reload")
+        case "cookieOptOut":
+            displayedCookieOptOut = enabled
+            owner.cookieOptOut = enabled
+            owner.refreshSettings()
+            if !enabled {
+                for tab in owner.browsers where tab.displayed == tab.generation && tab.cookieOutcome == "hidden" {
+                    tab.render(force: true)
+                }
+            }
         case "allowCookies":
             if enabled != owner.allowCookies { owner.toggleCookies(button) }
         case "clearCookies": owner.clearCookies(button)

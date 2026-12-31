@@ -16,6 +16,21 @@ extension NSFont {
 }
 
 final class AddressField: NSTextField {
+    weak var browser: Browser?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        browser?.addCookieMenu(to: menu)
+        return menu
+    }
+
+    // While editing, the field editor asks its delegate for the menu.
+    @objc(textView:menu:forEvent:atIndex:)
+    func editingMenu(_ view: NSTextView, menu: NSMenu, event: NSEvent, index: Int) -> NSMenu {
+        browser?.addCookieMenu(to: menu)
+        return menu
+    }
+
     // The address in full, and what stands for it while the field is not
     // being edited. A site's name ends with the part that says whose it is, so
     // a name too long for the field loses its start and not its end.
@@ -208,6 +223,7 @@ extension Browser: NSToolbarDelegate {
         address.allowsEditingTextAttributes = false
         address.alignment = .left
         address.cell?.sendsActionOnEndEditing = false
+        address.browser = self
         address.delegate = self
         address.valueChanged = { [weak self] in self?.updateAddressBar() }
         address.focusChanged = { [weak self] in

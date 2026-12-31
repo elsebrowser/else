@@ -13,6 +13,8 @@ import (
 
 // Event is what the reader did, sent to a page whose scripts are still running.
 type Event struct {
+	CookieCheck bool `json:",omitempty"` // recheck a visible refusal or verify an earlier attempt
+
 	Target  int  // the element under the pointer, by its place in the last tree, or -1
 	X, Y    int  // the pointer in the viewport
 	Pressed bool // the button is down
@@ -72,6 +74,8 @@ const MaxEvent = 4 << 20
 
 // Turn is what came of an event, besides changes to the page.
 type Turn struct {
+	CookieOutcome string `json:",omitempty"`
+
 	OpenTab   string  `json:",omitempty"` // detached tab requested during a pointer click
 	Over      int     // where the element under the pointer now is, or -1
 	Prevented bool    // a click is not to be followed

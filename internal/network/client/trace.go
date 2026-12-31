@@ -163,6 +163,10 @@ func (o observer) RoundTrip(req *http.Request) (*http.Response, error) {
 			info.CookieRejection = "cross-origin resource"
 		}
 	}
+	// Malformed fields never made it to cookie policy.
+	if info.CookiesReceived > info.CookiesAccepted {
+		info.CookiesBlocked = max(0, len(resp.Cookies())-info.CookiesAccepted)
+	}
 	info.Status = resp.StatusCode
 	if info.Status >= 400 || isChallenge(resp) {
 		info.Error = ResponseStatus(resp)

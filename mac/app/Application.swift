@@ -22,6 +22,10 @@ final class Application: NSObject, NSApplicationDelegate {
         get { defaults.string(forKey: "ReaderCSS") }
         set { defaults.set(newValue, forKey: "ReaderCSS") }
     }
+    var cookieOptOut: Bool {
+        get { defaults.bool(forKey: "CookieOptOut") }
+        set { defaults.set(newValue, forKey: "CookieOptOut") }
+    }
     var trustedFontsOnly: Bool {
         get { defaults.bool(forKey: "TrustedFontsOnly") }
         set { defaults.set(newValue, forKey: "TrustedFontsOnly") }

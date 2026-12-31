@@ -200,7 +200,7 @@ func TestSettingsCookies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"general", "reading", "security", "cookies", "developer", "allowCookies", "clearCookies", "cookieQuery", "filterCookies", "resetCookies", "refreshCookies", "previousCookies", "nextCookies", "removeCookie-sample"}
+	names := []string{"general", "reading", "security", "cookies", "developer", "allowCookies", "clearCookies", "cookieOptOut", "cookieQuery", "filterCookies", "resetCookies", "refreshCookies", "previousCookies", "nextCookies", "removeCookie-sample"}
 	if len(f.Controls) != len(names) {
 		t.Fatalf("unexpected controls: %+v", f.Controls)
 	}
@@ -209,7 +209,7 @@ func TestSettingsCookies(t *testing.T) {
 			t.Errorf("control: %+v", c)
 		}
 	}
-	if !f.Controls[5].Checked || f.Controls[7].Value != cookies.Query {
+	if !f.Controls[5].Checked || f.Controls[7].Checked || f.Controls[8].Value != cookies.Query {
 		t.Fatal("lost cookie settings")
 	}
 	var text strings.Builder
@@ -224,8 +224,9 @@ func TestSettingsCookies(t *testing.T) {
 	r.Generation++
 	r.Type = "reload"
 	cookies.Allowed = false
+	r.CookieOptOut = true
 	f, _, err = tab.render(r)
-	if err != nil || len(f.Controls) != 7 || f.Controls[5].Checked || !f.Controls[6].Disabled {
+	if err != nil || len(f.Controls) != 8 || !f.Controls[7].Checked || f.Controls[5].Checked || !f.Controls[6].Disabled {
 		t.Fatalf("disabled cookies: %+v, %v", f.Controls, err)
 	}
 }

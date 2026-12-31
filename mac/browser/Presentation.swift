@@ -41,6 +41,8 @@ extension Browser {
                 resourcesPending = !stopped && frame.resourcesPending == true
                 motion.refreshing = false
                 recordFrame(frame, for: request)
+                cookieOutcome = frame.cookieOutcome
+                displayedCookieOptOut = request.cookieOptOut == true
                 let view = scroll.documentView as? PageView ?? PageView()
                 view.isHidden = false
                 let density = request.pixelsPerCSSPixel

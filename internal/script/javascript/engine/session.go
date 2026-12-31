@@ -21,6 +21,8 @@ import (
 // Session is a page whose scripts have started. The page is still theirs, so
 // it is shown from copies.
 type Session struct {
+	cookieAttempted bool
+
 	vm         ekuma.VM
 	parentLink *frameLink
 	popups     map[*ekuma.Realm]*realm
@@ -137,6 +139,11 @@ func (s *Session) Turn(ctx context.Context, event protocol.Event, target *html.N
 		}
 	}
 	s.timers.slice = time.Now().Add(turnSlice)
+	if event.CookieCheck && !event.Clicked && !event.Pressed && len(event.Keys) == 0 && len(event.Uses) == 0 {
+		if err := s.checkConsent(ctx, &turn); err != nil {
+			return turn, err
+		}
+	}
 	if len(event.Images) > 0 || len(event.Fonts) > 0 || len(event.Shapes) > 0 {
 		d.loaded(event.Images, event.Fonts)
 		for src := range event.Images {

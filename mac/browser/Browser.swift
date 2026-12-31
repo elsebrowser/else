@@ -116,6 +116,9 @@ final class Browser: NSObject, NSWindowDelegate {
     var styleEditor = StyleEditor()
     var cookieList: CookieList?
     var displayedSettings: Request.Settings?
+    var cookiePause: String?
+    var cookieOutcome: String?
+    var displayedCookieOptOut = false
     var displayedTrustedFontsOnly = false
     var displayedBlockingDisabled = false
     var displayedCrossSiteBlockingDisabled = false

@@ -30,6 +30,7 @@ extension Browser {
         // Only Go knows the destination of a history traversal.
         let traversal = action == "back" || action == "forward"
         return Request(
+            cookieOptOut: owner?.cookieOptOut, cookiePause: cookiePause,
             motion: tiled ? true : nil, reducedMotion: tiled && Browser.reducedMotion ? true : nil,
             previewVideos: resourcesPending ? true : nil,
             preferredFormat: displayed != generation && format == nil ? navigation.preferredFormat : nil,
@@ -47,7 +48,7 @@ extension Browser {
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,
-            initial: displayed != generation, pixelsOnly: viewport.pixelsOnly,
+            initial: displayed != generation, pixelsOnly: viewport.pixelsOnly && displayedCookieOptOut == (owner?.cookieOptOut == true) && cookieOutcome != "hidden",
             previousTop: displayed == generation ? 0 : max(0, Int(scroll.documentVisibleRect.minY)), top: viewport.top,
             viewport: viewport.height, zoom: zoom,
             generation: generation, type: tiled ? "layout" : action, url: currentURL,

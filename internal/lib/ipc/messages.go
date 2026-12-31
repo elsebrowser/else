@@ -94,6 +94,8 @@ type Request struct {
 	WebStyles                map[string]string   `json:"webStyles,omitempty"` // scope to CSS, empty key for all websites
 	UserCSS                  []string            `json:"userCSS,omitempty"`   // only the matches sent to a renderer
 	ReaderCSS                *string             `json:"readerCSS,omitempty"`
+	CookieOptOut             bool                `json:"cookieOptOut,omitempty"`
+	CookiePause              string              `json:"cookiePause,omitempty"`
 	TrustedFontsOnly         bool                `json:"trustedFontsOnly,omitempty"`
 	DisableDomainBlocking    bool                `json:"disableDomainBlocking,omitempty"`
 	DisableCrossSiteBlocking bool                `json:"disableCrossSiteBlocking,omitempty"`
@@ -152,12 +154,13 @@ type Scroller struct {
 
 // Motion is how a frame differs from the one before.
 type Motion struct {
-	OpenTab string            `json:"openTab,omitempty"`
-	Changed []image.Rectangle `json:"changed,omitempty"` // areas of the document
-	Fixed   []image.Rectangle `json:"fixed,omitempty"`   // and of the layer in front
-	Wake    *float64          `json:"wake,omitempty"`    // when the page next looks different, if it does
-	Pointer bool              `json:"pointer,omitempty"` // it changes with the pointer
-	Moved   bool              `json:"moved,omitempty"`   // links or text are not where the last layout had them
+	CookieOutcome string            `json:"cookieOutcome,omitempty"`
+	OpenTab       string            `json:"openTab,omitempty"`
+	Changed       []image.Rectangle `json:"changed,omitempty"` // areas of the document
+	Fixed         []image.Rectangle `json:"fixed,omitempty"`   // and of the layer in front
+	Wake          *float64          `json:"wake,omitempty"`    // when the page next looks different, if it does
+	Pointer       bool              `json:"pointer,omitempty"` // it changes with the pointer
+	Moved         bool              `json:"moved,omitempty"`   // links or text are not where the last layout had them
 	// Relayout says that the page needs a new layout, as its size or its
 	// layers are different. The frame before stays as it was.
 	Relayout bool `json:"relayout,omitempty"`
@@ -205,6 +208,7 @@ type Event struct {
 
 	ResourcesPending bool         `json:"resourcesPending,omitempty"`
 	TileControls     bool         `json:"tileControls,omitempty"`
+	CookieOutcome    string       `json:"cookieOutcome,omitempty"`
 	FromForm         bool         `json:"fromForm,omitempty"`
 	Forms            []Form       `json:"forms,omitempty"`
 	Controls         []Control    `json:"controls,omitempty"`

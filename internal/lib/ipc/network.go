@@ -22,8 +22,9 @@ type RequestInfo struct {
 	// Present on all script cache hits, including 304s. Zero means unknown size.
 	LibrarySavedBytes *int64 `json:"librarySavedBytes,omitempty"`
 	// CookiesReceived counts Set-Cookie headers, including malformed ones.
-	// Rejected = received - accepted. Never pass names or values to the inspector.
+	// CookiesBlocked counts parseable writes denied by policy. Never pass names or values to the inspector.
 	CookiesSent     int           `json:"cookiesSent,omitempty"`
+	CookiesBlocked  int           `json:"cookiesBlocked,omitempty"`
 	CookiesReceived int           `json:"cookiesReceived,omitempty"`
 	CookiesAccepted int           `json:"cookiesAccepted,omitempty"`
 	CookieRejection string        `json:"cookieRejection,omitempty"`

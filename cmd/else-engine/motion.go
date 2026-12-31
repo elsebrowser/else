@@ -27,6 +27,7 @@ func (e *engine) moveOn(r request) (event, error) {
 		return event{}, errStaleLayout
 	}
 	reply := event{Type: "frame", LayoutID: e.layoutID, Motion: &ipc.Motion{Relayout: e.clock.outgrown}}
+	reply.Motion.CookieOutcome = e.cookieOutcome()
 	p := e.prepared
 	if p.Motion == nil || e.clock.outgrown {
 		return reply, nil
@@ -44,6 +45,7 @@ func (e *engine) moveOn(r request) (event, error) {
 	if e.live != nil {
 		reply.Motion.Prevented, reply.Motion.Told, edited = e.tell(r, at)
 		p = e.prepared
+		reply.Motion.CookieOutcome = e.cookieOutcome()
 	} else if d := p.Controls; d != nil && d.HasCheckbox && p.Page.URL != nil && p.Page.URL.Scheme != "about" {
 		changed := false
 		for _, use := range r.Uses {
@@ -77,6 +79,9 @@ func (e *engine) moveOn(r request) (event, error) {
 	wake := p.Motion.Wake() + e.clock.start
 	if e.live != nil && e.live.wake > 0 {
 		wake = min(wake, e.live.wake)
+	}
+	if next := e.consent.next; next > r.Time && r.CookieOptOut && e.live != nil && e.consent.outcome != "rejected" {
+		wake = min(wake, next)
 	}
 	if !math.IsInf(wake, 0) {
 		reply.Motion.Wake = &wake

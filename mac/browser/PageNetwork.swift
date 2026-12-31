@@ -4,6 +4,8 @@ struct DomainActivity: Equatable {
     let host: String
     var contacted = 0
     var blocked = 0
+    var cookieWrites = 0
+    var thirdParty = 0
 
     static func summarise(_ exchanges: [Exchange]) -> [DomainActivity] {
         var domains = [String: DomainActivity]()
@@ -18,7 +20,13 @@ struct DomainActivity: Equatable {
             if blocked {
                 domains[host, default: DomainActivity(host: host)].blocked += 1
             } else {
-                domains[host, default: DomainActivity(host: host)].contacted += 1
+                var itemDomain = domains[host] ?? DomainActivity(host: host)
+                itemDomain.contacted += 1
+                itemDomain.cookieWrites += item.cookiesBlocked ?? 0
+                if item.cookieRejection == "cross-origin resource" {
+                    itemDomain.thirdParty += item.cookiesBlocked ?? 0
+                }
+                domains[host] = itemDomain
             }
         }
         return domains.values.sorted { $0.host < $1.host }
@@ -82,10 +90,10 @@ final class NetworkDomains: NSStackView, NSTableViewDelegate, NSTableViewDataSou
         search.delegate = self
         addArrangedSubview(search)
 
-        for title in ["Domain", "Contacted", "Blocked"] {
+        for title in ["Domain", "Contacted", "Blocked", "Cookie writes blocked"] {
             let column = NSTableColumn(identifier: .init(title))
             column.title = title
-            column.width = title == "Domain" ? 318 : 94
+            column.width = title == "Domain" ? 214 : title == "Cookie writes blocked" ? 150 : 78
             column.resizingMask = title == "Domain" ? .autoresizingMask : []
             table.addTableColumn(column)
         }
@@ -101,6 +109,12 @@ final class NetworkDomains: NSStackView, NSTableViewDelegate, NSTableViewDataSou
         summary.font = .browserText(12)
         summary.textColor = .secondaryLabelColor
         addArrangedSubview(summary)
+        let total = domains.reduce(0) { $0 + $1.cookieWrites }
+        let thirdParty = domains.reduce(0) { $0 + $1.thirdParty }
+        let cookies = NSTextField(wrappingLabelWithString:
+            "Page · HTTP cookie writes blocked  \(total)   ·   Third-party  \(thirdParty)   ·   Other  \(total - thirdParty)")
+        cookies.font = .browserText(12)
+        addArrangedSubview(cookies)
         let width = widthAnchor.constraint(equalToConstant: 520)
         width.priority = .defaultHigh
         let height = scroll.heightAnchor.constraint(equalToConstant: 32 + CGFloat(min(10, domains.count)) * 27)
@@ -133,7 +147,11 @@ final class NetworkDomains: NSStackView, NSTableViewDelegate, NSTableViewDataSou
             field.lineBreakMode = .byTruncatingMiddle
             field.toolTip = item.host
         } else {
-            let count = tableColumn?.identifier.rawValue == "Blocked" ? item.blocked : item.contacted
+            let count = switch tableColumn?.identifier.rawValue {
+            case "Blocked": item.blocked
+            case "Cookie writes blocked": item.cookieWrites
+            default: item.contacted
+            }
             field.stringValue = count > 0 ? String(count) : "—"
             if count == 0 { field.textColor = .secondaryLabelColor }
         }

@@ -65,6 +65,7 @@ type Prepared struct {
 	over, pressed *html.Node
 	// text is the document made for a page that has none. See root.
 	text         *html.Node
+	HiddenNotice *html.Node
 	HiddenAds    map[*html.Node]bool
 	Frames       map[*html.Node]*Prepared
 	Scrolled     map[int]image.Point // by the ordinal of the element
@@ -384,6 +385,12 @@ func (p *Prepared) lay(width, height int, zoom float64, record recording) (*box.
 	ads := p.HiddenAds
 	if record == recordScript {
 		ads = nil
+	} else if p.HiddenNotice != nil {
+		ads = maps.Clone(ads)
+		if ads == nil {
+			ads = map[*html.Node]bool{}
+		}
+		ads[p.HiddenNotice] = true
 	}
 	menus := closableMenus(p.Page, computed, ads)
 	containersOnly := record == recordContainers

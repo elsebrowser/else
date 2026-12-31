@@ -33,6 +33,11 @@ main button { margin:6px 4px 0 0 }
 <p>Saved cookies are encrypted on this device. Session cookies expire when their tab closes. Turning off cookies clears both.</p>
 <button type="button" name="clearCookies" {{if not .Allowed}}disabled{{end}}>Clear cookies</button>
 </article>
+<article>
+<label><input type="checkbox" name="cookieOptOut" {{if $.CookieOptOut}}checked{{end}}> Opt out of optional cookies and hide cookie notices</label>
+<p>Else chooses “Reject all” on supported sites. Sites may save a cookie to remember your refusal. Else can also hide a notice without making a choice. Right-click the address bar to show it again.</p>
+<p>Else always blocks third-party cookies on embedded requests. When cookies are allowed, sites you visit can still use their own cookies, including for sign-in.</p>
+</article>
 {{if .Allowed}}
 <article>
 <h3>Find a cookie</h3>

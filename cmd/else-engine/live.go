@@ -181,15 +181,22 @@ func (e *engine) tell(r request, at layout.Pointer) (prevented bool, told string
 		inside = image.Pt(event.X, event.Y)
 	}
 	more := e.loaded(s, &event)
+	event.CookieCheck = e.checkConsent(r, event)
 	if target == s.over && inside == s.at && at.Pressed == s.pressed && !event.Clicked && r.Top == s.top && len(event.Keys) == 0 && len(event.Uses) == 0 &&
 		event.Images == nil && event.Fonts == nil && event.Shapes == nil {
-		if s.wake == 0 || r.Time < s.wake {
+		if !event.CookieCheck && (s.wake == 0 || r.Time < s.wake) {
 			return false, "", nil
 		}
 		event.Tick = true
 	}
 	start, what := time.Now(), happened(s, event, target)
 	turn, tree, from, err := e.scripts.turn(event, s.tree)
+	if event.CookieCheck && (turn.CookieOutcome == "attempted" || turn.CookieOutcome == "rejected") {
+		e.consent.outcome = turn.CookieOutcome
+	}
+	if tree != nil && !e.consent.stopped && e.consent.next == 0 && r.Time < e.consent.deadline && e.consent.tries < maxConsentChecks {
+		e.consent.next = r.Time + 0.04
+	}
 	ran, change := time.Since(start), "nothing changed"
 	if err == nil && tree != nil {
 		change = "moved in place"

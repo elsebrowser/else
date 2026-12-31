@@ -2523,6 +2523,43 @@
         // it has a new value, or was clicked, which for a text field is Return,
         // or a menu has other options selected, given by their places in it.
         // This says whether the page stopped what the click does.
+        // Keep this action in the document realm, with no user activation.
+        // A disappearing dialog alone says nothing about saved preferences.
+        const refuse = Function.prototype.call.bind(HTMLElement.prototype.click);
+        let refusal;
+        host.cookieRefusal = id => {
+            if (!refusal && id) {
+                const button = wrap(id), before = revision;
+                if (activated || !button?.isConnected || button.disabled || button.form) return;
+                let verify;
+                if (button.id === "onetrust-reject-all-handler") {
+                    const api = window.OneTrust;
+                    if (api?.IsAlertBoxClosed?.() !== false || typeof api.GetDomainData !== "function" ||
+                        /(?:^|;\s*)OptanonAlertBoxClosed=/.test(document.cookie)) return;
+                    const groups = api.GetDomainData()?.Groups;
+                    if (!Array.isArray(groups) || !groups.some(g => g.Status === "always active") ||
+                        !groups.some(g => g.Status !== "always active")) return;
+                    const necessary = groups.filter(g => g.Status === "always active").map(g => g.CustomGroupId);
+                    verify = () => {
+                        const active = window.OnetrustActiveGroups;
+                        if (api.IsAlertBoxClosed() !== true || typeof active !== "string") return false;
+                        const ids = active.split(",").filter(Boolean);
+                        return ids.length > 0 && ids.every(id => necessary.includes(id)) &&
+                            necessary.every(id => ids.includes(id));
+                    };
+                } else if (button.id === "CybotCookiebotDialogBodyButtonDecline") {
+                    const bot = window.Cookiebot;
+                    if (bot?.hasResponse !== false || !bot.consent) return;
+                    verify = () => bot.hasResponse === true && bot.declined === true &&
+                        bot.consent.necessary === true && bot.consent.preferences === false &&
+                        bot.consent.statistics === false && bot.consent.marketing === false;
+                }
+                if (!verify || revision !== before || !button.isConnected) return;
+                refusal = verify;
+                refuse(button);
+            }
+            if (refusal) return refusal() ? "rejected" : "attempted";
+        };
         host.deliverUse = (id, value, clicked, selected) => {
             const el = wrap(id);
             if (!el?.isConnected || el.disabled) return false;
