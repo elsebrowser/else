@@ -19,6 +19,7 @@ import (
 
 // resolver walks the document, matches rules and computes styles for each element.
 type resolver struct {
+	peers                  *StylePeers
 	siblingIndex           map[*html.Node]int
 	xmlDocument, quirks    bool
 	constants              memo.Cache[[2]string, string]

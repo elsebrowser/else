@@ -21,7 +21,7 @@ import (
 
 const (
 	MaxDisplay = 16 << 20
-	Version    = "renderer-v14"
+	Version    = "renderer-v15"
 	MaxHeader  = 16 << 20
 	MaxPayload = 128 << 20
 )
@@ -61,7 +61,8 @@ type Check struct {
 }
 
 type Message struct {
-	Display bool `json:",omitempty"`
+	StyleBytes int  `json:",omitempty"`
+	Display    bool `json:",omitempty"`
 	// ScriptClean means the script snapshot still matches the input tree.
 	// Reuse offers a validated layout on a snapshot and resets its live bindings on render.
 	ScriptClean  bool                     `json:",omitempty"`

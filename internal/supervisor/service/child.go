@@ -502,15 +502,16 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		// Only the immediate response to the fresh script snapshot may
 		// accept the offer. Further resource requests require a new layout.
 		offered = false
-		if reply.Type == "displayLookup" {
-			if d == nil || d.looked || len(data) != 0 {
+		if reply.Type == "styleLookup" || reply.Type == "displayLookup" {
+			styles := reply.Type == "styleLookup"
+			if d == nil || d.looked || styles && d.styling || len(data) != 0 {
 				return frame{}, m, errProtocol
 			}
 			if c.invalidated != "" || c.declared != nil && !reply.ScriptClean {
 				d.pool = nil
 			}
 			d.add(reply.ScriptClean)
-			if err := c.pipe.Send(rendererpipe.Message{Type: "display", Serial: serial, Display: d.pool != nil}, d.lookup()); err != nil {
+			if err := c.pipe.Send(rendererpipe.Message{Type: "display", Serial: serial, Display: d.pool != nil}, d.lookup(styles)); err != nil {
 				return frame{}, m, err
 			}
 			continue
@@ -519,6 +520,10 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			if d == nil || !d.looked || d.offered || saved != nil || len(data) == 0 || len(data) > rendererpipe.MaxDisplay {
 				return frame{}, m, errProtocol
 			}
+			if reply.StyleBytes < 0 || reply.StyleBytes >= len(data) || reply.StyleBytes > 0 && !d.styling {
+				return frame{}, m, errProtocol
+			}
+			d.styleBytes = reply.StyleBytes
 			saved = data
 			continue
 		}

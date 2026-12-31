@@ -25,7 +25,8 @@ type Loader interface {
 
 // Display separates CSS viewport width from backing pixels per CSS pixel.
 type Display struct {
-	ProgressiveImages bool // Native tiles can show a preview before the next layout.
+	StylePeers        func() *style.StylePeers // initial bind only, after external sheets are loaded
+	ProgressiveImages bool                     // Native tiles can show a preview before the next layout.
 	TrustedFontsOnly  bool
 	Width             int
 	Density           float64
@@ -153,6 +154,9 @@ func (b *decodeBudget) prepare(ctx context.Context, resources Loader, p *documen
 	}
 	if top && b.session != nil {
 		cache.Hints = &b.session.Hints
+	}
+	if top && d.StylePeers != nil {
+		cache.Peers = d.StylePeers()
 	}
 	rules := page.PrepareWithCache(&cache)
 	if d.TrustedFontsOnly {

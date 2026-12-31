@@ -22,8 +22,10 @@ type displayKey struct {
 }
 
 type displayEntry struct {
-	key  displayKey
-	data []byte
+	key        displayKey
+	data       []byte
+	styles     [32]byte
+	styleBytes int
 }
 
 type displayBind struct {
@@ -32,6 +34,9 @@ type displayBind struct {
 	digest          hash.Hash
 	key             displayKey
 	looked, offered bool
+	styling         bool
+	styles          [32]byte
+	styleBytes      int
 }
 
 func (t *tab) displayBind(c *child, doc content.Document) *displayBind {
@@ -62,9 +67,16 @@ func (d *displayBind) add(values ...any) {
 	}
 }
 
-func (d *displayBind) lookup() []byte {
-	d.looked = true
-	copy(d.key.inputs[:], d.digest.Sum(nil))
+// One entry, consumed in two stages. The prefix needs the document and
+// stylesheet responses. The display list also needs fonts and pictures.
+func (d *displayBind) lookup(styles bool) []byte {
+	if styles {
+		d.styling = true
+		copy(d.styles[:], d.digest.Sum(nil))
+	} else {
+		d.looked = true
+		copy(d.key.inputs[:], d.digest.Sum(nil))
+	}
 	p := d.pool
 	if p == nil {
 		return nil
@@ -75,19 +87,27 @@ func (d *displayBind) lookup() []byte {
 		return nil
 	}
 	for i, e := range p.displays {
-		if e.key == d.key {
-			copy(p.displays[i:], p.displays[i+1:])
-			p.displays[len(p.displays)-1] = e
-			d.offered = true
-			return e.data
+		if styles {
+			if e.key.document != d.key.document || e.styles != d.styles || e.styleBytes == 0 {
+				continue
+			}
+		} else if e.key != d.key {
+			continue
 		}
+		copy(p.displays[i:], p.displays[i+1:])
+		p.displays[len(p.displays)-1] = e
+		if styles {
+			return e.data[:e.styleBytes]
+		}
+		d.offered = true
+		return e.data[e.styleBytes:]
 	}
 	return nil
 }
 
 func (d *displayBind) store(data []byte) {
 	p := d.pool
-	if p == nil || len(data) == 0 || len(data) > rendererpipe.MaxDisplay {
+	if p == nil || d.styleBytes < 0 || d.styleBytes >= len(data) || len(data) > rendererpipe.MaxDisplay {
 		return
 	}
 	p.mu.Lock()
@@ -100,7 +120,7 @@ func (d *displayBind) store(data []byte) {
 			return
 		}
 	}
-	p.displays = append(p.displays, displayEntry{d.key, data})
+	p.displays = append(p.displays, displayEntry{key: d.key, data: data, styles: d.styles, styleBytes: d.styleBytes})
 	p.bytes += int64(len(data))
 	p.displayBytes += int64(len(data))
 	p.trimDisplays()

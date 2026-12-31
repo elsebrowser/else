@@ -40,6 +40,7 @@ func CompileMoving(root *html.Node, sheets sheet.Sheets, width, height int, metr
 // measured passes of a viewport. Before fonts are bound it also tracks
 // where the first measurements can affect styles.
 type RenderCache struct {
+	Peers   *StylePeers
 	index   *documentIndex
 	Hints   *memo.Hints
 	sheets  parser.SheetCache
@@ -67,10 +68,12 @@ func (cache *RenderCache) Compile(root *html.Node, sheets sheet.Sheets, width, h
 		cache.probe, probe = nil, nil
 		run, moving = compileMoving(root, sheets, width, height, nil, nil, nil, cascadeOptions{cache: &cache.sheets, renderOnly: true, motion: motion})
 	}
-	moving.a.useSystem = cache.Initial
 	if probe != nil {
+		moving.a.peers = cache.Peers
+		cache.Peers = nil
 		probe.page = moving
 	}
+	moving.a.useSystem = cache.Initial
 	if motion == nil {
 		moving = nil
 	}

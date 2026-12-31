@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"image"
@@ -1096,5 +1097,48 @@ func TestSharedDisplayBudget(t *testing.T) {
 	b.store([]byte("late"))
 	if p.bytes != layoutBudget-4 || len(p.displays) != 0 {
 		t.Fatal("in-flight save survived clear")
+	}
+}
+
+func TestSharedStyleEntry(t *testing.T) {
+	p := layoutPool{bytes: layoutBudget - 12}
+	bind := func(css string) *displayBind {
+		d := &displayBind{pool: &p, digest: sha256.New()}
+		d.add(css)
+		return d
+	}
+	save := func(css string) {
+		d := bind(css)
+		if d.lookup(true) != nil {
+			t.Fatal("different stylesheet matched")
+		}
+		d.add("img")
+		d.lookup(false)
+		d.styleBytes = 2
+		d.store([]byte("cssnap"))
+	}
+	save("a")
+	save("b")
+	d := bind("a")
+	if string(d.lookup(true)) != "cs" {
+		t.Fatal("missing style prefix")
+	}
+	d.add("changed")
+	if d.lookup(false) != nil {
+		t.Fatal("different picture matched")
+	}
+	save("c")
+	if len(p.displays) != 2 || p.bytes != layoutBudget || bind("b").lookup(true) != nil {
+		t.Fatal("style hit did not protect the whole entry from eviction")
+	}
+	d = bind("a")
+	d.lookup(true)
+	d.add("img")
+	if string(d.lookup(false)) != "snap" {
+		t.Fatal("missing layout")
+	}
+	p.clearDisplays()
+	if p.bytes != layoutBudget-12 || bind("a").lookup(true) != nil {
+		t.Fatal("style data survived clear")
 	}
 }

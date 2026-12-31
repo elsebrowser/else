@@ -205,6 +205,7 @@ func compilePage(root *html.Node, sheets sheet.Sheets, width, height int, trace 
 
 // documentIndex is consumed by one cascade, which adds rules to its buckets.
 type documentIndex struct {
+	count   int
 	root    *html.Node
 	buckets map[string]*cascade.Bucket
 	scopes  map[*html.Node]*html.Node
@@ -212,8 +213,10 @@ type documentIndex struct {
 
 func indexDocument(root *html.Node) *documentIndex {
 	a := resolver{index: map[string]*cascade.Bucket{"": {}}}
+	count := 0
 	indexElement := func(n *html.Node) {
 		if n.Type == html.ElementNode {
+			count++
 			a.elementKeys(n, func(key string) {
 				if a.index[key] == nil {
 					a.index[key] = &cascade.Bucket{}
@@ -226,7 +229,7 @@ func indexDocument(root *html.Node) *documentIndex {
 	for n := range root.Descendants() {
 		indexElement(n)
 	}
-	return &documentIndex{root, a.index, shadow.Index(root)}
+	return &documentIndex{count, root, a.index, shadow.Index(root)}
 }
 
 // compileMoving also returns a function that styles some elements again.
@@ -288,9 +291,11 @@ func compileMoving(root *html.Node, sheets sheet.Sheets, width, height int, trac
 		}()
 		// The map owns a value copy. During traversal only the current
 		// ancestor chain needs live working styles, so siblings can reuse them.
+		peers := a.beginPeers(a.peers, index.count)
+		a.peers = nil
 		var stack []*Computed
-		var walk func(*html.Node, *Computed, int)
-		walk = func(n *html.Node, parent *Computed, depth int) {
+		var walk func(*html.Node, *Computed, int, int)
+		walk = func(n *html.Node, parent *Computed, depth, parentID int) {
 			var letter []cascade.Rule
 			start, fence, quoted, scoped := len(a.path), a.fence, a.quoted, false
 			if n.Type == html.ElementNode {
@@ -328,7 +333,13 @@ func compileMoving(root *html.Node, sheets sheet.Sheets, width, height int, trac
 					host := styles[n.Parent.Parent]
 					a.host = &host
 				}
-				letter = a.resolve(n, c, parent, rootSize, styles)
+				if peers != nil {
+					peers.parent = parentID
+				}
+				letter = a.resolve(n, c, parent, rootSize, styles, peers)
+				if peers != nil {
+					parentID = peers.current
+				}
 				c.defaultMargins(n)
 				if a.quirks && n.DataAtom == atom.Form {
 					end := 2
@@ -392,7 +403,7 @@ func compileMoving(root *html.Node, sheets sheet.Sheets, width, height int, trac
 			} else if renderOnly && n.Namespace != "svg" && (hidden || a.none > 0 && a.holdsShapes(n)) {
 				for child := range n.ChildNodes() {
 					if a.holdsShapes(child) {
-						walk(child, parent, depth)
+						walk(child, parent, depth, parentID)
 					}
 				}
 			} else {
@@ -422,9 +433,9 @@ func compileMoving(root *html.Node, sheets sheet.Sheets, width, height int, trac
 						break
 					}
 					if content != nil && child != summary {
-						walk(child, content, depth)
+						walk(child, content, depth, parentID)
 					} else {
-						walk(child, parent, depth)
+						walk(child, parent, depth, parentID)
 					}
 				}
 			}
@@ -454,14 +465,14 @@ func compileMoving(root *html.Node, sheets sheet.Sheets, width, height int, trac
 		if again == nil {
 			initial := Initial()
 			initial.Dark, initial.FrameDark = a.normal, a.dark
-			walk(root, &Computed{Inherited: initial}, 0)
+			walk(root, &Computed{Inherited: initial}, 0, 0)
 			return styles, a.fonts
 		}
 		for _, r := range again {
 			a.under(r.Node, styles, func(parent *Computed) {
 				rootSize = a.root.Size
 				a.alone = r.Alone
-				walk(r.Node, parent, 0)
+				walk(r.Node, parent, 0, 0)
 				a.alone = false
 			})
 		}
@@ -475,7 +486,11 @@ func compileMoving(root *html.Node, sheets sheet.Sheets, width, height int, trac
 		a.bound = bound
 		clear(a.boxless)
 		a.initials, a.settled = nil, false
-		styles, fonts := run(Map{}, nil)
+		capacity := 0
+		if a.peers != nil {
+			capacity = index.count
+		}
+		styles, fonts := run(make(Map, capacity), nil)
 		if a.initials != nil && a.trace == nil {
 			a.settled = true
 			styles, fonts = run(Map{}, nil)

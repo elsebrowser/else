@@ -20,7 +20,7 @@ import (
 // Apply lower priorities first. Invalid declarations leave the previous
 // supported value intact. Inline declarations win within each importance tier.
 // The rules for a first letter are returned, as its text is not known yet.
-func (a *resolver) resolve(n *html.Node, c, parent *Computed, root float64, styles Map) (letter []cascade.Rule) {
+func (a *resolver) resolve(n *html.Node, c, parent *Computed, root float64, styles Map, peers *peerWalk) (letter []cascade.Rule) {
 	a.element = n
 	var requested, fileButton []cascade.Rule
 	var details, innerBefore, innerAfter, innerLine, innerLetter []cascade.Rule
@@ -72,6 +72,7 @@ func (a *resolver) resolve(n *html.Node, c, parent *Computed, root float64, styl
 		slices.Sort(a.candidates)
 		indices = a.candidates
 	}
+	key := peerKey{tag: n.DataAtom}
 	for _, i := range indices {
 		candidate := &a.rules[i]
 		if a.budget <= 0 {
@@ -136,6 +137,13 @@ func (a *resolver) resolve(n *html.Node, c, parent *Computed, root float64, styl
 				}
 				if !has {
 					continue
+				}
+				if peers != nil {
+					if len(groups) >= len(key.rules) || !peers.safe[i] {
+						key.tag = 0
+					} else {
+						key.rules[len(groups)] = uint32(i + 1)
+					}
 				}
 				switch rule.Pseudo {
 				case "details-content:hover":
@@ -203,14 +211,33 @@ func (a *resolver) resolve(n *html.Node, c, parent *Computed, root float64, styl
 		if len(inline) <= a.bytes {
 			a.bytes -= len(inline)
 			groups = append(groups, cascade.Rule{Declarations: parser.Declarations(inline), Depth: depth})
-		} else if a.probe != nil {
-			a.probe.full = true
+			if peers != nil && !simpleRule(&groups[len(groups)-1]) {
+				key.tag = 0
+			}
+		} else {
+			key.tag = 0
+			if a.probe != nil {
+				a.probe.full = true
+			}
 		}
 	}
 	if a.trace == nil {
 		a.matched, a.before, a.after = groups, before, after
 	}
 	a.part = ""
+	if peers != nil {
+		if prior := peers.match(n, parent, key); prior != nil {
+			*c = styles[prior]
+			// The value is shared, but a later transition needs its own clock.
+			if a.watched() {
+				a.moves()
+			}
+			a.part = unwatched
+			clear(groups)
+			return nil
+		}
+	}
+
 	// What is directly in a shadow root inherits from the host.
 	from := parent
 	if a.host != nil && n.Parent.Data == state.ShadowRoot {

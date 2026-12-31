@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elsebrowser/else/internal/browser/reader"
+	"github.com/elsebrowser/else/internal/css/style"
 	"github.com/elsebrowser/else/internal/dom/document"
 	"github.com/elsebrowser/else/internal/dom/forms"
 	"github.com/elsebrowser/else/internal/dom/html"
@@ -29,6 +30,7 @@ type resourceKey struct {
 }
 
 type remoteLoader struct {
+	peers          style.StylePeers
 	frameCache     map[string]map[resourceKey]*content.Document
 	challengeHosts weburl.ChallengeHosts
 	formats        []string
@@ -324,6 +326,9 @@ code { background:#e6e8ed; padding:2px 5px }`)
 		}
 		e.renderSession.Hints = m.Hints
 		display := pageDisplay(*m.Request)
+		if m.Display && (l.live == nil || l.clean) {
+			display.StylePeers = l.stylePeers
+		}
 		display.ProgressiveImages = m.Request.Type == "layout" && m.Request.Native && m.Request.Initial
 		e.prepared, e.pageResources, err = e.renderSession.PrepareRemote(context.Background(), l, &page, display, filter)
 	}
@@ -508,6 +513,7 @@ func renderDocument(p rendererpipe.Pipe) error {
 		h.RequestID = r.RequestID
 		if serial == 1 {
 			h.Feed = e.prepared.Page.Feed
+			loader.peers = style.StylePeers{}
 		}
 		reply.Display = loader.displayHit && serial == 1 && e.layoutID == 1
 		reply.ScriptClean = loader.clean && e.live != nil
@@ -579,6 +585,33 @@ func (e *engine) remotePreviews(targets []graphics.VideoTarget) int {
 	return loaded
 }
 
+func (l *remoteLoader) stylePeers() *style.StylePeers {
+	data, enabled, err := l.lookup("styleLookup")
+	if err != nil {
+		l.err = err
+		return nil
+	}
+	if !enabled {
+		return nil
+	}
+	l.peers.Data = data
+	return &l.peers
+}
+
+func (l *remoteLoader) lookup(kind string) ([]byte, bool, error) {
+	if err := l.pipe.Send(rendererpipe.Message{Type: kind, Serial: l.serial, ScriptClean: l.clean}, nil); err != nil {
+		return nil, false, err
+	}
+	reply, data, err := l.pipe.Receive(1024, rendererpipe.MaxDisplay)
+	if err != nil {
+		return nil, false, err
+	}
+	if reply.Type != "display" || reply.Serial != l.serial {
+		return nil, false, errors.New("invalid display response")
+	}
+	return data, reply.Display, nil
+}
+
 // Only the first layout of a freshly bound page is exchangeable. Subsequent
 // pointer, form and script changes stay in this renderer.
 func (e *engine) firstLayout(width, height int, zoom float64) (*paint.List, error) {
@@ -591,15 +624,9 @@ func (e *engine) firstLayout(width, height int, zoom float64) (*paint.List, erro
 	if snapshot.Root == nil || e.pageResources.ImagesPending() {
 		return p.LayoutViewport(width, height, zoom)
 	}
-	if err := l.pipe.Send(rendererpipe.Message{Type: "displayLookup", Serial: l.serial, ScriptClean: l.clean}, nil); err != nil {
-		return nil, err
-	}
-	reply, data, err := l.pipe.Receive(1024, rendererpipe.MaxDisplay)
+	data, enabled, err := l.lookup("displayLookup")
 	if err != nil {
 		return nil, err
-	}
-	if reply.Type != "display" || reply.Serial != l.serial {
-		return nil, errors.New("invalid display response")
 	}
 	if len(data) != 0 {
 		if list := snapshot.Decode(data); list != nil && list.Bounds.Dx() == width && list.Zoom == zoom {
@@ -609,9 +636,16 @@ func (e *engine) firstLayout(width, height int, zoom float64) (*paint.List, erro
 		return p.LayoutViewport(width, height, zoom)
 	}
 	list, err := p.LayoutViewport(width, height, zoom)
-	if err == nil && reply.Display {
-		if data := snapshot.Encode(list); len(data) > 0 && len(data) <= rendererpipe.MaxDisplay {
-			err = l.pipe.Send(rendererpipe.Message{Type: "displaySave", Serial: l.serial}, data)
+	if err == nil && enabled {
+		data := snapshot.Encode(list)
+		if len(data) > 0 && len(data) <= rendererpipe.MaxDisplay {
+			if l.peers.Reused == 0 || len(l.peers.Data) > rendererpipe.MaxDisplay-len(data) {
+				l.peers.Data = nil
+			}
+			if len(l.peers.Data) > 0 {
+				data = append(l.peers.Data, data...)
+			}
+			err = l.pipe.Send(rendererpipe.Message{Type: "displaySave", Serial: l.serial, StyleBytes: len(l.peers.Data)}, data)
 		}
 	}
 	return list, err
