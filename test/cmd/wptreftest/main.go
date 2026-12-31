@@ -137,20 +137,20 @@ func run() error {
 		}
 		return compareResults(os.Stdout, flag.Arg(0), flag.Arg(1))
 	}
-	printReport := func(results []result) error {
+	printReport := func(results []result, reused int) error {
 		place := newFeatures(*dir).standing
 		report(os.Stdout, results, place)
 		if *sheet == "" {
 			return nil
 		}
-		return writeScoresheet(*sheet, scoresheet(results, place))
+		return writeScoresheet(*sheet, scoresheet(results, place, reused))
 	}
 	if *dir != "" && *score != "" {
 		results, err := saved(*score)
 		if err != nil {
 			return err
 		}
-		return printReport(results)
+		return printReport(results, 0)
 	}
 	if *dir == "" || flag.NArg() == 0 || *workers < 1 || patience < 1 {
 		flag.Usage()
@@ -214,7 +214,7 @@ func run() error {
 		fmt.Printf("%d of them passed in earlier results and were not run again. Use -full to run every test.\n", len(kept))
 	}
 	fmt.Println()
-	if err := printReport(results); err != nil {
+	if err := printReport(results, len(kept)); err != nil {
 		return err
 	}
 	slowest(os.Stdout, ran)

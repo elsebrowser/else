@@ -173,10 +173,13 @@ func completion(passed, total int) string {
 	return fmt.Sprintf("%.1f%%", min(99.9, 100*float64(passed)/float64(total)))
 }
 
-func scoresheet(results []result, place func(string) standing) string {
+func scoresheet(results []result, place func(string) standing, reused int) string {
 	groups, total, _ := counts(results, place)
 	var b strings.Builder
 	b.WriteString("## Web Platform Tests\n\n")
+	if reused > 0 {
+		fmt.Fprintf(&b, "This run tested %d pages and reused %d earlier passes.\n\n", len(results)-reused, reused)
+	}
 	b.WriteString("Each page or query variant counts once. **All pages** includes failures, skips and errors. **Scored pages** uses the runner’s narrower selection. It counts shared features and passing limited-support tests, excluding untagged pages, quirks mode and designated skips.\n\n")
 	b.WriteString("✅ means every page in that column passed. A dash means no pages were scored.\n\n")
 	b.WriteString("| Section | All pages | Passed / total | Scored pages | Passed / scored |\n|---|---:|---:|---:|---:|\n")

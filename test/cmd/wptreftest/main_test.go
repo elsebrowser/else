@@ -702,7 +702,10 @@ func TestScoresheet(t *testing.T) {
 			return limited
 		}
 		return shared
-	})
+	}, 2)
+	if !strings.Contains(got, "This run tested 3 pages and reused 2 earlier passes.") {
+		t.Fatalf("missing reuse counts:\n%s", got)
+	}
 	want := `| **Total** | 40.0% | 2 / 5 | 66.7% | 2 / 3 |
 | css/a | 50.0% | 1 / 2 | ✅ 100% | 1 / 1 |
 | css/b | 0.0% | 0 / 1 | — | 0 / 0 |

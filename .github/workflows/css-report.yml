@@ -25,6 +25,7 @@ jobs:
           path: else
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: wpt
         with:
           repository: elsebrowser/wpt
           ref: 3068d9673cea0c434273e7b0ba971c3e7d27c3b2
@@ -36,11 +37,20 @@ jobs:
           cache-dependency-path: |
             else/go.sum
             else/internal/script/javascript/go.sum
+      - name: Cache CSS results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            else/testdata/wpt/*_*.txt
+            !else/testdata/wpt/*.times.txt
+          key: css-v1-${{ steps.wpt.outputs.commit }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # Manual runs start clean and seed the next push.
+          restore-keys: ${{ github.event_name == 'push' && format('css-v1-{0}-', steps.wpt.outputs.commit) || '' }}
       - id: scores
         working-directory: else
         run: |
           make build-wpt-fixtures
-          bin/test/wpt-fixture/wptreftest -wpt ../wpt -full -scoresheet testdata/wpt/css.md css
+          bin/test/wpt-fixture/wptreftest -wpt ../wpt -scoresheet testdata/wpt/css.md css
           cat testdata/wpt/css.md >> "$GITHUB_STEP_SUMMARY"
           {
             echo 'report<<END_OF_SCORES'
