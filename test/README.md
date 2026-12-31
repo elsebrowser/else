@@ -39,7 +39,7 @@ also exercises the report controls and captures a test view.
 
 ## Test tools
 
-On macOS, `make test-tools` builds all seven commands without starting a
+On macOS, `make test-tools` builds all eight commands without starting a
 test run. The site tools go in `bin/test/sites/`. The WPT runner and its
 JavaScript worker go in `bin/test/wpt/`.
 
@@ -67,6 +67,10 @@ attempt and saves reports for completed comparisons.
 Replays a response archive at a specified viewport size and looks for
 elements whose text or class contains the query. It prints layout boxes and
 styles for those elements and their ancestors. Build with `make inspect`.
+
+### [jsreplay](cmd/jsreplay/)
+
+Build with `make jsreplay`, then run `bin/test/sites/jsreplay URL WIDTHxHEIGHT ARCHIVE.zip ...` to check JavaScript startup offline in a fresh Else CLI session for each recording. The command reports timing and warnings by input number and exits unsuccessfully for a failed load, worker fallback, timeout or incomplete snapshot. It does not exercise interactive frames in the native app.
 
 ### [pagediff](cmd/pagediff/)
 

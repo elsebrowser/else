@@ -33,7 +33,7 @@ sitecompare:
 	go build -trimpath -o bin/test/sites/sitecompare-tool ./test/cmd/sitecompare
 
 # Keep the page tools together so elserecord can find the media helper.
-SITE_TOOLS := elserecord inspect pagediff reduce
+SITE_TOOLS := elserecord inspect jsreplay pagediff reduce
 .PHONY: test-tools $(SITE_TOOLS)
 test-tools: $(SITE_TOOLS) sitecompare build-wpt
 	go build -trimpath -o bin/test/sites/compare-runner ./test/cmd/compare-runner
@@ -48,8 +48,11 @@ sites: elserecord sitecompare
 	test/sites/sites.sh
 
 # Scripted comparisons use the same image helper as the app, beside the CLI.
-.PHONY: sitecompare-js compare-js
-sitecompare-js: sitecompare bin/test/sites/else-media
+.PHONY: sitecompare-js compare-js site-worker
+sitecompare-js: sitecompare bin/test/sites/else-media site-worker
+jsreplay: site-worker
+site-worker:
+	mkdir -p bin/test/sites
 	install -m 644 docs/licenses/LICENSE-ekuma bin/test/sites/
 	go -C internal/script/javascript build -trimpath -o "$(CURDIR)/bin/test/sites/else-js" ./worker
 
