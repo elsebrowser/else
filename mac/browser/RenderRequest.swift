@@ -56,6 +56,10 @@ extension Browser {
                 if let temporaryScriptHost { sites[temporaryScriptHost] = true }
                 if !sites.isEmpty { request.javaScriptSites = sites }
             }
+        } else if styleUpdatePending {
+            request.updateStyles = true
+            request.webStyles = owner?.webStyles
+            request.pixelsOnly = false
         }
         return request
     }

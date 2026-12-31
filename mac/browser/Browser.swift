@@ -111,6 +111,7 @@ final class Browser: NSObject, NSWindowDelegate {
     }
     var document = DisplayedDocument()
     let elsePages = ElsePages()
+    var styleUpdatePending = false
     var styleEditor = StyleEditor()
     var cookieList: CookieList?
     var cookiePause: String?

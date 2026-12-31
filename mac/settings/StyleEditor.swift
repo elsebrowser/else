@@ -110,16 +110,10 @@ extension Browser {
                     }
                 }
                 styles[key] = value
-                // The native saved-site menu is a single HTML select.
-                guard styles.count - (styles[""] == nil ? 0 : 1) <= 4096 else {
-                    status.stringValue = "The saved website menu holds up to 4,096 sites."
+                if let error = owner.saveWebStyles(styles) {
+                    status.stringValue = error
                     return
                 }
-                guard let encoded = try? JSONEncoder().encode(styles), encoded.count <= 1 << 20 else {
-                    status.stringValue = "Reduce the combined website stylesheets to 1 MiB or less when encoded."
-                    return
-                }
-                owner.webStyles = styles
                 if mode == .site { styleEditor.site = reset ? "" : key }
             }
             styleEditor.drafts[mode] = nil
@@ -135,5 +129,19 @@ extension Browser {
         default: return
         }
         navigate("reload", restore: sessionTab)
+    }
+}
+
+extension Application {
+    func saveWebStyles(_ styles: [String: String]) -> String? {
+        // The native saved-site menu is a single HTML select.
+        guard styles.count - (styles[""] == nil ? 0 : 1) <= 4096 else {
+            return "The saved website menu holds up to 4,096 sites."
+        }
+        guard let encoded = try? JSONEncoder().encode(styles), encoded.count <= 1 << 20 else {
+            return "Reduce the combined website stylesheets to 1 MiB or less when encoded."
+        }
+        webStyles = styles
+        return nil
     }
 }

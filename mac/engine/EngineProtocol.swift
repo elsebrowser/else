@@ -91,6 +91,7 @@ struct Request: Encodable, Equatable, Sendable {
     var favourites: LibraryPage?
     var settings: Settings?
     var readerCSS: String?
+    var updateStyles: Bool?
     var webStyles: [String: String]?
     struct ScriptRestrictions: Encodable, Equatable, Sendable {
         var inlineHandlers: Bool

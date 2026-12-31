@@ -344,12 +344,17 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			favourites = r.Favourites
 		}
 	}
+	updateStyles := serial > 1 && r.UpdateStyles && doc != nil && (r.Type == "layout" || r.Type == "load")
+	if updateStyles {
+		userCSS = userStyles(r, doc.URL)
+		c.userCSS = userCSS
+	}
 	// Only send the effective preference, never a previous site's name.
 	if c.origin != nil && r.CookiePause != "" && strings.EqualFold(r.CookiePause, c.origin.Hostname()) {
 		r.CookieOptOut = false
 	}
 	r = ipc.Request{
-		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS, UserCSS: userCSS,
+		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS, UserCSS: userCSS, UpdateStyles: updateStyles,
 		CookieOptOut:       r.CookieOptOut,
 		DisableJavaScript:  c.disableJavaScript,
 		ScriptRestrictions: c.scriptRestrictions,

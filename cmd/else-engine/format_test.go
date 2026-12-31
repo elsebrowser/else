@@ -163,7 +163,9 @@ func TestDirectMarkdown(t *testing.T) {
 }
 
 func TestUserStylesheets(t *testing.T) {
+	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		if r.URL.Path == "/start" {
 			http.Redirect(w, r, "/search?q=walks", http.StatusFound)
 			return
@@ -187,7 +189,9 @@ func TestUserStylesheets(t *testing.T) {
 	check := func(path string, want ...string) {
 		t.Helper()
 		r.URL = srv.URL + path
-		r.Generation++
+		if r.Initial {
+			r.Generation++
+		}
 		h := tab.exchange(r).header
 		var got []string
 		for _, link := range h.Links {
@@ -198,6 +202,24 @@ func TestUserStylesheets(t *testing.T) {
 		}
 	}
 	check("/start", "/story")
+	before := requests.Load()
+	r.Initial, r.UpdateStyles = false, true
+	saved := r.WebStyles["127.0.0.1"]
+	delete(r.WebStyles, "127.0.0.1")
+	check("/start", "/host", "/story")
+	r.UpdateStyles = false
+	check("/start", "/host", "/story")
+	r.UpdateStyles = true
+	all := r.WebStyles
+	r.WebStyles = nil
+	check("/start", "/global", "/host", "/paid", "/story")
+	r.WebStyles = all
+	r.WebStyles["127.0.0.1"] = saved
+	check("/start", "/story")
+	if requests.Load() != before {
+		t.Fatal("editing CSS reloaded the page")
+	}
+	r.Initial, r.UpdateStyles = true, false
 	check("/search/other", "/paid")
 	delete(r.WebStyles, "127.0.0.1")
 	check("/search?q=walks", "/host", "/story")

@@ -9,7 +9,7 @@ private struct ZoomPeer: Engine {
     func load(_ request: Request, progress: LoadProgress?) async throws -> Page {
         let json = """
         {"type":"rgba","width":1,"height":1,"documentHeight":1,"target":0,"top":0,
-         "back":true,"forward":true,"url":"","title":"Page"}
+         "formats":["HTML"],"back":true,"forward":true,"url":"","title":"Page"}
         """
         var frame = try JSONDecoder().decode(Frame.self, from: Data(json.utf8))
         frame.url = request.type == "back" ? "https://example.invalid/back" : request.url
@@ -39,6 +39,28 @@ extension Smoke {
         defer { tab.window.close() }
         tab.openAddress("https://EXAMPLE.invalid.:8443/find?q=private#result")
         try await ready(tab)
+        let generation = tab.generation
+        app.webStyles = ["example.invalid/find": "p { color: red }"]
+        tab.submitAddress("!css")
+        let editor = tab.commandPanel!.body as! SiteStylePanel
+        precondition(editor.text.string.isEmpty && tab.window.firstResponder === editor.text)
+        let css = "a { display: none !important }"
+        editor.text.insertText(css, replacementRange: NSRange(location: 0, length: 0))
+        let deadline = SuspendingClock.now + .seconds(3)
+        while app.webStyles["example.invalid"] != css && SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await ready(tab)
+        precondition(tab.generation == generation && tab.latest?.updateStyles == true)
+        precondition(tab.latest?.webStyles?["example.invalid"] == css && tab.latest?.pixelsOnly == false)
+        tab.submitAddress("!css")
+        let reopenedEditor = tab.commandPanel!.body as! SiteStylePanel
+        precondition(reopenedEditor.text.string == css)
+        reopenedEditor.text.selectAll(nil)
+        reopenedEditor.text.deleteBackward(nil)
+        tab.commandPanel!.dismiss()
+        try await ready(tab)
+        precondition(app.webStyles == ["example.invalid/find": "p { color: red }"])
         tab.zoom(by: 2)
         try await ready(tab)
         precondition(tab.sessionTab.address == tab.displayedURL && tab.displayedZoom == 1.25)

@@ -97,5 +97,8 @@ final class CommandPanel: NSBox {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    @objc func dismiss() { removeFromSuperview() }
+    @objc func dismiss() {
+        (body as? SiteStylePanel)?.flush()
+        removeFromSuperview()
+    }
 }

@@ -25,6 +25,14 @@ type Sheet struct {
 }
 type Sheets map[*html.Node]*Sheet
 
+func (s Sheets) SetUserCSS(root *html.Node, u *url.URL, css []string) {
+	if len(css) == 0 {
+		delete(s, root)
+		return
+	}
+	s[root] = &Sheet{Document: &content.Document{URL: u}, UserCSS: css}
+}
+
 // Selection shares the document's colour scheme and preferred sheet
 // title during one traversal. Make a fresh selection after DOM changes.
 type Selection struct {

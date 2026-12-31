@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/elsebrowser/else/internal/browser/reader"
@@ -477,6 +478,20 @@ func renderDocument(p rendererpipe.Pipe) error {
 				e.prepared.Page.URL = u
 			}
 			if serial > 1 {
+				// Recompile against the live DOM and retained resources. A new
+				// layout also replaces the native geometry and painted tiles.
+				p := e.prepared
+				if r.UpdateStyles && p.Page.DOM != nil && !slices.Equal(p.Page.UserCSS, r.UserCSS) {
+					p.Page.UserCSS = r.UserCSS
+					p.Sheets.SetUserCSS(p.Page.DOM, p.Page.URL, r.UserCSS)
+					old := p.Styles
+					p.PrepareRenderStyles()
+					p.BindFonts()
+					if p.Redraw != nil {
+						p.Redraw(old)
+					}
+					e.list = nil
+				}
 				loader.prefetched, loader.refreshing = false, true
 				if e.pageResources.FinishImages(context.Background()) {
 					e.list = nil

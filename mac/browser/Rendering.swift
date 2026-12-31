@@ -2,6 +2,7 @@ import AppKit
 
 extension Browser {
     func resetLayoutForNavigation() {
+        styleUpdatePending = false
         resourcesPending = false
         retryingLayout = false
     }
@@ -181,6 +182,7 @@ extension Browser {
                     if request.initial, replacement != nil { recordNavigation(at: ProcessInfo.processInfo.systemUptime) }
                 }
                 let updateStart = ProcessInfo.processInfo.systemUptime
+                if request.updateStyles == true && request == latest { styleUpdatePending = false }
                 present(result, for: request, replacement: replacement)
                 metrics.update = ProcessInfo.processInfo.systemUptime - updateStart
                 if request.initial { elsePages.refresh(in: self) }

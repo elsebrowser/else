@@ -267,11 +267,7 @@ final class FormViews: NSObject {
             scroll.documentView = text
             text.isRichText = false
             if ElsePages.isStyleEditor(origin, f) {
-                text.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
-                text.isAutomaticQuoteSubstitutionEnabled = false
-                text.isAutomaticDashSubstitutionEnabled = false
-                text.isAutomaticTextReplacementEnabled = false
-                text.isAutomaticSpellingCorrectionEnabled = false
+                text.configureForCSS()
             }
             text.string = f.value
             text.delegate = self

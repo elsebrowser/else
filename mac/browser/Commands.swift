@@ -1,7 +1,7 @@
 import AppKit
 
 enum BrowserCommand: String, CaseIterable {
-    case help, bug, cert, cookies, count, favourites, history, images, links, network, remind, rss, settings, tabs
+    case help, bug, cert, cookies, count, css, favourites, history, images, links, network, remind, rss, settings, tabs
 
     static let displayOrder = [BrowserCommand.help] + allCases.filter { $0 != .help }.sorted { $0.rawValue < $1.rawValue }
 
@@ -13,6 +13,7 @@ enum BrowserCommand: String, CaseIterable {
         case .bug: "Report a bug"
         case .cert: "Show the page certificate"
         case .cookies: "Manage cookies"
+        case .css: "Edit CSS for this website"
         case .count: "Count paragraphs, words and letters"
         case .favourites: "Show saved sites"
         case .rss: "Read saved feeds"
@@ -28,7 +29,7 @@ enum BrowserCommand: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .help, .bug, .cert, .cookies, .favourites, .history, .images, .rss, .settings: "\(name) — \(summary)."
+        case .help, .bug, .cert, .cookies, .css, .favourites, .history, .images, .rss, .settings: "\(name) — \(summary)."
         case .count: "\(name) — \(summary) for the selection or page."
         case .remind: "Try !remind 2h Read this or !remind to see pending reminders."
         case .network: "\(name) [filter] — \(summary)."
@@ -133,6 +134,15 @@ extension Browser {
             let tab = owner.makeBrowser(isPrivate: isPrivate)
             tab.address.stringValue = "else:help"
             tab.show(tabOf: window)
+        case .css:
+            guard displayed == generation, displayedError == nil, view != nil, showingHTML,
+                  !scroll.holdingPage, let host = DomainSettings.domain(for: displayedURL), let owner else {
+                showResult("Website CSS", "Open a website in HTML view to edit its CSS.")
+                return true
+            }
+            let editor = SiteStylePanel(browser: self, host: host, css: owner.webStyles[host] ?? "")
+            showPanel("CSS · " + host, body: editor)
+            window.makeFirstResponder(editor.text)
         case .count:
             guard !scroll.holdingPage, displayedError == nil, view != nil || plain != nil else {
                 showResult("No page to count", "Open a page and try !count again.")

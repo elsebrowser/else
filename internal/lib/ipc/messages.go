@@ -95,6 +95,7 @@ type Request struct {
 	TraceAPIs                bool                `json:"traceAPIs,omitempty"`
 	DisableJavaScript        bool                `json:"disableJavaScript,omitempty"`
 	JavaScriptSites          map[string]bool     `json:"javaScriptSites,omitempty"` // exact host overrides for the supervisor only
+	UpdateStyles             bool                `json:"updateStyles,omitempty"`    // replace even when the last rule was removed
 	WebStyles                map[string]string   `json:"webStyles,omitempty"`       // scope to CSS, empty key for all websites
 	UserCSS                  []string            `json:"userCSS,omitempty"`         // only the matches sent to a renderer
 	ReaderCSS                *string             `json:"readerCSS,omitempty"`

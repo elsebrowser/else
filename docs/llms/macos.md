@@ -65,6 +65,7 @@ Press Command-L and type `!` to see local commands. Keep typing to filter the li
 - `!help` opens the offline [Else manual](../../cmd/else-engine/help.html) in a new tab. Type `else:help` to open it in the current tab. Choose a topic from the sidebar and use Back and Forward to revisit sections. Help → Browser Compatibility opens `else:help/compatibility` directly.
 - `!cert` shows the current page’s HTTPS certificate. Click the lock on the left inside the address bar to see the same details. Local pages have no lock.
 - `!cookies` opens the Cookies section of Settings in a new tab.
+- `!css` opens a live CSS editor for the current HTML page’s exact host. Edits save automatically to User stylesheets and update the current tab without reloading. Clear the editor to remove the host override. Global and path-specific rules still apply.
 - `!count` shows paragraphs, words, letters, characters and estimated reading time at the top of the page. It counts the selection or, with no selection, the entire rendered page. Each nonempty text block counts as a paragraph.
 - `!favourites` opens `else:favourites` in the current tab. Search by title or address, click a site to open it, or choose Remove.
 - `!history` opens `else:history` to search, revisit or remove saved visits.
