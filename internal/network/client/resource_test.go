@@ -174,7 +174,7 @@ func TestScriptResourceBudget(t *testing.T) {
 
 // A font is known by its signature, whatever type the server gives.
 func TestFontSignature(t *testing.T) {
-	for _, media := range []string{"", "binary/octet-stream", "application/font-woff2", "text/plain"} {
+	for _, media := range []string{"", "binary/octet-stream", "application/font-woff2", "font/woff2", "text/plain"} {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", media)
 			w.Write([]byte(r.URL.Path[1:]))
@@ -186,6 +186,9 @@ func TestFontSignature(t *testing.T) {
 			if d == nil || d.MediaType != want || string(d.Body) != sig+"data" {
 				t.Errorf("%s %q: %v", media, sig, d)
 			}
+		}
+		if r.Load(t.Context(), u.JoinPath("icon.woff2"), Script) != nil {
+			t.Errorf("accepted %q as JavaScript", media)
 		}
 		if r.Load(t.Context(), u.JoinPath("junkdata"), Font) != nil || r.Load(t.Context(), u.JoinPath("wOF2data"), Sheet) != nil {
 			t.Error(media)

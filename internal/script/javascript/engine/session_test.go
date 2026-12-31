@@ -838,3 +838,33 @@ func TestTrustedScriptExecution(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestImageLoadHandlerPolicy(t *testing.T) {
+	const markup = `<p>start</p><img src="icon.png" width="1" height="1" style="opacity:0"
+		data-font="document.querySelector('p').textContent += ' evaluated'"
+		onload="document.querySelector('p').textContent += ' handled'; try { eval(this.getAttribute('data-font')) } catch (e) { document.querySelector('p').textContent += ' ' + e.name }">`
+	for _, tc := range []struct{ policy, want string }{
+		{"", "start handled evaluated"},
+		{"script-src-attr 'none'", "start"},
+		{"script-src 'self' 'unsafe-eval'", "start"},
+		{"default-src 'self'", "start"},
+		{"script-src 'unsafe-inline'", "start handled EvalError"},
+	} {
+		root, err := html.Parse(strings.NewReader(markup))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := protocol.Window{Live: true, URL: "https://example.com/", Policies: []string{tc.policy}}
+		s, err := Start(t.Context(), nil, root, w, func(err error) { t.Error(err) }, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		event := protocol.Event{Target: -1, Images: map[string]image.Point{"icon.png": {X: 1, Y: 1}}}
+		if _, err := s.Turn(t.Context(), event, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := selector.QueryAll(root, "p")[0].FirstChild.Data; got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.policy, got, tc.want)
+		}
+	}
+}

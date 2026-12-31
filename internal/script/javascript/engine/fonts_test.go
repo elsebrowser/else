@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elsebrowser/else/internal/css/selector"
 	"github.com/elsebrowser/else/internal/css/style"
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/render/typography"
@@ -334,5 +335,30 @@ func TestFontResourceTiming(t *testing.T) {
 	var out strings.Builder
 	if err != nil || html.Render(&out, doc) != nil || !strings.Contains(out.String(), "<p>timed</p>") {
 		t.Fatal(err, out.String())
+	}
+}
+
+func TestFontResponseIsNotScript(t *testing.T) {
+	doc, _ := html.Parse(strings.NewReader(`<p>pending</p>`))
+	// The signature passes the network font check, but the body is not a valid font.
+	const body = "wOF2: document.querySelector('p').textContent = 'executed'"
+	fetched := false
+	fetch := func(q protocol.FetchRequest) *content.FetchResponse {
+		if !q.Font || q.URL != "https://example.com/icon.woff2" {
+			t.Errorf("unexpected request %+v", q)
+		}
+		fetched = true
+		return &content.FetchResponse{URL: q.URL, Status: 200, Body: []byte(body)}
+	}
+	const page = `new FontFace("Icon", "url(icon.woff2)").load().catch(e => {
+		document.querySelector("p").textContent += " " + e.name;
+	});`
+	w := protocol.Window{URL: "https://example.com/", FetchLimit: 1}
+	_, err := Start(t.Context(), protocol.Inline([]string{page}), doc, w, func(err error) { t.Error(err) }, nil, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := selector.QueryAll(doc, "p")[0].FirstChild.Data; !fetched || got != "pending NetworkError" {
+		t.Errorf("font fetched %v, result %q", fetched, got)
 	}
 }
