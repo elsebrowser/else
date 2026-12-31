@@ -134,7 +134,7 @@ func main() {
 	}
 	req = protocol.Request{}
 	collect()
-	nodes, changes := advance(page, &baseline)
+	nodes, changes := advance(page, &baseline, nil)
 	reply(changes)
 	changes = nil
 	debug.FreeOSMemory()
@@ -172,7 +172,7 @@ func main() {
 		if page.FramePending() {
 			changes = protocol.Tree{{Count: len(nodes)}}
 		} else {
-			nodes, changes = advance(page, &baseline)
+			nodes, changes = advance(page, &baseline, nodes)
 		}
 		turn.Over = -1
 		if over := page.Hovered(); over != nil {
@@ -249,12 +249,11 @@ func documents() {
 	}
 }
 
-func advance(page *engine.Session, baseline *protocol.Baseline) ([]*html.Node, protocol.Tree) {
-	root, from, err := page.Page(context.Background())
+func advance(page *engine.Session, baseline *protocol.Baseline, prior []*html.Node) ([]*html.Node, protocol.Tree) {
+	nodes, changes, err := page.Advance(context.Background(), baseline, prior)
 	if err != nil {
 		log.Fatal(err)
 	}
-	changes, nodes := baseline.Advance(root, from)
 	return nodes, changes
 }
 

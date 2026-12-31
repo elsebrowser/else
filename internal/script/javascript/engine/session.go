@@ -363,6 +363,31 @@ func (s *Session) Node(n *html.Node) *html.Node {
 	return n
 }
 
+func (d *dom) snapshotAttribute(n *html.Node, key string) bool {
+	return key != state.HoverMark && key != state.ActiveMark && (key != state.ScrollMark || n.Parent != d.nodes[1])
+}
+
+// Advance settles handlers before checking for changes. Plain documents can
+// compare directly against the last reply without copying or reindexing them.
+func (s *Session) Advance(ctx context.Context, baseline *protocol.Baseline, nodes []*html.Node) ([]*html.Node, protocol.Tree, error) {
+	if err := s.settle(ctx); err != nil {
+		return nil, nil, err
+	}
+	d := s.dom
+	root := d.nodes[1]
+	var changes protocol.Tree
+	if len(nodes) > 0 && !d.encodedIDs && len(d.templates) == 0 && len(d.shadows) == 0 &&
+		len(d.edited) == 0 && len(d.blobImages) == 0 && len(d.canvases) == 0 && len(d.challenges) == 0 &&
+		d.adoptedSheets[root] == "" && d.animations[root] == "" && d.registered == "" &&
+		baseline.Matches(root, nodes, d.snapshotAttribute) {
+		changes = protocol.Tree{{Count: len(nodes)}}
+	} else {
+		copy, from := d.snapshot()
+		changes, nodes = baseline.Advance(copy, from)
+	}
+	return nodes, changes, s.workers.page.tell(ctx, "animate.js", "host.resumeAnimations()")
+}
+
 // snapshot copies the document as compose, restoreTemplates and decodeIDs
 // would leave it.
 func (d *dom) snapshot() (*html.Node, map[*html.Node]*html.Node) {
@@ -374,7 +399,7 @@ func (d *dom) snapshot() (*html.Node, map[*html.Node]*html.Node) {
 		for _, a := range src.Attr {
 			// The pointer is the renderer's to show.
 			// So is how far the page is scrolled, though not its boxes.
-			if a.Key != state.HoverMark && a.Key != state.ActiveMark && (a.Key != state.ScrollMark || src.Parent != d.nodes[1]) {
+			if d.snapshotAttribute(src, a.Key) {
 				dst.Attr = append(dst.Attr, a)
 			}
 		}

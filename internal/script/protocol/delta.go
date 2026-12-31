@@ -269,3 +269,36 @@ func (tree Tree) Apply(root *html.Node) error {
 	}
 	return nil
 }
+
+// Matches checks the live document against the saved snapshot in one pass.
+// Equal siblings still have distinct identities for subsequent input events.
+func (b *Baseline) Matches(root *html.Node, nodes []*html.Node, keep func(*html.Node, string) bool) bool {
+	if len(nodes) != len(b.tree) {
+		return false
+	}
+	i := 0
+	for n, depth := range descendants(root) {
+		if i >= len(nodes) || nodes[i] != n {
+			return false
+		}
+		old := &b.tree[i]
+		if old.Depth != depth || old.Type != n.Type || old.Data != n.Data || old.Namespace != n.Namespace {
+			return false
+		}
+		j := 0
+		for _, a := range n.Attr {
+			if !keep(n, a.Key) {
+				continue
+			}
+			if j >= len(old.Attr) || old.Attr[j] != a {
+				return false
+			}
+			j++
+		}
+		if j != len(old.Attr) {
+			return false
+		}
+		i++
+	}
+	return i == len(nodes)
+}

@@ -1014,3 +1014,33 @@ if (width !== "200px") throw Error("transition width " + width)`); err != nil {
 		t.Fatal(err)
 	}
 }
+
+func TestAdvanceUnchangedDocument(t *testing.T) {
+	s, root := startSession(t, "<body style='height:5000px'><p>a</p><p>a</p>", "window.n=0")
+	baseline := protocol.Snapshot(root).Baseline(root)
+	var nodes []*html.Node
+	check := func(same bool) {
+		t.Helper()
+		next, delta, err := s.Advance(t.Context(), &baseline, nodes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reused := len(nodes) > 0 && &nodes[0] == &next[0]
+		if reused != same || same && (len(delta) != 1 || delta[0].Count != len(nodes)) {
+			t.Fatalf("reused=%t delta length=%d", reused, len(delta))
+		}
+		nodes = next
+	}
+	check(false)
+	if _, err := s.Turn(t.Context(), protocol.Event{Top: 100}, selector.QueryAll(root, "p")[0]); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	for _, edit := range []string{"document.body.appendChild(document.querySelector('p'))", "document.body.lastChild.textContent='b'", "document.body.setAttribute('id','edited')", "document.body.lastChild.remove()"} {
+		if err := evaluate(t.Context(), &s.vm, "edit.js", edit); err != nil {
+			t.Fatal(err)
+		}
+		check(false)
+		check(true)
+	}
+}
