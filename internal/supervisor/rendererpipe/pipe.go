@@ -26,7 +26,7 @@ const (
 )
 
 // LayoutBudget covers parked renderers and their supervisor-side resources.
-const LayoutBudget = 320 << 20
+const LayoutBudget = 512 << 20
 
 const MaxChecks = 64 // One bit per result in Message.Blocked.
 
