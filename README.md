@@ -101,3 +101,12 @@ Contributions should be small and focussed, particularly for your first contribu
 ## Licence
 
 Else Browser is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Third-party components retain their respective licences. The [trademark policy](TRADEMARKS.md) covers the Else Browser name, logo and app icon. If you distribute your own build, please use a different name and icon. Please contribute to browser development if possible so we can all benefit rather than forking.
+
+## Acknowledgements
+
+Thanks to
+
+- Hajime Hoshi for [Ekuma](https://github.com/hajimehoshi/ekuma), the Go engine that runs JavaScript in Else.
+- The [Go](https://go.dev/) contributors for the libraries Else uses to parse HTML, lay out text and draw pages.
+- The [Web Platform Tests](https://web-platform-tests.org/) contributors for helping independent browsers like Else check their support for web standards.
+- Andy Balholm and the Brotli contributors for the [Go Brotli library](https://github.com/andybalholm/brotli) that Else uses to decompress web content.
