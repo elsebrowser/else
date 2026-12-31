@@ -225,3 +225,73 @@ func TestSharedDisplayJavaScript(t *testing.T) {
 		}
 	}
 }
+
+// Two tabs use the same stylesheet URL. Interrupt the first while its
+// redirect is pending, then replace it with a page that disallows styles.
+func TestTabStylesheetLifetime(t *testing.T) {
+	started, cancelled := make(chan struct{}), make(chan struct{})
+	var redirects, sheets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		switch r.URL.Path {
+		case "/style":
+			redirects.Add(1)
+			http.Redirect(w, r, "/final.css", http.StatusFound)
+		case "/final.css":
+			if sheets.Add(1) == 1 {
+				close(started)
+				select {
+				case <-r.Context().Done():
+					close(cancelled)
+				case <-time.After(15 * time.Second):
+					t.Error("stylesheet request never cancelled")
+				}
+				return
+			}
+			w.Header().Set("Content-Type", "text/css")
+			io.WriteString(w, "p { color: blue }")
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			if r.URL.Path == "/replacement" {
+				w.Header().Set("Content-Security-Policy", "style-src 'none'")
+			}
+			fmt.Fprintf(w, `<title>%s</title><link rel="stylesheet" href="/style"><p>Text</p>`, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	var app service.Application
+	defer app.Close()
+	handle, a := applicationTab(t, &app, nil)
+	_, b := applicationTab(t, &app, nil)
+	layout := func(path string, id int64) request {
+		return request{Type: "layout", URL: srv.URL + path, Native: true, DisableJavaScript: true, Width: 400, Viewport: 300, Scale: 1, OperationID: id, RequestID: id}
+	}
+	if err := json.NewEncoder(a.send).Encode(layout("/pending", 1)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("first tab did not reach redirected stylesheet")
+	}
+	peer := b.exchange(layout("/peer", 1)).header
+	if peer.Type != "layout" || peer.Title != "/peer" || sheets.Load() != 2 {
+		t.Fatalf("peer: %s %q, %d stylesheets", peer.Type, peer.Title, sheets.Load())
+	}
+	handle.Interrupt(1)
+	if reply, _ := readFrame(t, a.rd); reply.Type != "error" || reply.RequestID != 1 {
+		t.Fatalf("interrupt: %s %d", reply.Type, reply.RequestID)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("old document retained its request")
+	}
+	next := a.exchange(layout("/replacement", 2)).header
+	if next.Type != "layout" || next.Title != "/replacement" || redirects.Load() != 2 || sheets.Load() != 2 {
+		t.Fatalf("replacement: %s %q, %d redirects and %d sheets", next.Type, next.Title, redirects.Load(), sheets.Load())
+	}
+	if tile := b.exchange(request{Type: "tile", RequestID: 2, OperationID: 2, LayoutID: peer.LayoutID, Scale: 1, TileSize: 512}).header; tile.Type != "tile" || tile.Bytes == 0 {
+		t.Fatalf("peer lost layout: %s %s", tile.Type, tile.Text)
+	}
+}

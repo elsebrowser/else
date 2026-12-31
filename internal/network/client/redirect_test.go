@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -494,6 +495,52 @@ func TestFormDomainCookieSurvivesIntermediateHop(t *testing.T) {
 		doc, err := c.FetchForm(t.Context(), origin, origin.String(), post, nil)
 		if err != nil || doc.URL.Hostname() != "www.example.org" || direct && calls != 2 || !direct && calls != 3 {
 			t.Fatalf("direct=%v calls=%d err=%v", direct, calls, err)
+		}
+	}
+}
+
+// The document controls whether to send a request. The API controls
+// which origin may read its reply. Keep those decisions per document.
+func TestDocumentFetchPermissions(t *testing.T) {
+	const allowed = "https://one.example.org"
+	const api = "https://api.example.org"
+	var hops []string
+	c := redirectClient(func(req *http.Request) (*http.Response, error) {
+		hops = append(hops, req.URL.String())
+		h := make(http.Header)
+		if req.URL.Path == "/start" {
+			h.Set("Location", api+"/data")
+			return &http.Response{Request: req, StatusCode: http.StatusFound, Header: h, Body: http.NoBody}, nil
+		}
+		h.Set("Content-Type", "text/plain")
+		h.Set("Access-Control-Allow-Origin", allowed)
+		return &http.Response{Request: req, StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader("ready")), ContentLength: 5}, nil
+	})
+	const self = "connect-src 'self'"
+	const both = self + " " + api
+	for _, tc := range []struct {
+		origin, policy string
+		requests       int
+		readable       bool
+	}{
+		{allowed, both, 2, true},
+		{"https://two.example.org", both, 2, false},
+		{allowed, self, 1, false},
+		{allowed, "connect-src 'none'", 0, false},
+		{allowed, both, 2, true},
+	} {
+		hops = nil
+		page, _ := url.Parse(tc.origin + "/page")
+		r := c.Resources(page)
+		r.Policies = csp.Parse([]string{tc.policy})
+		resp := r.Fetch(t.Context(), http.MethodGet, page.ResolveReference(&url.URL{Path: "/start"}))
+		r.Close()
+		want := []string{tc.origin + "/start", api + "/data"}
+		if !slices.Equal(hops, want[:tc.requests]) {
+			t.Errorf("%s %s: requested %v, want %v", tc.origin, tc.policy, hops, want[:tc.requests])
+		}
+		if (resp != nil) != tc.readable || resp != nil && string(resp.Body) != "ready" {
+			t.Errorf("%s %s: readable=%t, want %t", tc.origin, tc.policy, resp != nil, tc.readable)
 		}
 	}
 }
