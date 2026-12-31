@@ -3,6 +3,7 @@ package html
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 	"unicode"
@@ -55,13 +56,17 @@ func ParseWithScripts(body []byte, finalURL *url.URL, run func(*html.Node) error
 
 	media.SetScripting(run != nil) // for the sheets of this page, which are read after it
 	source := WithDoctype(body)
-	doc, err := html.ParseWithOptions(bytes.NewReader(source), html.ParseOptionEnableScripting(run != nil))
+	return parseSource(bytes.NewReader(source), len(source) > len(body), finalURL, run)
+}
+
+func parseSource(source io.Reader, implicitDoctype bool, finalURL *url.URL, run func(*html.Node) error) (document.Page, error) {
+	doc, err := html.ParseWithOptions(source, html.ParseOptionEnableScripting(run != nil))
 	if err != nil {
 		return document.Page{}, err
 	}
 	// Keep standards parsing while remembering which pages omitted their
 	// doctype. Their viewport scroll source can be the body.
-	if len(source) > len(body) && doc.FirstChild != nil && doc.FirstChild.Type == html.DoctypeNode {
+	if implicitDoctype && doc.FirstChild != nil && doc.FirstChild.Type == html.DoctypeNode {
 		doc.FirstChild.Attr = append(doc.FirstChild.Attr, html.Attribute{Key: state.ImplicitDoctype})
 	}
 	if err := CheckTree(doc); err != nil {
