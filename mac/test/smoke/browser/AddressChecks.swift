@@ -10,6 +10,7 @@ private final class AddressPeer: Engine {
     var exchanges: [Exchange] = []
 
     func load(_ request: Request, progress: LoadProgress?) async throws -> Page {
+        if request.type == "defaultDenyRules" { return .text("tracker.invalid\nexample.invalid/path/*") }
         if request.type == "network" { return .network(exchanges) }
         if request.type == "images" {
             let row = PageImages.Row(address: "https://example.invalid/photo", alt: "A photo",
@@ -189,7 +190,7 @@ extension Smoke {
         view.links = []
         func exchange(_ address: String, _ status: Int, blocked: Bool = false, cached: Bool = false) -> Exchange {
             Exchange(url: address, kind: "Image", error: status == 404 ? "Not Found" : "",
-                     fromCache: cached, blockedBy: blocked ? "example rule" : nil,
+                     fromCache: cached, blockedBy: blocked ? "||ads.invalid^" : nil,
                      status: status, bytes: 0, start: 0, duration: 0)
         }
         var foreign = exchange("https://EXAMPLE.invalid:8443/a?private=1", 302)
@@ -202,17 +203,65 @@ extension Smoke {
             exchange("https://local.invalid/cached", 200, cached: true),
             exchange("https://failed.invalid/", 0), exchange("else:help", 200),
         ]
+        let id = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        let defaults = UserDefaults(suiteName: id)!
+        defer {
+            defaults.removePersistentDomain(forName: id)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let app = Application(directory: directory, defaults: defaults) { peer }
+        browser.owner = app
+        app.browsers.append(browser)
         submit("!network EXAMPLE")
         let until = SuspendingClock.now + .seconds(3)
-        while !(browser.commandPanel?.body is NetworkDomains) && SuspendingClock.now < until {
+        while app.defaultDenyRules == nil && SuspendingClock.now < until {
             try await Task.sleep(for: .milliseconds(10))
         }
         let domains = browser.commandPanel!.body as! NetworkDomains
-        let mixed = DomainActivity(host: "example.invalid", contacted: 2, blocked: 1, cookieWrites: 3, thirdParty: 3)
+        let mixed = DomainActivity(host: "example.invalid", contacted: 2, blocked: 1, filteredByPattern: true, cookieWrites: 3, thirdParty: 3)
         precondition(domains.rows == [mixed] && domains.frame.width > 300)
+        func ruleButton(_ row: Int) -> NSButton {
+            browser.window.contentView?.layoutSubtreeIfNeeded()
+            let table = (browser.commandPanel!.body as! NetworkDomains).table
+            return table.view(atColumn: table.column(withIdentifier: .init("Rule")), row: row, makeIfNecessary: true) as! NSButton
+        }
+        let bundled = ["tracker.invalid", "example.invalid/path/*"]
+        precondition(app.defaultDenyRules == bundled && app.denyRules == nil)
+        precondition(ruleButton(0).title == "Block")
+        ruleButton(0).performClick(nil)
+        precondition(app.denyRules == bundled + ["example.invalid"] && domains.rows == [mixed])
+        precondition(ruleButton(0).title == "Unblock")
+        ruleButton(0).performClick(nil)
+        precondition(app.denyRules == nil)
+        precondition(Browser.rules("@@Ads.Invalid\nexample.invalid/Path", paths: true) == ["@@ads.invalid", "example.invalid/Path"])
+        precondition(Browser.rules("@@ads.invalid/path", paths: true) == nil)
+        precondition(Browser.rules("@@ads.invalid", paths: false) == nil)
         domains.search.stringValue = ""
         domains.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
-        precondition(domains.rows == [DomainActivity(host: "ads.invalid", blocked: 1), mixed])
+        precondition(domains.rows == [DomainActivity(host: "ads.invalid", blocked: 1, filteredByPattern: true), mixed])
+        precondition(ruleButton(0).title == "Unblock")
+        ruleButton(0).performClick(nil)
+        precondition(app.denyRules == bundled + ["@@ads.invalid"])
+        app.denyRules = ["keep.invalid/path", "example.invalid"]
+        app.refreshSettings()
+        ruleButton(1).performClick(nil)
+        precondition(app.denyRules == ["keep.invalid/path"])
+        app.denyRules = ["parent.invalid"]
+        peer.exchanges = [exchange("https://cdn.parent.invalid/picture", 200)]
+        browser.latest = Request(type: "layout", url: first, width: 640, scale: 1)
+        browser.resourcesPending = true
+        browser.loadingExchanges = peer.exchanges
+        submit("!network")
+        precondition(ruleButton(0).title == "Unblock")
+        ruleButton(0).performClick(nil)
+        precondition(app.denyRules == ["parent.invalid", "@@cdn.parent.invalid"])
+        ruleButton(0).performClick(nil)
+        precondition(app.denyRules == ["parent.invalid"])
+        app.disableDomainBlocking = true
+        app.refreshSettings()
+        precondition(!ruleButton(0).isEnabled)
+        browser.owner = nil
         domains.search.stringValue = "absent"
         domains.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         precondition(domains.rows.isEmpty)

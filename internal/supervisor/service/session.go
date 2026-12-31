@@ -614,6 +614,8 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			report += fmt.Sprintf("\nVideo previews · this page\n%d loaded from %d eligible videos\n%d decoder calls, %d failed", c.videoLoaded, c.videoTargets, c.videoCalls, c.videoCalls-c.videoDecoded)
 		}
 		payload = ipc.SourceView{Text: report, MediaReady: media.Ready(), Spans: []ipc.SourceSpan{}}
+	case "defaultDenyRules":
+		payload = policy.AdditionalRules()
 	case "network":
 		if r.Generation != t.networkGeneration {
 			return frame{}, errors.New("stale network inspection")

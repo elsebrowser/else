@@ -18,7 +18,7 @@ enum BrowserCommand: String, CaseIterable {
         case .settings: "Open settings"
         case .history: "Search browsing history"
         case .images: "Browse loaded images"
-        case .network: "Show contacted and blocked domains"
+        case .network: "View and change domain blocking"
         case .remind: "Remind me about this page"
         case .tabs: "Search open tabs"
         case .links: "List links on this page"

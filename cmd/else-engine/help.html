@@ -176,6 +176,12 @@ main h3 { margin-bottom:8px }
 <p>Contacted counts HTTP responses, including redirects. Blocked counts requests stopped by domain rules. Cookie writes blocked counts individual HTTP response cookies refused by policy. One response can try to set several cookies. A blocked request adds none.</p>
 <p>The page total covers all domains, even when filtered. It separates third-party writes from other policy blocks. It excludes malformed headers, local cache hits, JavaScript cookie writes and banner choices.</p>
 </article>
+<article>
+<h3>Block or unblock a domain</h3>
+<p>In <code>!network</code>, click <strong>Block</strong> beside a domain to stop pages loading resources from it and its subdomains. You can still visit it directly. Click <strong>Unblock</strong> to undo a block. If a broader rule or EasyList blocks the host, Else can add an exception for that exact host.</p>
+<p>Changes are saved for all sites, including private tabs. Choose <strong>Reload</strong> to apply them, then reopen <code>!network</code> to see the new counts. If a page stops working, unblock the domain and reload.</p>
+<p>Review these rules in Settings → Security → Additional rules. An entry such as <code>@@cdn.example.org</code> exempts that host from domain blocking. Other security checks still apply.</p>
+</article>
 </section>
 {{else if eq . "else:help/commands"}}
 <h1>Commands</h1>
@@ -191,7 +197,7 @@ main h3 { margin-bottom:8px }
 <p><code>!count</code> counts words, letters, characters and paragraphs and estimates reading time. Select a passage first to count just that text.</p>
 <p><code>!links</code> shows unique links. Try <code>!links example.org</code> to filter them.</p>
 <p><code>!images</code> shows thumbnails and dimensions of images already loaded.</p>
-<p><code>!network</code> lists domains contacted or blocked on this page. Try <code>!network example.org</code> to filter by hostname. Each row counts HTTP responses and requests blocked by domain rules. Local cache hits are excluded.</p>
+<p><code>!network</code> lists domains contacted or blocked on this page. Click Block or Unblock to change a rule. Try <code>!network example.org</code> to filter by hostname. Each row counts HTTP responses and requests blocked by domain rules. Local cache hits are excluded.</p>
 <p><strong>Cookie writes blocked</strong> counts individual HTTP response cookies refused by policy. The page total separates third-party writes from other blocks. A blocked request has no response to count. Script writes and banner choices are excluded.</p>
 <p><code>!cert</code> shows the HTTPS certificate.</p>
 </article>

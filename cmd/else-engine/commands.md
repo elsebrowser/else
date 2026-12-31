@@ -65,7 +65,9 @@ See the domains recorded for the current page. **Contacted** counts HTTP respons
 
 **Cookie writes blocked** counts HTTP response cookies refused by browser policy. The page total includes all domains, even when filtering.
 
-Try `!network example.org` to filter by hostname. Run the command again to include later requests.
+Try `!network example.org` to filter by hostname. Choose **Block** to add a host and its subdomains to the deny list or **Unblock** to remove a block. An exception such as `@@cdn.example.org` exempts only that host from domain blocking. Review saved rules in Settings → Security → Additional rules.
+
+Changes affect all sites, including private tabs. Reload the page and run the command again to see updated counts. Direct visits still work.
 
 ## !remind
 

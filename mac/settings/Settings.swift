@@ -9,7 +9,10 @@ extension Application {
     }
 
     func refreshSettings() {
-        for browser in browsers { browser.refreshSettings() }
+        for browser in browsers {
+            browser.refreshSettings()
+            (browser.commandPanel?.body as? NetworkDomains)?.refresh()
+        }
     }
 }
 
@@ -67,6 +70,29 @@ extension Browser {
         status.stringValue = value.isEmpty ? "Using Else’s default User-Agent" : "User-Agent saved. Reload the page."
     }
 
+    static func rules(_ text: String, paths: Bool) -> [String]? {
+        var result: [String] = []
+        var seen = Set<String>()
+        for line in text.split(whereSeparator: { $0.isNewline }) {
+            let rule = line.trimmingCharacters(in: .whitespaces)
+            if rule.isEmpty { continue }
+            let exception = paths && rule.hasPrefix("@@")
+            let entry = rule.dropFirst(exception ? 2 : 0)
+            let path = entry.drop(while: { $0 != "/" })
+            let host = entry.dropLast(path.count).lowercased()
+            let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+            guard host.utf8.count <= 253, labels.count > 1,
+                  labels.allSatisfy({ label in
+                      (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-" &&
+                      label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+                  }), path.isEmpty || (paths && !exception && !path.contains(where: { $0.isWhitespace || "?#[]\\".contains($0) }))
+            else { return nil }
+            let normalized = (exception ? "@@" : "") + host + path
+            if seen.insert(normalized).inserted { result.append(normalized) }
+        }
+        return result
+    }
+
     func applyRules(deny: NSTextView, allow: NSTextView, reset: Bool) {
         guard displayed == generation, displayedURL == "else:settings", let owner else { return }
         if reset {
@@ -76,31 +102,11 @@ extension Browser {
             owner.refreshSettings()
             return
         }
-        func rules(_ text: String, paths: Bool) -> [String]? {
-            var result: [String] = []
-            var seen = Set<String>()
-            for line in text.split(whereSeparator: { $0.isNewline }) {
-                let rule = line.trimmingCharacters(in: .whitespaces)
-                if rule.isEmpty { continue }
-                let path = rule.drop(while: { $0 != "/" })
-                let host = rule.dropLast(path.count).lowercased()
-                let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-                guard host.utf8.count <= 253, labels.count > 1,
-                      labels.allSatisfy({ label in
-                          (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-" &&
-                          label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-                      }), path.isEmpty || (paths && !path.contains(where: { $0.isWhitespace || "?#[]\\".contains($0) }))
-                else { return nil }
-                let normalized = host + path
-                if seen.insert(normalized).inserted { result.append(normalized) }
-            }
-            return result
-        }
-        guard let denied = rules(deny.string, paths: true) else {
+        guard let denied = Self.rules(deny.string, paths: true) else {
             status.stringValue = "Use one host or host/path per line in the deny list."
             return
         }
-        guard let hosts = rules(allow.string, paths: false) else {
+        guard let hosts = Self.rules(allow.string, paths: false) else {
             status.stringValue = "Use one exact host per line in the allow list, without schemes, ports or paths."
             return
         }

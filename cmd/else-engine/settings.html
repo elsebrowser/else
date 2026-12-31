@@ -130,7 +130,7 @@ main button { margin:6px 4px 0 0 }
 <h3>Additional rules</h3>
 <p>Enter one rule per line. Changes apply to all sites, including private tabs, after reload.</p>
 <h4>Deny list</h4>
-<p>With domain blocking enabled, block resources from these hosts and their subdomains. Add a path to limit a rule. An asterisk matches one path segment. Removing a rule leaves EasyList in effect.</p>
+<p>With domain blocking enabled, block resources from these hosts and their subdomains. Add a path to limit a rule. An asterisk matches one path segment. Removing a rule leaves EasyList in effect. Use <code>@@cdn.example.org</code> to exempt one exact host from domain blocking, including EasyList. The <code>!network</code> command edits this list.</p>
 <textarea name="denyRules" rows="8" aria-label="Deny list">{{.Rules}}</textarea>
 <h4>Allow list for challenge domains</h4>
 <p>Allow classic scripts and isolated frames from these exact HTTPS hosts. Listed frames may also load classic scripts, stylesheets, images and fonts from listed hosts without cookies. Scripts run with the privileges of the page or frame that loads them. Domain blocking and the page’s security policy still apply.</p>

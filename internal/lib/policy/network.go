@@ -246,7 +246,9 @@ func (f *filters) matchURL(u *url.URL, origin string, kind uint16, site func(str
 	}
 	for h := host; h != ""; h = parent(h) {
 		if _, ok := f.domains[h]; ok && blocked == "" {
-			blocked = h
+			// Keep the EasyList syntax so an inspector can distinguish this
+			// from a plain hostname in the editable deny list.
+			blocked = "||" + h + "^"
 		}
 		if check(f.byHost[h], tail) {
 			return ""

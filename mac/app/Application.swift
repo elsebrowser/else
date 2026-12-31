@@ -38,6 +38,8 @@ final class Application: NSObject, NSApplicationDelegate {
         get { defaults.bool(forKey: "TrustedFontsOnly") }
         set { defaults.set(newValue, forKey: "TrustedFontsOnly") }
     }
+    // Supplied by the supervisor from the same bundled list as Security settings.
+    var defaultDenyRules: [String]?
     var denyRules: [String]? {
         get { defaults.stringArray(forKey: "DenyRules") }
         set { defaults.set(newValue, forKey: "DenyRules") }

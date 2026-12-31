@@ -177,6 +177,11 @@ func TestNetworkDomainBlocks(t *testing.T) {
 	defer srv.Close()
 	e := newTab(t)
 
+	data, err := e.inspect(request{Type: "defaultDenyRules"})
+	var defaults string
+	if err != nil || json.Unmarshal(data, &defaults) != nil || !strings.Contains(defaults, "facebook.com/tr") {
+		t.Fatalf("default rules: %s %v", data, err)
+	}
 	completed := 0
 	var live []client.RequestInfo
 	e.progress = func(ev event) {

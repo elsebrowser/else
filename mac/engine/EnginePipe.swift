@@ -200,6 +200,7 @@ final class ReplyReader: @unchecked Sendable {
             decoder.dateDecodingStrategy = .millisecondsSince1970
             page = .rendererFailure(try decoder.decode(BugReport.Crash?.self, from: payload))
         case "sessionCookies": page = .sessionCookies(try decoder.decode([CookieInfo].self, from: payload))
+        case "defaultDenyRules": page = .text(try decoder.decode(String.self, from: payload))
         case "network": page = .network(try decoder.decode([Exchange].self, from: payload))
         case "frame":
             guard count == 0, let id = reply.layoutID, id > 0, let change = reply.motion else { throw CocoaError(.fileReadCorruptFile) }

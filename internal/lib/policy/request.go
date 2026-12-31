@@ -4,6 +4,7 @@ package policy
 
 import (
 	"net/url"
+	"slices"
 
 	"golang.org/x/net/publicsuffix"
 )
@@ -21,10 +22,21 @@ func WarmNetworkRules() { networkRules() }
 // BlockingRule keeps Else's explicit tracking policy independent of
 // EasyList exceptions. Only subresource loaders call this function.
 func BlockingRule(u, origin *url.URL, kind string, rules []string) string {
-	if rule := localRule(u, rules); rule != "" {
+	// An explicit exception from the network panel affects this host only.
+	// Other resource policies (including cross-site checks) still apply.
+	if len(rules) > 0 && slices.Contains(rules, "@@"+hostname(u)) {
+		return ""
+	}
+	rule := localRule(u, rules)
+	if rule != "" && rule != hostname(u) {
 		return rule
 	}
-	return networkRules().match(u, hostname(origin), types[kind])
+	// If an exact deny entry and EasyList both apply, report the rule
+	// that would still block this request after removing the entry.
+	if bundled := networkRules().match(u, hostname(origin), types[kind]); bundled != "" {
+		return bundled
+	}
+	return rule
 }
 
 func (f *filters) match(u *url.URL, origin string, kind uint16) string {

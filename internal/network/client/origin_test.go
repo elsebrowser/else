@@ -634,3 +634,34 @@ func TestChallengeChildAssets(t *testing.T) {
 		t.Fatal("missing child loader")
 	}
 }
+
+func TestExactDomainException(t *testing.T) {
+	page, _ := url.Parse("https://example.org/")
+	c := New()
+	c.DenyRules = []string{"tracker.invalid", "@@cdn.tracker.invalid", "@@000491b06a.com"}
+	r := c.Resources(page)
+	defer r.Close()
+	for host, blocked := range map[string]bool{"CDN.tracker.invalid.:443": false, "other.tracker.invalid": true, "child.cdn.tracker.invalid": true, "tracker.invalid": true, "000491b06a.com": false} {
+		u, _ := url.Parse("https://" + host + "/pixel")
+		if r.BlockedByDomain(u, Image) != blocked {
+			t.Errorf("domain rule for %s, want blocked=%t", host, blocked)
+		}
+	}
+	target, _ := url.Parse("https://cdn.tracker.invalid/script.js")
+	if r.allowed(target, Script) {
+		t.Fatal("domain exception bypassed cross-site script checks")
+	}
+	c.DenyRules = []string{}
+	restored := c.Resources(page)
+	defer restored.Close()
+	ad, _ := url.Parse("https://000491b06a.com/pixel")
+	if rule := restored.Filter().Rule(ad, page, Image); rule != "||000491b06a.com^" {
+		t.Fatalf("expected bundled EasyList filter after removing exception, got %q", rule)
+	}
+	c.DenyRules = []string{"000491b06a.com"}
+	both := c.Resources(page)
+	defer both.Close()
+	if rule := both.Filter().Rule(ad, page, Image); rule != "||000491b06a.com^" {
+		t.Fatalf("editable rule masked EasyList block: %q", rule)
+	}
+}
