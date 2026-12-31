@@ -186,6 +186,7 @@ struct LocalResponse: Decodable, Sendable {
 struct Exchange: Decodable, Sendable {
     var localResponse: LocalResponse?
     let url, kind, error: String
+    var fromCache: Bool? = nil
     var blockedBy: String? = nil
     var cookiesSent, cookiesReceived, cookiesAccepted: Int?
     var cookieRejection: String? = nil

@@ -176,6 +176,7 @@ func (o observer) RoundTrip(req *http.Request) (*http.Response, error) {
 		if cached.revalidated {
 			info.Kind += " (validated)"
 		} else {
+			info.FromCache = true
 			info.CookiesSent = 0 // A local cache lookup uses the jar but sends no request.
 			info.Kind += " (cache)"
 		}

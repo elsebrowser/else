@@ -27,6 +27,7 @@ type RequestInfo struct {
 	CookiesReceived int           `json:"cookiesReceived,omitempty"`
 	CookiesAccepted int           `json:"cookiesAccepted,omitempty"`
 	CookieRejection string        `json:"cookieRejection,omitempty"`
+	FromCache       bool          `json:"fromCache,omitempty"` // Local hit without a network round trip.
 	BlockedBy       string        `json:"blockedBy,omitempty"`
 	URL             string        `json:"url"`
 	Kind            string        `json:"kind"`

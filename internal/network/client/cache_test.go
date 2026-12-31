@@ -130,7 +130,7 @@ func TestCacheSetCookieOnce(t *testing.T) {
 	c.SetCookies(true, u)
 	var info RequestInfo
 	c.OnRequest = func(i RequestInfo) { info = i }
-	read := func(reload bool, wantCookie string, sent, received int) {
+	read := func(reload bool, wantCookie string, sent, received int, cached bool) {
 		t.Helper()
 		c.SetCache(true, reload)
 		doc, err := c.Fetch(srv.URL)
@@ -138,6 +138,9 @@ func TestCacheSetCookieOnce(t *testing.T) {
 			t.Fatalf("got %q, %v", doc.Body, err)
 		}
 		req, _ := http.NewRequest("GET", srv.URL, nil)
+		if info.FromCache != cached {
+			t.Fatalf("fromCache = %v, want %v for %s", info.FromCache, cached, info.Kind)
+		}
 		if info.CookiesSent != sent || info.CookiesReceived != received || info.CookiesAccepted != received {
 			t.Fatalf("cache cookie counts: %+v", info)
 		}
@@ -146,12 +149,12 @@ func TestCacheSetCookieOnce(t *testing.T) {
 			t.Fatalf("got cookie %q, want %q", got, wantCookie)
 		}
 	}
-	read(false, "session=1", 0, 1)
+	read(false, "session=1", 0, 1, false)
 	c.cookies.store(u, []*http.Cookie{{Name: "session", Value: "newer", Secure: true, Path: "/"}})
-	read(false, "session=newer", 0, 0)
-	read(true, "session=2", 1, 1)
+	read(false, "session=newer", 0, 0, true)
+	read(true, "session=2", 1, 1, false)
 	c.cookies.store(u, []*http.Cookie{{Name: "session", MaxAge: -1, Secure: true, Path: "/"}})
-	read(false, "", 0, 0)
+	read(false, "", 0, 0, true)
 	if hits.Load() != 2 {
 		t.Fatalf("got %d requests, want one fetch and one revalidation", hits.Load())
 	}
