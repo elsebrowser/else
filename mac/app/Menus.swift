@@ -102,6 +102,10 @@ extension Application: NSMenuDelegate {
         if menu.title == "Privacy" {
             menu.addItem(withTitle: "Clear Browsing Data…", action: #selector(clearBrowsingData), keyEquivalent: "").target = self
             menu.addItem(.separator())
+            let scripts = menu.addItem(withTitle: "Allow JavaScript", action: #selector(toggleJavaScript), keyEquivalent: "j")
+            scripts.target = self
+            scripts.state = allowJavaScript ? .on : .off
+            scripts.isEnabled = !Self.javaScriptLocked
             let toggle = menu.addItem(withTitle: "Allow Cookies", action: #selector(toggleCookies), keyEquivalent: "")
             toggle.target = self
             toggle.state = allowCookies ? .on : .off

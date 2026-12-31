@@ -209,6 +209,7 @@ struct BrowserToolbar {
 
 extension Browser: NSToolbarDelegate {
     private var formats: NSPopUpButton { controls.formats }
+    var showingHTML: Bool { formats.titleOfSelectedItem == "HTML" }
 
     private var fieldWidth: CGFloat {
         // Leave draggable title bar space to the right of the address.

@@ -19,11 +19,11 @@ struct BugReport: Codable, Equatable {
     var rendererStartup: RendererStartup?
 
     @MainActor
-    static func standard(note: String, activity: ActivityLog, viewport: Viewport, startup: RendererStartup?) -> BugReport {
+    static func standard(note: String, activity: ActivityLog, viewport: Viewport, startup: RendererStartup?, javaScriptDisabled: Bool = false) -> BugReport {
         BugReport(note: note, events: activity.events.isEmpty ? nil : activity.events,
                   uptimeSeconds: Int(ProcessInfo.processInfo.systemUptime - appStart),
                   appMemoryMiB: ProcessSample.read(getpid()).map { $0.resident / 1_048_576 },
-                  javaScriptEnabled: !CommandLine.arguments.contains("-no-js"), viewport: viewport,
+                  javaScriptEnabled: !javaScriptDisabled && !Application.javaScriptLocked, viewport: viewport,
                   environment: appEnvironment, rendererStartup: startup)
     }
 
@@ -160,7 +160,8 @@ extension Browser {
         let size = scroll.contentView.bounds.size
         let viewport = BugReport.Viewport(width: Int(size.width), height: Int(size.height),
                                           zoomPercent: Self.zoomLevels[zoomIndex], scale: window.backingScaleFactor)
-        return .standard(note: note, activity: activity, viewport: viewport, startup: (engine as? ProcessEngine)?.rendererStartup)
+        return .standard(note: note, activity: activity, viewport: viewport, startup: (engine as? ProcessEngine)?.rendererStartup,
+                         javaScriptDisabled: displayedJavaScriptDisabled)
     }
 
     @objc func reportBug() {

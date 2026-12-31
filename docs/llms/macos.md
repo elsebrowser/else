@@ -6,6 +6,8 @@ Else Browser accepts UTF-8 HTML, Markdown, plain text, RSS and Atom. Direct link
 
 Use the View menu or press ⌘1 for HTML, ⌘2 for Markdown or ⌘3 for plain text. Only formats available for the current page are enabled.
 
+Press **⌘J** or choose Privacy → Allow JavaScript to toggle the saved Settings → Security preference for regular and private windows. The shortcut reloads a settled HTML page unless it is a form result. Reload other pages to apply the change. Launching with `-no-js` keeps JavaScript off for that run.
+
 The macOS toolbar opens HTML pages in **HTML**. **TXT** extracts plain text locally, with numbered links and a reference list. **MD** uses a same-origin Markdown alternative advertised by an HTML `<link rel="alternate">` or HTTP `Link` header when available. Otherwise Else converts the original HTML locally, preferring the main section. Content added later by JavaScript may be missing. **JSON** appears for advertised same-origin JSON alternatives and shows indented, syntax-highlighted data. Else fetches advertised alternatives on demand. Switching views keeps the original URL and history position. Selecting **MD** or **TXT** keeps that view in the tab across navigation and reloads until you choose another format. Built-in pages and pages without the selected format use their default view.
 
 Open a feed directly or choose **RSS** when a site advertises a feed. Else follows the first advertised feed link and displays article text and links using the Markdown stylesheet. The address bar shows the feed URL. Use Back to return to the site. Click the star or press Command-D in this view to subscribe or unsubscribe without changing favourites.

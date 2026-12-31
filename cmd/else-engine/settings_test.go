@@ -50,14 +50,14 @@ func TestSettingsPage(t *testing.T) {
 				}
 			}
 		}
-		checked := map[string]bool{"saveSessions": state.SaveSessions, "restore": state.Restore, "rememberHistory": state.RememberHistory, "blocking": !r.DisableDomainBlocking, "crossSiteBlocking": !r.DisableCrossSiteBlocking, "trustedFontsOnly": r.TrustedFontsOnly, "traceAPIs": state.TraceAPIs}
-		disabled := map[string]bool{"restore": !state.SaveSessions, "forgetSession": !state.CanForget, "clearHistory": !state.CanClearHistory}
+		checked := map[string]bool{"allowJavaScript": !r.DisableJavaScript, "saveSessions": state.SaveSessions, "restore": state.Restore, "rememberHistory": state.RememberHistory, "blocking": !r.DisableDomainBlocking, "crossSiteBlocking": !r.DisableCrossSiteBlocking, "trustedFontsOnly": r.TrustedFontsOnly, "traceAPIs": state.TraceAPIs}
+		disabled := map[string]bool{"allowJavaScript": state.JavaScriptLocked, "restore": !state.SaveSessions, "forgetSession": !state.CanForget, "clearHistory": !state.CanClearHistory}
 		names := []string{"general", "reading", "security", "cookies", "developer"}
 		switch section {
 		case "general":
 			names = append(names, "saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "feedRefresh", "clearCache", "clearData")
 		case "security":
-			names = append(names, "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking")
+			names = append(names, "allowJavaScript", "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking")
 		case "developer":
 			names = append(names, "userAgent", "applyAgent", "resetAgent", "traceAPIs")
 		case "reading":
@@ -144,6 +144,7 @@ func TestSettingsPage(t *testing.T) {
 	r.Generation++
 	r.Type = "reload"
 	r.DisableDomainBlocking = true
+	r.DisableJavaScript = true
 	r.DisableCrossSiteBlocking = true
 	r.TrustedFontsOnly = true
 	r.Settings = &ipc.Settings{StyleMode: "markdown", StyleCSS: new("body { color: green } /* </textarea><button> */"), ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, FeedRefresh: 3, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
@@ -156,6 +157,7 @@ func TestSettingsPage(t *testing.T) {
 	}
 	r.Generation++
 	r.Type = "back"
+	r.Settings.JavaScriptLocked = true
 	r.Settings.RememberHistory = true
 	r.Settings.DenyRules = []string{}
 	r.Settings.ChallengeHosts = []string{}

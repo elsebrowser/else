@@ -209,6 +209,17 @@ extension Smoke {
         hidden.owner = app
         app.browsers.append(hidden)
         hidden.currentURL = "https://private.invalid/"
+        let shortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
+            timestamp: 0, windowNumber: browser.window.windowNumber, context: nil,
+            characters: "j", charactersIgnoringModifiers: "j", isARepeat: false, keyCode: 38)!
+        precondition(app.allowJavaScript && NSApp.mainMenu!.performKeyEquivalent(with: shortcut))
+        precondition(!app.allowJavaScript && defaults.bool(forKey: "DisableJavaScript"))
+        let viewport = RenderViewport(width: 640, height: 480, top: 0, scale: 1, view: nil, pixelsOnly: false)
+        for tab in [other, hidden] {
+            precondition(tab.renderRequest(for: viewport).disableJavaScript == true)
+        }
+        precondition(NSApp.mainMenu!.performKeyEquivalent(with: shortcut) && app.allowJavaScript)
+        precondition(other.renderRequest(for: viewport).disableJavaScript != true)
         precondition(!app.cookieOptOut)
         app.cookieOptOut = true
         for tab in [other, hidden] {

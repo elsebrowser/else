@@ -208,6 +208,39 @@ func checkScriptDownloads(t *testing.T) {
 	}
 }
 
+func TestSupervisedJavaScriptToggle(t *testing.T) {
+	launches := scriptWorkers(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<title>static</title><script>document.querySelector("title").textContent="scripted"</script>`)
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	for i, step := range []struct {
+		action, path string
+		disabled     bool
+		title        string
+	}{
+		{"load", "/", false, "scripted"},
+		{"follow", "/next", false, "scripted"},
+		{"back", "", true, "static"},
+		{"reload", "", false, "scripted"},
+		{"reload", "", true, "static"},
+	} {
+		r := request{Type: "layout", Generation: i + 1, RequestID: int64(i + 1), Action: step.action, Width: 400, Scale: 1, Native: true, Initial: true, DisableJavaScript: step.disabled}
+		if step.path != "" {
+			r.URL = srv.URL + step.path
+		}
+		h, err := tab.layoutReply(r)
+		if err != nil || h.Title != step.title {
+			t.Fatalf("step %d: title %q want %q, %v", i, h.Title, step.title, err)
+		}
+	}
+	if len(*launches) != 3 {
+		t.Fatalf("started %d workers, want 3", len(*launches))
+	}
+}
+
 func TestSupervisedScriptPolicy(t *testing.T) {
 	prior := worker.Open
 	defer func() { worker.Open = prior }()

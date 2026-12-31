@@ -61,6 +61,7 @@ struct Request: Encodable, Equatable, Sendable {
         var challengeHosts: [String]?
         var denyRules: [String]?
         var traceAPIs: Bool
+        var javaScriptLocked = false
         var section = "general"
         var styleMode: String = "all"
         var styleCSS: String?

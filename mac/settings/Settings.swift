@@ -19,6 +19,7 @@ extension Browser {
         var settings = owner.settings
         settings.section = cookieList == nil ? elsePages.settingsSection : "cookies"
         if settings.section == "reading" { styleEditor.populate(&settings, from: owner) }
+        settings.javaScriptLocked = Application.javaScriptLocked
         if settings.section == "security" && !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
         settings.cookies = cookieList?.page(allowed: owner.allowCookies)
         return settings
@@ -38,6 +39,7 @@ extension Browser {
     func refreshSettings() {
         guard displayed == generation, displayedURL == "else:settings", let owner,
               elsePages.displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
+                || displayedJavaScriptDisabled == owner.allowJavaScript
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
         navigate("reload", restore: sessionTab)
@@ -131,6 +133,10 @@ extension Browser {
             elsePages.displayedSettings?.traceAPIs = enabled
             owner.traceAPIs = enabled
             owner.refreshSettings()
+        case "allowJavaScript":
+            displayedJavaScriptDisabled = !enabled
+            if enabled != owner.allowJavaScript { owner.toggleJavaScript(button) }
+            button.state = owner.allowJavaScript ? .on : .off
         case "trustedFontsOnly":
             displayedTrustedFontsOnly = enabled
             owner.trustedFontsOnly = enabled

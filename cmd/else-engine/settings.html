@@ -100,6 +100,12 @@ main button { margin:6px 4px 0 0 }
 {{else if eq .Section "security"}}
 <h1>Security</h1>
 <section>
+<article>
+<h3>JavaScript</h3>
+<label><input type="checkbox" name="allowJavaScript" {{if .AllowJavaScript}}checked{{end}} {{if .JavaScriptLocked}}disabled{{end}}> Allow JavaScript</label>
+{{if .JavaScriptLocked}}<p>Else was started with -no-js. Restart without that option to enable JavaScript.</p>
+{{else}}<p>Applies to regular and private windows. Reload open pages to apply changes. Press ⌘J to toggle JavaScript and reload the current HTML page.</p>{{end}}
+</article>
 {{with .LibraryStats}}
 <article>
 <h3>JavaScript cache</h3>

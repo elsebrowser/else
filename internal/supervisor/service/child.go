@@ -54,11 +54,12 @@ func sandboxCommand(ctx context.Context, path string, args ...string) (*exec.Cmd
 }
 
 type child struct {
-	hints            memo.Hints
-	documentHash     [32]byte
-	view             ipc.View
-	userCSS          []string
-	trustedFontsOnly bool // fixed for the lifetime of this document
+	hints             memo.Hints
+	documentHash      [32]byte
+	view              ipc.View
+	userCSS           []string
+	disableJavaScript bool
+	trustedFontsOnly  bool // fixed for the lifetime of this document
 	// nil before scripting or after a failed launch. An empty map means
 	// scripts ran on a document with no declared subresources.
 	declared                  map[rendererpipe.Check]bool
@@ -264,6 +265,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	if serial == 1 {
 		c.view = r.View()
 		c.trustedFontsOnly = r.TrustedFontsOnly
+		c.disableJavaScript = r.DisableJavaScript
 	} else if r.Type == "frame" || (r.Type == "layout" || r.Type == "load") && r.View() != c.view {
 		c.view = ipc.View{}
 	}
@@ -302,8 +304,9 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	}
 	r = ipc.Request{
 		ReaderAI: r.ReaderAI && doc != nil && doc.Search != nil, ReaderCSS: readerCSS, UserCSS: userCSS,
-		CookieOptOut:     r.CookieOptOut,
-		TrustedFontsOnly: c.trustedFontsOnly, RSS: rss, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
+		CookieOptOut:      r.CookieOptOut,
+		DisableJavaScript: c.disableJavaScript,
+		TrustedFontsOnly:  c.trustedFontsOnly, RSS: rss, Settings: settings, Favourites: favourites, History: history, TraceAPIs: r.TraceAPIs, LogResponses: r.LogResponses,
 		Staged: r.Staged, PreviewVideos: r.PreviewVideos, DisableDomainBlocking: r.DisableDomainBlocking,
 		DisableCrossSiteBlocking: r.DisableCrossSiteBlocking,
 		Format:                   r.Format, Scrolled: r.Scrolled,

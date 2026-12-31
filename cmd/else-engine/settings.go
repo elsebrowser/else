@@ -71,11 +71,12 @@ func settingsPage(r *request) ([]byte, error) {
 		ipc.Settings
 		SavedSite         bool
 		CookieOptOut      bool
+		AllowJavaScript   bool
 		TrustedFontsOnly  bool
 		Blocking          bool
 		CrossSiteBlocking bool
 		Hosts             string
 		Rules             string
-	}{state, slices.Contains(state.StyleSites, state.StyleSite), r.CookieOptOut, r.TrustedFontsOnly, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
+	}{state, slices.Contains(state.StyleSites, state.StyleSite), r.CookieOptOut, !r.DisableJavaScript, r.TrustedFontsOnly, !r.DisableDomainBlocking, !r.DisableCrossSiteBlocking, strings.Join(weburl.ChallengeHosts(state.ChallengeHosts).Effective(), "\n"), rules})
 	return page.Bytes(), err
 }

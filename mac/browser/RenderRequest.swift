@@ -42,6 +42,7 @@ extension Browser {
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,
+            disableJavaScript: owner?.allowJavaScript == false ? true : nil,
             initial: displayed != generation, pixelsOnly: viewport.pixelsOnly && displayedCookieOptOut == (owner?.cookieOptOut == true) && cookieOutcome != "hidden",
             previousTop: displayed == generation ? 0 : max(0, Int(scroll.documentVisibleRect.minY)), top: viewport.top,
             viewport: viewport.height, zoom: zoom,
