@@ -294,7 +294,7 @@ extension Smoke {
         let view = try await welcomeReady(browser)
         try await ready(other)
         let otherPID = other.engine.processID!
-        precondition(browser.engine.processID != otherPID)
+        precondition(browser.engine.processID == otherPID)
         precondition(!browser.window.isVisible && browser.window.title.contains("Welcome to Else"))
         let toolbar = browser.window.toolbar!.items
         let formats = toolbar.first { $0.label == "Format" }!.view as! NSPopUpButton

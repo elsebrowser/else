@@ -14,7 +14,7 @@ or security rankings.
 
 | Browser | Network requests | Layout | Page JavaScript | Drawing |
 | --- | --- | --- | --- | --- |
-| Else | Per-tab Go supervisor | Go layout engine | Ekuma in a script worker | The renderer sends pixel tiles to the native app. |
+| Else | Shared Go supervisor | Go layout engine | Ekuma in a script worker | The renderer sends pixel tiles to the native app. |
 | Chrome | Network Service | Blink | V8 in the renderer | Skia rasterises content and Viz combines surfaces. |
 | Safari | WebKit Networking process | WebCore | JavaScriptCore in WebContent | WebCore produces layers for platform compositing. |
 | Firefox | Necko, with work split between browser and socket processes | Gecko | SpiderMonkey in a content process | WebRender draws a scene from display lists. |
@@ -34,7 +34,7 @@ input travel in the reverse direction and are omitted.
 
 ## Process boundaries and embedded pages
 
-In Else, a tab can retain its supervisor across several navigations. Each
+In Else, all tabs use a single supervisor. Each
 new document gets a renderer. A script worker can stop while the renderer
 continues to display the page. The [architecture overview](architecture.md)
 describes how the supervisor starts workers and handles failures.
@@ -64,7 +64,7 @@ and applies [process-specific macOS policies](https://searchfox.org/firefox-main
 
 ## Networking and compatibility
 
-Else checks requests in the tab supervisor. Chrome normally runs its
+Else checks requests in the shared supervisor. Chrome normally runs its
 [Network Service](https://chromium.googlesource.com/chromium/src/+/main/services/network/README.md)
 in a dedicated process. Safari shares networking and storage services
 between pages. Firefox distributes networking across privileged components.

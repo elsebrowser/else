@@ -55,6 +55,7 @@ func sandboxCommand(ctx context.Context, path string, args ...string) (*exec.Cmd
 }
 
 type child struct {
+	workers            *dependencies
 	hints              memo.Hints
 	layoutKey          session.LayoutKey
 	view               ipc.View
@@ -122,12 +123,13 @@ func (t *tab) start(ctx context.Context, cmd *exec.Cmd, origin *url.URL) (*child
 	if diagnose && cmd != nil {
 		cmd.Stderr = os.Stderr
 	}
-	c := &child{cmd: cmd, origin: origin}
+	c := &child{workers: t.workers, cmd: cmd, origin: origin}
 	if cmd == nil {
-		if worker.Open == nil {
+		open := t.workers.launch()
+		if open == nil {
 			return nil, errors.New("missing renderer launcher")
 		}
-		pipes, err := worker.Open(worker.Renderer)
+		pipes, err := open(worker.Renderer)
 		if err != nil {
 			return nil, err
 		}
@@ -281,7 +283,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	}
 	// The authority to run scripts exists for one initial HTML bind only.
 	scripts := serial == 1 && doc != nil && doc.MediaType == "text/html" && r.Format != "MD" &&
-		doc.URL != nil && (doc.URL.Scheme == "https" || weburl.LocalHTTP(doc.URL)) && worker.Open != nil && !r.DisableJavaScript
+		doc.URL != nil && (doc.URL.Scheme == "https" || weburl.LocalHTTP(doc.URL)) && c.workers.launch() != nil && !r.DisableJavaScript
 	// Never forward navigation state, cookie choices or submitted fields.
 	action := r.Action
 	var readerCSS *string
@@ -351,10 +353,10 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		if serial != 1 {
 			// A restored renderer may follow a different origin. New
 			// documents already bound the image worker before launch.
-			media.BindImages(c.origin)
+			media.BindImages(c.workers.decoder(), c.origin)
 		} else {
 			m.Type = "bind"
-			m.Formats = media.SupervisedFormats()
+			m.Formats = media.SupervisedFormats(c.workers.decoder())
 			m.Hints = c.hints
 			c.resources = resources
 			c.remaining = client.MaxResourceBytes
@@ -520,7 +522,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 			// An unavailable or failed worker leaves the renderer with the
 			// original static page. Never retry with an unrestricted process.
 			var delta []byte
-			c.scripts, delta, _ = runner.Supervised(ctx, c.resources, base, reply.SourceBytes, reply.Modules, data, c.note)
+			c.scripts, delta, _ = runner.Supervised(ctx, c.workers.launch(), c.resources, base, reply.SourceBytes, reply.Modules, data, c.note)
 			if err := ctx.Err(); err != nil {
 				return frame{}, m, err
 			}
@@ -785,28 +787,29 @@ func (c *child) resource(ctx context.Context, req rendererpipe.Message, kind cli
 		res.Width, res.Height = doc.Size.X, doc.Size.Y
 		return res, nil
 	}
+	images := c.workers.decoder()
 	var img image.Image
 	switch {
 	case kind == client.Video:
 		c.videoCalls++
-		img, err = media.Preview(ctx, doc.Body)
+		img, err = media.Preview(ctx, c.workers.launch(), doc.Body)
 		if err != nil {
 			return empty, nil
 		}
 		limit = min(c.pixels, 640*360)
 	case kind == client.Image && doc.MediaType == "image/gif":
 		return res, doc.Body // Decode the first frame in the restricted renderer.
-	case kind == client.Image && content.Raster(doc.MediaType) && content.NativeImages != nil:
-		img = doc.DecodeNative(ctx, limit, c.width)
+	case kind == client.Image && content.Raster(doc.MediaType) && images != nil:
+		img = doc.DecodeWith(ctx, images, limit, c.width)
 		if img == nil {
 			return res, doc.Body // The renderer can still decode the original bytes.
 		}
 	case kind == client.Image && !content.Raster(doc.MediaType) && doc.MediaType != "image/svg+xml":
 		// The fixed Accept header does not guarantee a working decoder.
-		if content.NativeImages == nil {
+		if images == nil {
 			return empty, nil
 		}
-		img = doc.DecodeNative(ctx, limit, c.width)
+		img = doc.DecodeWith(ctx, images, limit, c.width)
 		if img == nil {
 			empty.DecodeFailed = true
 			return empty, nil

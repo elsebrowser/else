@@ -134,6 +134,8 @@ final class Browser: NSObject, NSWindowDelegate {
         self.tiled = tiled
         self.engine = engine
         super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(supervisorExited(_:)),
+                                               name: .supervisorExited, object: nil)
         logConsole()
         window.isReleasedWhenClosed = false
         window.isRestorable = false

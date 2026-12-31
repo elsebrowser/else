@@ -1,12 +1,9 @@
 import Foundation
 
-// One private connection per tab. The service chooses the executable and
-// creates both pipes. The optional worker channel carries only launch requests and replies.
+// One app connection. Each start returns a private command, event and control stream.
 @objc(ElseEngineLauncher) public protocol EngineLauncher {
-    func start(workers: FileHandle?, reply: @escaping (Int32, FileHandle?, FileHandle?, String?) -> Void)
-    func interrupt()
-    func terminate(reply: @escaping () -> Void)
-    func waitForExit(reply: @escaping () -> Void)
+    func start(workers: FileHandle?, reply: @escaping (Int32, FileHandle?, FileHandle?, FileHandle?, String?) -> Void)
+    func waitForExit(_ pid: Int32, reply: @escaping () -> Void)
     #if SMOKE_TEST
     func checkIsolation(_ downloads: String, storage: String, reply: @escaping (Bool) -> Void)
     #endif

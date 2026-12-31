@@ -24,6 +24,12 @@ final class ProcessEngine: Engine, @unchecked Sendable {
     private var cookieRevision: Int?
     private let lock = NSLock()
     private var active: (any EngineProcess)?
+    // Keep the last identity across a pipe failure until the shared exit
+    // notice arrives. Explicit unloads and new connections supersede it.
+    private var supervisorPID: Int32?
+    func lostSupervisor(_ pid: Int32) -> Bool {
+        lock.withLock { supervisorPID == pid }
+    }
     private var lastStartup: RendererStartup?
     private var nextID: Int64 = 0
     private var stoppedThrough: Int64 = 0
@@ -72,7 +78,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
     func stopLoading() {
         lock.withLock {
             stoppedThrough = nextID
-            if active?.isRunning == true { active?.interrupt() }
+            if active?.isRunning == true { active?.interrupt(through: nextID) }
         }
     }
 
@@ -137,7 +143,10 @@ final class ProcessEngine: Engine, @unchecked Sendable {
 
     private func attach(_ child: any EngineProcess, input: FileHandle, output: FileHandle) {
         _ = fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1)
-        lock.withLock { lastStartup = nil }
+        lock.withLock {
+            lastStartup = nil
+            supervisorPID = child.processIdentifier
+        }
         session += 1
         cookieRevision = nil
         process = child
@@ -165,7 +174,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
             self.lock.withLock {
                 // A full pipe can block the writer queue. Interrupt the
                 // matching network request directly to release backpressure.
-                if self.submitting == id, self.active?.isRunning == true { self.active?.interrupt() }
+                if self.submitting == id, self.active?.isRunning == true { self.active?.interrupt(through: id) }
                 self.writer.async { self.cancel(id) }
             }
         }
@@ -217,13 +226,20 @@ final class ProcessEngine: Engine, @unchecked Sendable {
                 }
                 if let preparationError { throw preparationError }
                 if process == nil { try start() }
-                try lock.withLock {
+                let stopped = try lock.withLock {
                     guard job.id > closingThrough else { throw EngineDisconnected() }
                     active = process
+                    return job.id <= stoppedThrough
+                }
+                // Stop can arrive before the first tab channel is attached.
+                if stopped && (job.request.type == "layout" || job.request.submission != nil) {
+                    waiting.removeFirst().continuation.resume(throwing: CancellationError())
+                    continue
                 }
                 guard let stream else { throw EngineDisconnected() }
                 sent[job.wireID] = waiting.removeFirst()
                 var command = job.request
+                command.operationID = job.id
                 if var tile = command.tile {
                     tile.requestID = job.id
                     if let priority = job.queuedPriority { tile.priority = priority }
@@ -420,6 +436,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
         // Detach immediately. Keep teardown ordered before a subsequent
         // reload, even when start or a pipe write is still in progress.
         lock.withLock {
+            supervisorPID = nil
             closingThrough = nextID
             stoppedThrough = nextID
             if let connection = active as? EngineConnection {

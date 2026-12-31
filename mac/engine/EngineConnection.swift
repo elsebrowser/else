@@ -24,12 +24,13 @@ struct EngineDisconnected: LocalizedError {
 protocol EngineProcess: AnyObject, Sendable {
     var processIdentifier: Int32 { get }
     var isRunning: Bool { get }
-    func interrupt()
+    func interrupt(through id: Int64)
     func terminate()
     func close()
 }
 
 extension Process: EngineProcess {
+    func interrupt(through id: Int64) { interrupt() }
     func close() {
         if isRunning { terminate() }
         waitUntilExit()
@@ -60,8 +61,67 @@ private final class LaunchReply<Value: Sendable>: @unchecked Sendable {
     }
 }
 
+extension Notification.Name {
+    static let supervisorExited = Notification.Name("ElseSupervisorExited")
+}
+
+// All windows use the same verified XPC connection. Only opens and lifetime
+// notifications cross it. A stale invalidation cannot retire a replacement.
+private final class SupervisorConnection: @unchecked Sendable {
+    static let shared = SupervisorConnection()
+    private let lock = NSLock()
+    private var current: NSXPCConnection?
+    // An old launch reply may arrive while a replacement is already live.
+    private var watching: Set<Int32> = []
+
+    private func ended(_ pid: Int32) {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .supervisorExited, object: pid)
+        }
+    }
+
+    func acquire() throws -> NSXPCConnection {
+        try lock.withLock {
+            if let current { return current }
+            let connection = NSXPCConnection(serviceName: "com.elsebrowser.Else.EngineService")
+            guard PeerSigning.configure(connection, expecting: PeerSigning.engine) else {
+                throw EngineDisconnected(signingFailure: true)
+            }
+            connection.remoteObjectInterface = NSXPCInterface(with: EngineLauncher.self)
+            connection.invalidationHandler = { [weak connection] in
+                self.lock.withLock {
+                    if self.current === connection {
+                        for pid in self.watching { self.ended(pid) }
+                        self.current = nil
+                        self.watching.removeAll()
+                    }
+                }
+            }
+            connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
+            current = connection
+            connection.resume()
+            return connection
+        }
+    }
+
+    func watch(_ connection: NSXPCConnection, pid: Int32) {
+        lock.withLock {
+            guard current === connection, watching.insert(pid).inserted else { return }
+            let proxy = connection.remoteObjectProxyWithErrorHandler { _ in } as! EngineLauncher
+            proxy.waitForExit(pid) { [weak connection] in
+                self.lock.withLock {
+                    if self.current === connection, self.watching.remove(pid) != nil {
+                        self.ended(pid)
+                    }
+                }
+            }
+        }
+    }
+}
+
 final class EngineConnection: EngineProcess, @unchecked Sendable {
-    private let connection = NSXPCConnection(serviceName: "com.elsebrowser.Else.EngineService")
+    private let connection: NSXPCConnection
+    private var control: FileHandle?
     private let launcher = NSXPCConnection(serviceName: "com.elsebrowser.Else.WorkerService")
     private let lock = NSLock()
     private var stopped = false
@@ -70,16 +130,12 @@ final class EngineConnection: EngineProcess, @unchecked Sendable {
     var isRunning: Bool { lock.withLock { !stopped } }
 
     init() throws {
-        guard PeerSigning.configure(launcher, expecting: PeerSigning.workers),
-              PeerSigning.configure(connection, expecting: PeerSigning.engine) else {
+        connection = try SupervisorConnection.shared.acquire()
+        guard PeerSigning.configure(launcher, expecting: PeerSigning.workers) else {
             throw EngineDisconnected(signingFailure: true)
         }
         launcher.remoteObjectInterface = NSXPCInterface(with: WorkerLauncher.self)
         launcher.resume()
-        connection.remoteObjectInterface = NSXPCInterface(with: EngineLauncher.self)
-        connection.interruptionHandler = { [weak self] in self?.disconnected() }
-        connection.invalidationHandler = { [weak self] in self?.disconnected() }
-        connection.resume()
     }
 
     private func disconnected() {
@@ -90,7 +146,7 @@ final class EngineConnection: EngineProcess, @unchecked Sendable {
     // large binary transfers continue directly over the existing pipes.
     func start() throws -> (FileHandle, FileHandle) {
         let deadline = DispatchTime.now() + .seconds(10)
-        let started = LaunchReply<(Int32, FileHandle, FileHandle)>()
+        let started = LaunchReply<(Int32, FileHandle, FileHandle, FileHandle)>()
         defer { if processIdentifier == 0 { close() } }
         let proxy = connection.remoteObjectProxyWithErrorHandler { error in
             started.fail(error)
@@ -108,41 +164,48 @@ final class EngineConnection: EngineProcess, @unchecked Sendable {
         defer { try? channel.close() }
         let lifetime = launcher.remoteObjectProxyWithErrorHandler { _ in } as! WorkerLauncher
         lifetime.waitForClose {}
-        proxy.start(workers: channel) { id, input, output, failure in
+        proxy.start(workers: channel) { id, input, output, control, failure in
             #if SMOKE_TEST
             if let failure { FileHandle.standardError.write(Data("Go launch failed: \(failure)\n".utf8)) }
             else { FileHandle.standardError.write(Data("Go helper started (pid \(id))\n".utf8)) }
             #endif
-            guard id > 0, let input, let output else { return started.finish(nil) }
-            started.finish((id, input, output))
+            guard id > 0, let input, let output, let control else { return started.finish(nil) }
+            started.finish((id, input, output, control))
         }
-        let (id, input, output) = try started.wait(until: deadline)
+        let (id, input, output, control) = try started.wait(until: deadline)
         processIdentifier = id
-        remote.waitForExit { [weak self] in self?.disconnected() }
+        self.control = control
+        _ = fcntl(control.fileDescriptor, F_SETNOSIGPIPE, 1)
+        control.readabilityHandler = { [weak self] handle in
+            handle.readabilityHandler = nil
+            self?.disconnected()
+        }
+        SupervisorConnection.shared.watch(connection, pid: id)
         return (input, output)
     }
 
-    private var remote: EngineLauncher {
-        connection.remoteObjectProxyWithErrorHandler { [weak self] _ in self?.disconnected() } as! EngineLauncher
+    func interrupt(through id: Int64) {
+        lock.withLock {
+            guard !stopped, let control else { return }
+            var value = id.bigEndian
+            if send(control.fileDescriptor, &value, 8, MSG_DONTWAIT) != 8 {
+                shutdown(control.fileDescriptor, SHUT_RDWR)
+            }
+        }
     }
 
-    func interrupt() { remote.interrupt() }
-
-    func terminate() {
-        disconnected()
-        remote.terminate {}
-    }
+    func terminate() { close() }
 
     func close() {
-        // Invalidation also terminates the supervisor in EngineService.
-        guard lock.withLock({
-            if invalidated { return false }
+        lock.withLock {
+            guard !invalidated else { return }
             invalidated = true
             stopped = true
-            return true
-        }) else { return }
-        launcher.invalidate()
-        connection.invalidate()
+            control?.readabilityHandler = nil
+            try? control?.close()
+            control = nil
+            launcher.invalidate()
+        }
     }
 
     #if SMOKE_TEST

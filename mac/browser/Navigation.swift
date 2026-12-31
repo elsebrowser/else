@@ -7,6 +7,7 @@ final class NavigationState {
     fileprivate var format: String?
     fileprivate(set) var readerAI = false
     fileprivate var displayedReaderAI = false
+    fileprivate var recovering = false
     fileprivate var pendingForm: Submission?
     fileprivate var userActivated = false
     fileprivate var sessionTab = SessionTab()
@@ -49,6 +50,20 @@ extension Browser {
         address.stringValue = tab.address ?? ""
         window.title = tab.address ?? "New Tab"
         owner?.updateTabLists()
+    }
+
+    @objc func supervisorExited(_ notification: Notification) {
+        guard let pid = notification.object as? Int32, let engine = engine as? ProcessEngine,
+              engine.lostSupervisor(pid), deferredTab == nil, !isPrivate,
+              !navigation.recovering, !requiresFormContext, !formNavigation,
+              sessionTab.address != nil else { return }
+        // Only restore a committed URL and position. Never resume an upload,
+        // pending destination or download approval. Bound repeated crashes.
+        let saved = sessionTab
+        navigation.recovering = true
+        unload()
+        prepareSessionTab(saved)
+        activateSessionTab()
     }
 
     func deferReload() {
@@ -115,6 +130,7 @@ extension Browser {
     }
 
     func commitSession(_ view: PageView, for request: Request) {
+        navigation.recovering = false
         if request.initial {
             navigation.sessionTab = !navigation.formNavigation && SessionTab.eligible(displayedURL)
                 ? SessionTab(address: displayedURL) : SessionTab()

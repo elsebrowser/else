@@ -415,3 +415,9 @@ func (c *Client) Comparison(command, action string, chunk []byte, fresh bool) ([
 		return nil, errors.New("unknown snapshot command")
 	}
 }
+
+// CloseIdleConnections releases both connection pools when a tab ends.
+func (c *Client) CloseIdleConnections() {
+	c.http.CloseIdleConnections()
+	c.external().CloseIdleConnections()
+}

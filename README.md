@@ -78,7 +78,7 @@ Run `make ci` for the Go and JavaScript unit tests. The [test guide](test/README
 
 Else deliberately leaves out WebGL and WebGPU. This limits how websites can use graphics hardware to fingerprint your device and keeps web pages from running their own shaders on your GPU. Some games, maps and 3D applications may not work as a result.
 
-In the signed macOS app, the document renderer and JavaScript engine run in separate sandboxed processes. Neither has direct network access or general access to your files. Each tab has its own supervisor that checks network requests against the page’s permissions. A separate sandboxed process decodes media.
+In the signed macOS app, the document renderer and JavaScript engine run in separate sandboxed processes. Neither has direct network access or general access to your files. One Go supervisor checks network requests for all tabs against each page’s permissions. A separate sandboxed process decodes media.
 
 Remote pages require HTTPS with TLS 1.3 or later. Else never retries a failed HTTPS request over HTTP. For local development, Else accepts explicit HTTP URLs on `localhost` and loopback IP addresses.
 

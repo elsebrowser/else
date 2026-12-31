@@ -1,23 +1,21 @@
 # Else Browser architecture
 
 The macOS app uses a native Swift interface and a browser engine written in Go.
-Each tab has a supervisor that manages navigation, network requests and page
-processes. Each document has a renderer. A document that runs JavaScript also
+One Go supervisor manages navigation, network requests and page processes for all tabs. Each document has a renderer. A document that runs JavaScript also
 has a script worker.
 
 When a tab navigates to a new document, the supervisor retains the tab’s
 session. The new document gets its own renderer and script state.
 
-![The app connects to EngineService and WorkerService. Each tab supervisor exchanges page data with its workers over pipes.](images/else-sandbox.svg)
+![The app connects to EngineService and WorkerService. The shared supervisor exchanges page data with each tab’s workers over private pipes.](images/else-sandbox.svg)
 
 ## Opening a tab
 
 The app connects to two macOS services using XPC. Both ends of each connection
 [verify the other process’s signing identity](../mac/shared/PeerSigning.swift).
-Tabs have separate connections, although several connections can share a
-service process.
+All windows share one EngineService connection. Each tab has its own WorkerService connection.
 
-- [EngineService](../mac/engine-service/main.swift) starts the tab’s Go supervisor, `else-engine`. The supervisor inherits the service’s network access.
+- [EngineService](../mac/engine-service/Launcher.swift) starts `else-engine` once for the app. The supervisor inherits the service’s network access. Each tab has separate command and event pipes and a control socket for cancellation and closure.
 - [WorkerService](../mac/worker-service/Workers.swift) starts renderers, script workers and media helpers. It creates a socket pair for the tab. The app passes one end through EngineService to the supervisor.
 
 The supervisor uses the socket to request workers. WorkerService returns pipe
@@ -59,13 +57,15 @@ workers on that connection.
 
 If a script worker stops, the renderer can continue displaying the last
 usable document. If the renderer stops, the tab can no longer paint new
-tiles for that document. Other tabs retain their own supervisors and workers.
+tiles for that document. Other tabs retain their own workers.
+
+A supervisor exit disconnects all tabs. The app reconnects eligible regular tabs to one replacement supervisor using their last committed address and scroll position. It does not replay form submissions, private pages or download approvals. In-memory navigation history and layout caches belong to the old process.
 
 The [supervisor](../internal/supervisor/service/session.go) reads renderer
 standard error separately from page traffic. It keeps the first 8 KiB of the
 latest nonempty diagnostic and the time the stream closed. The app can
 request this information for a [local bug report](../mac/engine/ProcessEngine.swift).
-The in-memory record expires with the supervisor and may contain private
+The in-memory record expires with the tab and may contain private
 page data.
 
 The [worker launch tests](../mac/test/worker-launcher/main.swift) cover

@@ -57,7 +57,7 @@ func TestWarmImages(t *testing.T) {
 		if launches != 1 || !Ready() || !slices.Equal(formats, content.NativeImages.Formats()) || !slices.Contains(formats, "image/gif") {
 			t.Fatalf("launches %d, formats %v", launches, formats)
 		}
-		BindImages(nil)
+		BindImages(content.NativeImages, nil)
 		if !Ready() || launches != 1 {
 			t.Fatal("clear lost cached codec results")
 		}
@@ -101,7 +101,7 @@ func TestDirectImageDecode(t *testing.T) {
 		return worker.NewPipes(nopWriteCloser{&sent}, io.NopCloser(bytes.NewReader(make([]byte, 16))), io.NopCloser(bytes.NewReader(nil))), nil
 	}
 	defer Install()()
-	if !slices.Contains(SupervisedFormats(), "image/avif") || sent.Len() != 0 {
+	if !slices.Contains(SupervisedFormats(content.NativeImages), "image/avif") || sent.Len() != 0 {
 		t.Fatal("format selection touched the helper")
 	}
 	doc := &content.Document{MediaType: "image/avif", Body: []byte("invalid")}

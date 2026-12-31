@@ -50,12 +50,12 @@ func ExtractFrame(ctx context.Context, decoder string, movie []byte) (image.Imag
 }
 
 // Preview passes only bounded bytes to the independently sandboxed helper.
-func Preview(ctx context.Context, movie []byte) (image.Image, error) {
+func Preview(ctx context.Context, open worker.Launcher, movie []byte) (image.Image, error) {
 	if !validMovie(movie) {
 		return nil, ErrVideoFrame
 	}
-	if worker.Open != nil {
-		p, err := worker.Open(worker.Movie)
+	if open != nil {
+		p, err := open(worker.Movie)
 		if err != nil {
 			return nil, err
 		}

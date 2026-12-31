@@ -63,6 +63,7 @@ type Use struct {
 }
 
 type Request struct {
+	OperationID   int64        `json:"operationID,omitempty"`
 	UserActivated bool         `json:"userActivated,omitempty"`
 	History       *LibraryPage `json:"history,omitempty"`
 	RSS           *RSSPage     `json:"rss,omitempty"`

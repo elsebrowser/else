@@ -108,6 +108,7 @@ struct Request: Encodable, Equatable, Sendable {
     var requiresFormContext: Bool?
     var progress: Bool?
     var requestID: Int64?
+    var operationID: Int64?
     var tile: TileRequest?
     var node = 0
     var formatted = false

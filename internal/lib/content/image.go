@@ -78,7 +78,9 @@ func Fits(size image.Point, remaining int) bool {
 
 // NativeImages is installed once at startup by the engine, supervisor or its renderer proxy.
 // Decode takes the pixels left, and the width to shrink a large picture to.
-var NativeImages interface {
+var NativeImages ImageDecoder
+
+type ImageDecoder interface {
 	Formats() []string
 	Decode(ctx context.Context, doc *Document, pixels, width int) image.Image
 }
@@ -86,12 +88,16 @@ var NativeImages interface {
 // DecodeNative runs only after the caller has checked request policy. The
 // original page's budget never authorizes pixels in a later document.
 func (doc *Document) DecodeNative(ctx context.Context, pixels, width int) image.Image {
+	return doc.DecodeWith(ctx, NativeImages, pixels, width)
+}
+
+func (doc *Document) DecodeWith(ctx context.Context, decoder ImageDecoder, pixels, width int) image.Image {
 	if doc.Decoded != nil {
 		if img := doc.Decoded.Lookup(width); img != nil && Fits(Kept(img), pixels) {
 			return img
 		}
 	}
-	img := NativeImages.Decode(ctx, doc, pixels, width)
+	img := decoder.Decode(ctx, doc, pixels, width)
 	if doc.Decoded != nil && img != nil && ctx.Err() == nil && Fits(Kept(img), pixels) {
 		doc.Decoded.Store(width, img)
 	}

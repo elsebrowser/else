@@ -17,8 +17,10 @@ const (
 	JavaScriptModules Kind = 5
 )
 
+type Launcher func(Kind) (*Pipes, error)
+
 // Open is installed once at startup in the sandboxed supervisor only.
-var Open func(Kind) (*Pipes, error)
+var Open Launcher
 
 type Pipes struct {
 	In          io.WriteCloser

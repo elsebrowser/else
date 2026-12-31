@@ -29,7 +29,7 @@ func TestSupervisedInterruptedReply(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, delta, err := Supervised(ctx, nil, nil, 0, false, []byte("{}"), func(protocol.Note) {})
+		_, delta, err := Supervised(ctx, worker.Open, nil, nil, 0, false, []byte("{}"), func(protocol.Note) {})
 		if delta != nil {
 			t.Error("published interrupted delta")
 		}
@@ -95,7 +95,7 @@ func TestSupervisedTurns(t *testing.T) {
 				io.WriteString(reply, tc.reply)
 			}
 		}()
-		s, delta, err := Supervised(t.Context(), nil, nil, 0, false, []byte("{}"), func(protocol.Note) {})
+		s, delta, err := Supervised(t.Context(), worker.Open, nil, nil, 0, false, []byte("{}"), func(protocol.Note) {})
 		if err != nil || string(delta) != "[]" || lease.closed != 0 {
 			t.Fatalf("start: %q, %v, closed %d", delta, err, lease.closed)
 		}
@@ -129,7 +129,7 @@ func TestSupervisedNotes(t *testing.T) {
 			return worker.NewPipes(input, io.NopCloser(strings.NewReader("\"ready\"\n"+tc.wire)), &testLease{}), nil
 		}
 		got := ""
-		s, _, err := Supervised(t.Context(), nil, nil, 0, false, []byte("{}"), func(n protocol.Note) { got += n.String() + "|" })
+		s, _, err := Supervised(t.Context(), worker.Open, nil, nil, 0, false, []byte("{}"), func(n protocol.Note) { got += n.String() + "|" })
 		if got != tc.want {
 			t.Errorf("%.40q: %.200q, %v", tc.wire, got, err)
 		}

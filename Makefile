@@ -191,8 +191,8 @@ $(MAC_BUILD)/WorkerService: mac/shared/PeerSigning.swift mac/shared/WorkerLaunch
 	xcrun swiftc $(NATIVE_TARGET) -swift-version 6 -O $(SERVICE_FLAGS) -import-objc-header mac/worker-service/Workers.h $(filter %.swift %.o,$^) -o $@
 
 $(MAC_BUILD)/EngineService: mac/shared/PeerSigning.swift mac/shared/EngineLauncher.swift \
-		mac/engine-service/main.swift Makefile $(MAC_BUILD)/toolchain
-	xcrun swiftc $(NATIVE_TARGET) -swift-version 6 $(SERVICE_FLAGS) $(filter %.swift,$^) -o $@
+		mac/engine-service/main.swift mac/engine-service/Launcher.swift mac/worker-service/Workers.h $(MAC_BUILD)/Workers.o Makefile
+	xcrun swiftc $(NATIVE_TARGET) -swift-version 6 $(SERVICE_FLAGS) -import-objc-header mac/worker-service/Workers.h $(filter %.swift %.o,$^) -o $@
 
 $(MAC_BUILD)/else-media: $(MEDIA_SOURCES) mac/media $(filter %.swift %.plist,$(MEDIA_FLAGS)) Makefile $(MAC_BUILD)/toolchain
 	xcrun swiftc $(NATIVE_TARGET) -O -swift-version 6 $(MEDIA_SOURCES) $(MEDIA_FLAGS) -o $@
@@ -495,7 +495,7 @@ test-supervised:
 .PHONY: check-supervised
 check-supervised: export ELSE_SUPERVISED := $(CURDIR)/bin/test/supervised/Else.app
 check-supervised: SHELL := /bin/bash
-check-supervised: bin/test/mac/check-sandbox-session test-movie-scratch test-worker-launcher
+check-supervised: bin/test/mac/check-sandbox-session test-movie-scratch test-worker-launcher test-shared-supervisor
 	@bin/test/mac/check-sandbox-session
 	@# Build quietly: errors still print, and pipefail keeps a failed build fatal.
 	@set -o pipefail; $(MAKE) -s mac-supervised bin/test/mac/video-fixture 2>&1 | { grep -v ': replacing existing signature$$' || true; }
@@ -510,6 +510,19 @@ check-supervised: bin/test/mac/check-sandbox-session test-movie-scratch test-wor
 	go test ./cmd/else-engine -run '^$$' -bench '^Benchmark(Document|TilePool)$$' -benchtime=10x -count=3 -timeout=3m || result=$$?; \
 	if [ "$${result:-0}" -ne 0 ]; then echo "FAIL supervised checks"; exit $$result; fi; \
 	echo "PASS supervised App Sandbox, XPC, renderer and media checks"
+
+# Exercise the shared EngineService launch path with an unsigned Go child.
+.PHONY: test-shared-supervisor
+SUPERVISOR_TEST := bin/test/mac/SupervisorTest.app/Contents
+$(SUPERVISOR_TEST)/MacOS/EngineService: mac/shared/EngineLauncher.swift mac/engine-service/Launcher.swift \
+		mac/test/shared-supervisor/main.swift mac/worker-service/Workers.h $(MAC_BUILD)/Workers.o Makefile
+	mkdir -p $(@D)
+	xcrun swiftc $(NATIVE_TARGET) -swift-version 6 -import-objc-header mac/worker-service/Workers.h \
+		$(filter %.swift %.o,$^) -o $@
+
+test-shared-supervisor: $(SUPERVISOR_TEST)/MacOS/EngineService
+	go build -o "$(SUPERVISOR_TEST)/Helpers/else-engine" ./cmd/else-supervisor
+	"$<"
 
 # Exercise the real launcher and pipe transfer without signing or installing an app.
 .PHONY: test-worker-launcher

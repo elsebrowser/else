@@ -23,7 +23,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "EngineService",
-            dependencies: ["ElseShared"],
+            dependencies: ["ElseShared", "WorkerIPC"],
             path: "engine-service",
             exclude: ["Info.plist", "Service.entitlements"]
         ),

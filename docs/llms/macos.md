@@ -21,7 +21,7 @@ On recognised Google and DuckDuckGo searches, the local **MD** view shows organi
 The app requires macOS 26.0 (Tahoe) or later. Build with Go 1.27.5 or later, Make and a Swift 6 toolchain with the macOS SDK. Export [`MAC_IDENTITY`](macos.md#app-sandbox) for targets that sign the app.
 
 - `make compile-mac` compiles the app, services and helpers in `tmp/Else.app.build/` without a signing identity. It leaves the app bundle untouched.
-- `make mac` runs `compile-mac`, assembles `bin/Else.app`, then signs and verifies it. The default app uses a supervisor per tab and a restricted renderer per document.
+- `make mac` runs `compile-mac`, assembles `bin/Else.app`, then signs and verifies it. The default app uses one supervisor for all tabs and a restricted renderer per document.
 - `make run` (also `make run-mac`) compiles, quits the running copy of the target app, then installs, verifies and opens the new build. If the app takes more than five seconds to quit, the build forces it to close. You can run it directly from a fresh checkout or after `make compile-mac`.
 - `make open-mac` opens the existing build without rebuilding or signing it.
 - `make test-mac` runs the signed supervised suite, native site comparisons and hidden AppKit window checks.
@@ -156,7 +156,7 @@ Go streams the original navigation response over the engine pipe, so redirects, 
 
 ### App Sandbox
 
-`make mac`, `make run-mac` and `make package-mac` enable App Sandbox by default. The Swift app owns Downloads and browser storage. A bundled Swift XPC service has a separate container and outbound network access. It starts one Go supervisor per tab and returns the two pipe ends to the app. The supervisor inherits the service sandbox, which has no Downloads entitlement or shared app container. It retains access to the service container and system files allowed by macOS. If the service fails, the app cannot launch Go directly.
+`make mac`, `make run-mac` and `make package-mac` enable App Sandbox by default. The Swift app owns Downloads and browser storage. A bundled Swift XPC service has a separate container and outbound network access. It starts one Go supervisor for the app and returns separate command, event and control endpoints for each tab. The supervisor inherits the service sandbox, which has no Downloads entitlement or shared app container. It retains access to the service container and system files allowed by macOS. If the service fails, the app cannot launch Go directly.
 
 Signing targets require an explicit `MAC_IDENTITY`. Run `security find-identity -v -p codesigning` and export the SHA-1 hash of your Apple Development identity in the build shell or its profile with `export MAC_IDENTITY="<40-digit hex hash>"`. Run `make run` to rebuild and launch. Use `make open-mac` to relaunch an existing build without a signing identity.
 

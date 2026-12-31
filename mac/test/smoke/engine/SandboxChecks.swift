@@ -38,7 +38,7 @@ extension Smoke {
         a.openAddress(address)
         b.openAddress(address)
         let first = try await ready(a), second = try await ready(b)
-        guard let pid = left.processID, let survivor = right.processID, pid != survivor,
+        guard let pid = left.processID, let survivor = right.processID, pid == survivor,
               first.find("original"), second.find("original") else { fatalError("Missing independent tabs") }
         try await clickBanner(first, "Accept", "button closed")
         precondition(second.find("original") && !second.find("button closed"))

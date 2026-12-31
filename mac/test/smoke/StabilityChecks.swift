@@ -106,7 +106,7 @@ extension Smoke {
             }
             let open = [persistent] + tabs
             let pids = open.compactMap { $0.engine.processID }
-            precondition(Set(pids).count == open.count)
+            precondition(pids.count == open.count && Set(pids).count == 1)
             for (index, tab) in open.enumerated() {
                 let width = 500 + (cycle + index) % 5 * 100
                 tab.window.setContentSize(NSSize(width: width, height: 300))
@@ -124,8 +124,8 @@ extension Smoke {
                 precondition(tab.displayedURL == "else:welcome" && tab.window.isVisible == visible)
             }
             // App Sandbox can deny sampling another process, even a live supervisor.
-            let samples = pids.compactMap { ProcessSample.read($0)?.resident }
-            if samples.count == pids.count {
+            let samples = Set(pids).compactMap { ProcessSample.read($0)?.resident }
+            if samples.count == 1 {
                 peakHelpers = max(peakHelpers, samples.reduce(0, +))
             }
             let restarted = tabs[0].engine as! ProcessEngine

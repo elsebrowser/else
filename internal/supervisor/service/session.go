@@ -42,6 +42,8 @@ func (t *tab) collectFailure(r io.ReadCloser) {
 }
 
 type tab struct {
+	workers                       *dependencies
+	control                       *Tab
 	downloadOffer                 *client.DownloadOffer
 	failure                       atomic.Pointer[rendererFailure]
 	command                       func() (*exec.Cmd, error)
@@ -196,7 +198,7 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	if t.current != nil && t.current.scripts != nil {
 		t.layouts.trim(maxSavedLayouts-1, layoutBudget)
 	}
-	media.BindImages(doc.URL)
+	media.BindImages(t.workers.decoder(), doc.URL)
 	c, err := t.takeRenderer(ctx)
 	// Report only the launch chosen for this document. Failed speculative
 	// attempts that recovered must not look like a failed navigation.
@@ -543,7 +545,7 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		h.Bytes = len(data)
 		return frame{h, data}, err
 	case "clearData":
-		media.BindImages(nil)
+		media.BindImages(t.workers.decoder(), nil)
 		t.clearSnapshots()
 		t.client.SetCache(false, false)
 		client.ClearFontCache(os.Getenv("ELSE_FONT_CACHE"))
@@ -568,11 +570,11 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		}
 		payload = t.client.SessionCookieInfo()
 	case "media":
-		report := media.Report()
+		report := media.DecoderReport(t.workers.decoder())
 		if c := t.current; c != nil {
 			report += fmt.Sprintf("\nVideo previews · this page\n%d loaded from %d eligible videos\n%d decoder calls, %d failed", c.videoLoaded, c.videoTargets, c.videoCalls, c.videoCalls-c.videoDecoded)
 		}
-		payload = ipc.SourceView{Text: report, MediaReady: media.Ready(), Spans: []ipc.SourceSpan{}}
+		payload = ipc.SourceView{Text: report, MediaReady: media.DecoderReady(t.workers.decoder()), Spans: []ipc.SourceSpan{}}
 	case "defaultDenyRules":
 		payload = policy.AdditionalRules()
 	case "network":
@@ -657,14 +659,24 @@ func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 // Serve keeps navigation and document updates serial. Only negotiated tiles
 // for the current layout may share the private renderer pipe.
 func Serve(lifetime context.Context, in io.Reader, out io.Writer, command func() (*exec.Cmd, error)) error {
-	t := &tab{command: command, client: client.New()}
+	return (&tab{command: command}).serve(lifetime, in, out)
+}
+
+func (t *tab) serve(lifetime context.Context, in io.Reader, out io.Writer) error {
+	t.client = client.New()
+	defer t.client.CloseIdleConnections()
 	t.client.ImageAccept = media.ImageAccept()
 	t.session = session.NewRemote(t.client, t.prepare)
 	defer t.retire()
 	defer t.layouts.clear()
 	// Start the sandbox handshake and the shared network rule index before
 	// the first navigation. The request still decides whether to apply it.
-	t.warmRenderers(lifetime, initialRenderers)
+	if t.control == nil {
+		t.warmRenderers(lifetime, initialRenderers)
+	} else {
+		// Warm only the first document. Do not keep a spare per open tab.
+		t.warmRenderers(lifetime, 1)
+	}
 	go policy.WarmNetworkRules()
 	defer t.discardLaunches()
 	reader, writer := ipc.NewReader(in), ipc.NewWriter(out)
@@ -762,9 +774,17 @@ func Serve(lifetime context.Context, in io.Reader, out io.Writer, command func()
 			} else if r.Native && r.Cookies {
 				before = t.client.SyncCookies(r.StoredCookies)
 			}
-			parent, stop := signal.NotifyContext(lifetime, os.Interrupt)
+			var parent context.Context
+			var stop context.CancelFunc
+			if t.control == nil {
+				parent, stop = signal.NotifyContext(lifetime, os.Interrupt)
+			} else {
+				parent, stop = t.control.begin(lifetime, r.OperationID)
+			}
 			ctx, cancel := context.WithTimeout(parent, client.NavigationTimeout(r.Submission))
-			f, err = t.handle(ctx, r, writer)
+			if err = ctx.Err(); err == nil {
+				f, err = t.handle(ctx, r, writer)
+			}
 			r.Submission.CloseUpload()
 			cancel()
 			stop()
@@ -803,7 +823,7 @@ func Serve(lifetime context.Context, in io.Reader, out io.Writer, command func()
 		}
 		// Refill only after publishing a new document, never on a tile,
 		// history restore or resize. Trim leaves the pool empty until then.
-		if (f.h.Type == "layout" || f.h.Type == "rgba") && t.current != nil && t.current.serial == 1 {
+		if t.control == nil && (f.h.Type == "layout" || f.h.Type == "rgba") && t.current != nil && t.current.serial == 1 {
 			t.warmRenderers(lifetime, 1)
 		}
 	}

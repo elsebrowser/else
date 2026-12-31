@@ -65,31 +65,38 @@ func TestMediaWorker(t *testing.T) {
 }
 
 func TestImageWorkerOrigins(t *testing.T) {
-	previous := content.NativeImages
-	defer func() { content.NativeImages = previous }()
 	path := filepath.Join(t.TempDir(), "image-worker")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	m := newMediaWorker(path)
-	content.NativeImages = m
 	defer m.stop()
+	sibling := newMediaWorker(path)
+	defer sibling.stop()
 	one, _ := url.Parse("https://one.example/path?q=secret")
 	again, _ := url.Parse("https://one.example:443/other")
 	two, _ := url.Parse("https://two.example/")
+	BindImages(sibling, one)
+	if err := sibling.start(); err != nil {
+		t.Fatal(err)
+	}
+	other := sibling.cmd
 	for _, visit := range [][3]*url.URL{{one, again, two}, {two, two, one}, {one, again, nil}} {
-		BindImages(visit[0])
+		BindImages(m, visit[0])
 		if err := m.start(); err != nil {
 			t.Fatal(err)
 		}
 		active := m.cmd
-		BindImages(visit[1])
+		BindImages(m, visit[1])
 		if m.cmd != active || m.origin.Path != "" || m.origin.RawQuery != "" {
 			t.Fatal("unexpected same-origin rotation or URL retention")
 		}
-		BindImages(visit[2])
+		BindImages(m, visit[2])
 		if m.cmd != nil || active.ProcessState == nil {
 			t.Fatal("decoder survived origin change or clear")
+		}
+		if sibling.cmd != other || sibling.origin.Host != one.Host {
+			t.Fatal("sibling decoder changed")
 		}
 	}
 }

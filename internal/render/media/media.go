@@ -44,8 +44,8 @@ var imageFormats = []imageFormat{
 // SupervisedFormats lists candidates for source selection. The renderer
 // handles GIF itself. Only an actual decode tells us if ImageIO can read
 // a particular image, so leave the test images to explicit diagnostics.
-func SupervisedFormats() []string {
-	if content.NativeImages == nil {
+func SupervisedFormats(images content.ImageDecoder) []string {
+	if images == nil {
 		return []string{"image/gif"}
 	}
 	var types []string
@@ -71,6 +71,7 @@ func ImageAccept() string {
 var probes embed.FS
 
 type mediaWorker struct {
+	open        worker.Launcher
 	origin      *url.URL
 	path        string
 	once        sync.Once
@@ -87,7 +88,7 @@ type mediaWorker struct {
 }
 
 func newMediaWorker(path string) *mediaWorker {
-	return &mediaWorker{path: path, ready: make(chan struct{}, 1)}
+	return &mediaWorker{open: worker.Open, path: path, ready: make(chan struct{}, 1)}
 }
 
 // WarmImages overlaps the tab's first codec checks with HTML parsing. These
@@ -184,8 +185,10 @@ func probeStatus(img image.Image, failure string) string {
 	return probeReady
 }
 
-func Ready() bool {
-	m, ok := content.NativeImages.(*mediaWorker)
+func Ready() bool { return DecoderReady(content.NativeImages) }
+
+func DecoderReady(images content.ImageDecoder) bool {
+	m, ok := images.(*mediaWorker)
 	if !ok {
 		return false
 	}
@@ -193,8 +196,10 @@ func Ready() bool {
 	return m.readyCount == len(imageFormats)
 }
 
-func Report() string {
-	m, ok := content.NativeImages.(*mediaWorker)
+func Report() string { return DecoderReport(content.NativeImages) }
+
+func DecoderReport(images content.ImageDecoder) string {
+	m, ok := images.(*mediaWorker)
 	if !ok {
 		return "Native media helper unavailable. Check that this build includes else-media beside the engine."
 	}
@@ -243,9 +248,14 @@ func (m *mediaWorker) Decode(ctx context.Context, doc *content.Document, pixels,
 	return m.request(ctx, id, doc.Body, pixels, width)
 }
 
+func NewDecoder(open worker.Launcher) (content.ImageDecoder, func()) {
+	m := &mediaWorker{open: open, ready: make(chan struct{}, 1)}
+	return m, m.shutdown
+}
+
 func (m *mediaWorker) start() error {
-	if worker.Open != nil {
-		p, err := worker.Open(worker.Images)
+	if m.open != nil {
+		p, err := m.open(worker.Images)
 		if err != nil {
 			return err
 		}
@@ -287,8 +297,8 @@ func (m *mediaWorker) stop() {
 // BindImages runs on the serial supervisor before a document can request
 // decodes, including a restored document or a failed provisional load.
 // Keep codec probe results, but release the old worker and its pipe handles.
-func BindImages(origin *url.URL) {
-	m, ok := content.NativeImages.(*mediaWorker)
+func BindImages(images content.ImageDecoder, origin *url.URL) {
+	m, ok := images.(*mediaWorker)
 	if !ok {
 		return
 	}

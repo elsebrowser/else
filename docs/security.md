@@ -7,7 +7,7 @@ process and sandbox configurations.
 Else treats web content and worker replies as untrusted input. The
 [process architecture](architecture.md) separates page rendering and
 script execution from network access, file selection and process creation.
-The tab supervisor enforces network policy. The native app handles access
+The shared supervisor enforces network policy. The native app handles access
 to user files. WorkerService controls which processes a tab can start.
 
 ## Process privileges
@@ -15,8 +15,8 @@ to user files. WorkerService controls which processes a tab can start.
 | Process | Restrictions and responsibilities |
 | --- | --- |
 | [Else.app](../mac/app/App.entitlements) | Runs in App Sandbox without an outbound network entitlement. Handles browser storage, user-selected files and Downloads. |
-| [EngineService](../mac/engine-service/Service.entitlements) | Runs in a separate App Sandbox with outbound network access. Starts a supervisor for each tab. |
-| `else-engine` | Inherits EngineService’s sandbox. Handles requests, redirects, cookies and resource limits for one tab. |
+| [EngineService](../mac/engine-service/Service.entitlements) | Runs in a separate App Sandbox with outbound network access. Starts one supervisor for the app. |
+| `else-engine` | Inherits EngineService’s sandbox. Handles requests, redirects, cookies and resource limits separately for each tab. Tab sessions share an address space. |
 | [WorkerService](../mac/worker-service/Workers.swift) | Runs outside App Sandbox. Starts bundled workers, transfers pipe descriptors and manages worker lifetimes. |
 | [`else-renderer`](../internal/supervisor/service/renderer.sb) | Parses and paints a document under a profile that denies access by default. |
 | [`else-js`](../internal/script/launch/worker.sb) | Runs page scripts under a separate profile. Sends requests for resources to the supervisor. |
@@ -32,7 +32,7 @@ network access.
 ## Worker launch and communication
 
 The app and both XPC services [verify peer signing identities](../mac/shared/PeerSigning.swift).
-Each tab has its own launch connection. A request consists of one byte
+Each tab has its own WorkerService launch connection. A request consists of one byte
 selecting a predefined mode. WorkerService chooses the executable, arguments
 and sandbox profile from the bundle. It clears the child’s environment and
 sets its working directory to `/`.

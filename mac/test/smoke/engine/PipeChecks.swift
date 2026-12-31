@@ -26,8 +26,8 @@ extension Smoke {
         defer { truncated.close() }
         try await expectDisconnect(truncated)
 
-        let old = engine.processID!
-        engine.testProcess!.terminate()
+        let old = engine.testProcess!
+        old.terminate()
         try await expectDisconnect(engine)
         // Neither kind of history request should launch an empty session.
         for traversal in [Request(action: "back", type: "layout", url: request.url, width: 480, scale: 1),
@@ -42,7 +42,7 @@ extension Smoke {
         guard case .rgba(_, let frame) = try await engine.load(request) else {
             fatalError("Reload failed after helper exit")
         }
-        precondition(frame.url == request.url && !frame.back && engine.processID != old)
+        precondition(frame.url == request.url && !frame.back && engine.testProcess !== old)
     }
 
     // Run with --bench-transfer after the helper path. Use warm, identical

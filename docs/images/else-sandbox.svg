@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="742" viewBox="0 0 960 742" role="img" aria-labelledby="title description">
 <title id="title">Else on macOS — process and sandbox boundaries</title>
-<desc id="description">The UI and EngineService occupy separate App Sandbox containers. EngineService starts a network-enabled Go supervisor per tab. WorkerService runs outside App Sandbox and launches the renderer, JavaScript worker and media helper under separate restrictions. The supervisor reads renderer stderr through a fourth pipe. WorkerService never reads or logs those bytes.</desc>
+<desc id="description">The UI and EngineService occupy separate App Sandbox containers. EngineService starts a network-enabled Go supervisor per app. WorkerService runs outside App Sandbox and launches the renderer, JavaScript worker and media helper under separate restrictions. The supervisor reads renderer stderr through a fourth pipe. WorkerService never reads or logs those bytes.</desc>
 <defs>
  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#305b8e"/></marker>
  <marker id="control" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a66218"/></marker>
@@ -41,7 +41,7 @@
 <rect x="22" y="211" width="551" height="207" rx="12" fill="#e5effd" stroke="#91b4de"/>
 <text x="44" y="240" class="tag">APP SANDBOX  ·  SERVICE CONTAINER</text>
 <text x="44" y="272" class="title">EngineService</text>
-<text x="215" y="271" class="small">starts one supervisor per tab</text>
+<text x="215" y="271" class="small">starts one supervisor per app</text>
 <rect x="40" y="290" width="515" height="111" rx="9" fill="#fff" stroke="#aac6e7"/>
 <text x="57" y="319" class="bold">Go supervisor · inherits the service sandbox</text>
 <text x="57" y="349">Network, cookies and per-tab renderer diagnostics</text>

@@ -40,15 +40,15 @@ const (
 // base resolves relative URLs only. Resources owns the actual origin lock.
 // The process is left running for the page's events, and must be closed. What
 // its developer would want to know goes to note.
-func Supervised(ctx context.Context, resources *client.Resources, base *url.URL, sourceBytes int64, modules bool, payload []byte, note func(protocol.Note)) (*Session, []byte, error) {
-	if worker.Open == nil || len(payload) == 0 || len(payload) > protocol.MaxRequest || sourceBytes < 0 || sourceBytes > min(int64(len(payload)), client.MaxResourceBytes) {
+func Supervised(ctx context.Context, open worker.Launcher, resources *client.Resources, base *url.URL, sourceBytes int64, modules bool, payload []byte, note func(protocol.Note)) (*Session, []byte, error) {
+	if open == nil || len(payload) == 0 || len(payload) > protocol.MaxRequest || sourceBytes < 0 || sourceBytes > min(int64(len(payload)), client.MaxResourceBytes) {
 		return nil, nil, errors.New("invalid supervised script request")
 	}
 	kind := worker.JavaScript
 	if modules {
 		kind = worker.JavaScriptModules
 	}
-	pipes, err := worker.Open(kind)
+	pipes, err := open(kind)
 	if err != nil {
 		note(protocol.Note{Level: "error", Text: "The page's scripts couldn't be started: " + err.Error()})
 		return nil, nil, err
