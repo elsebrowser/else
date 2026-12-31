@@ -12,9 +12,8 @@ build:
 test:
 	go test ./...
 
-# The root module does not include the JavaScript module.
 .PHONY: ci ci-mac test-js-unit
-ci: test test-js-unit
+ci: test
 ci-mac: ci compile-mac test-js
 test-js-unit:
 	$(MAKE) -C internal/script/javascript test
@@ -54,7 +53,7 @@ jsreplay: site-worker
 site-worker:
 	mkdir -p bin/test/sites
 	install -m 644 docs/licenses/LICENSE-ekuma bin/test/sites/
-	go -C internal/script/javascript build -trimpath -o "$(CURDIR)/bin/test/sites/else-js" ./worker
+	go build -trimpath -o "$(CURDIR)/bin/test/sites/else-js" ./internal/script/javascript/worker
 
 JS_RECORDING ?= testdata/recordings/suite-js-20261224
 compare-js: sitecompare-js
@@ -120,7 +119,7 @@ build-wpt-fixtures: WPT_BIN := bin/test/wpt-fixture
 build-wpt-fixtures: WPT_TAGS := jsfixture,$(WPT_TAGS)
 build-wpt build-wpt-fixtures:
 	go build -trimpath -tags $(WPT_TAGS) -o $(WPT_BIN)/wptreftest ./test/cmd/wptreftest
-	go -C internal/script/javascript build -trimpath -tags $(WPT_TAGS) -o "$(CURDIR)/$(WPT_BIN)/else-js" ./worker
+	go build -trimpath -tags $(WPT_TAGS) -o "$(CURDIR)/$(WPT_BIN)/else-js" ./internal/script/javascript/worker
 
 # Reuse earlier passes unless FULL=1. Regression checks always run every test.
 wpt-reftests: build-wpt
@@ -208,7 +207,7 @@ $(MAC_BUILD)/else-engine:
 
 compile-engine: $(MAC_BUILD)/WorkerService $(MAC_BUILD)/else-js $(MAC_BUILD)/else-renderer
 $(MAC_BUILD)/else-js:
-	sh cmd/else-engine/build-renderer.sh --javascript -o "$(if $(filter /%,$@),$@,../../../$@)"
+	sh cmd/else-engine/build-renderer.sh --javascript -o "$@"
 
 $(MAC_BUILD)/else-renderer:
 	sh cmd/else-engine/build-renderer.sh -o "$@"
@@ -409,7 +408,7 @@ fuzz:
 
 .PHONY: build-js
 build-js: build
-	go -C internal/script/javascript build -trimpath -o "$(abspath $(GOBIN))/else-js" ./worker
+	go build -trimpath -o "$(abspath $(GOBIN))/else-js" ./internal/script/javascript/worker
 
 .PHONY: test-js test-js-guard test-js-fixtures test-js-sandbox
 test-js test-js-guard: JS_TEST_DIR := $(CURDIR)/bin/test/js-test
@@ -435,7 +434,7 @@ test-js-fixtures: build-js-fixtures
 build-js-fixtures:
 	mkdir -p "$(JS_TEST_DIR)"
 	go build -tags jsfixture -o "$(JS_TEST_DIR)/else-browser" ./cmd/else-browser
-	go -C internal/script/javascript build -trimpath -tags jsfixture -o "$(JS_TEST_DIR)/else-js" ./worker
+	go build -trimpath -tags jsfixture -o "$(JS_TEST_DIR)/else-js" ./internal/script/javascript/worker
 
 test-js-sandbox:
 	$(MAKE) -C internal/script/javascript test-sandbox

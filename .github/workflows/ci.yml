@@ -33,9 +33,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            internal/script/javascript/go.sum
+          cache-dependency-path: go.sum
       - run: make ${{ matrix.target }}
 
   wpt:
@@ -71,7 +69,5 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: else/go.mod
-          cache-dependency-path: |
-            else/go.sum
-            else/internal/script/javascript/go.sum
+          cache-dependency-path: else/go.sum
       - run: make -C else wpt-check WPT_BASE=../reference

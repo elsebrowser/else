@@ -32,7 +32,7 @@ Else Browser is written in Go with the else-browser CLI and a native macOS app, 
 
 ## Build and test
 
-- Run Make from the repository root. `make ci` covers the root Go module and JavaScript unit tests. `make ci-mac` adds the unsigned app build and production JavaScript integration checks. `make test-js` tests JavaScript integration separately.
+- Run Make from the repository root. `make ci` runs all Go tests, including JavaScript unit tests. `make ci-mac` adds the unsigned app build and production JavaScript integration checks. `make test-js` tests JavaScript integration separately.
 - `make wpt` uses the local sample. `make wpt-check` runs the selected regression suite. `test/wpt/wpt.sh` supports targeted runs and `test/sites/sites.sh list` checks the offline inventory.
 
 - When a failure is confirmed to be a WPT test, reference or fixture bug, fix it in the local WPT repository (`../wpt` relative to the main Else Browser checkout) on the `else-fixes` branch. Preserve the assertion, commit the correction there with `git commit --no-gpg-sign`, and rerun the affected test and suite. Report the WPT commit separately from engine changes. A saved patch alone is insufficient.
@@ -59,7 +59,7 @@ Else Browser is written in Go with the else-browser CLI and a native macOS app, 
 - `cmd/else-browser/` is the CLI. `cmd/else-supervisor/` builds the tab supervisor (`else-engine`) and `cmd/else-engine/` builds the document renderer (`else-renderer`).
 - `internal/browser/session/` owns history and cancellation. `internal/browser/navigation/` loads pages. `internal/network/client/` handles HTTPS and redirects. `internal/lib/{policy,weburl,content}/` handles request and response rules.
 - `internal/dom/html/` builds pages using `internal/dom/document/`. `internal/css/` contains parsing, selectors and style calculation. `internal/render/` contains layout, painting, typography, controls and text output for the CLI and reader.
-- `internal/supervisor/` manages tab and renderer communication. `internal/script/javascript/` is a separate Go module containing the JavaScript engine and worker.
+- `internal/supervisor/` manages tab and renderer communication. `internal/script/javascript/` contains the JavaScript engine and worker.
 - `mac/app/` contains the Swift entry point, icon, property list and app entitlements. `mac/engine-service/` and `mac/worker-service/` contain the XPC services. `mac/media/` contains the decoder. Shared native code and helper entitlements live in `mac/shared/`, build helpers in `mac/scripts/` and native checks in `mac/test/`.
 - Keep Go package tests beside their packages. Cross-package suites live in `test/sites/`, `test/javascript/`, `test/benchmarks/`, `test/stresstests/` and `test/wpt/`. Shared helpers live in `test/internal/fixture/` and `test/pixeldiff/`. Give every test command its own `test/cmd/<name>/` package. Never add temporary tests such as `zz_test.go` to `internal/`.
 

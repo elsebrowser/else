@@ -8,8 +8,7 @@ target=./cmd/else-engine
 forbidden='net/http|crypto/tls|crypto/x509|.*/internal/(network/client|render/media|supervisor)'
 if [ "${1:-}" = --javascript ]; then
     shift
-    cd ./internal/script/javascript
-    target=./worker
+    target=./internal/script/javascript/worker
     # mime/multipart uses net/textproto, which imports net. Still exclude
     # the HTTP client, TLS, certificates and all privileged host packages.
 else
