@@ -26,6 +26,9 @@ import (
 	"golang.org/x/net/html"
 )
 
+// Only fixture builds can install the first-scroll CPU profiler.
+var profileScroll func() func()
+
 func main() {
 	log.SetFlags(0)
 	if err := restrictWorker(); err != nil {
@@ -156,6 +159,11 @@ func main() {
 			}
 			used = append(used, n)
 		}
+		var stop func()
+		if profileScroll != nil && event.Top != 0 {
+			stop = profileScroll()
+			profileScroll = nil
+		}
 		turn, err := page.Turn(context.Background(), event, target, used...)
 		if err != nil {
 			report(err)
@@ -169,6 +177,9 @@ func main() {
 		turn.Over = -1
 		if over := page.Hovered(); over != nil {
 			turn.Over = slices.Index(nodes, over)
+		}
+		if stop != nil {
+			stop()
 		}
 		reply([]any{turn, changes})
 	}

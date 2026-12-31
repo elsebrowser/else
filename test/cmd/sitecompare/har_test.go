@@ -190,3 +190,18 @@ func TestArchivedScripts(t *testing.T) {
 		t.Fatal("script served as an image")
 	}
 }
+
+// TestScrollArchive feeds the offline scroll benchmark without opening a browser.
+func TestScrollArchive(t *testing.T) {
+	path := os.Getenv("ELSE_SCROLL_ARCHIVE")
+	if path == "" {
+		t.Skip("run test/benchmarks/scroll.sh")
+	}
+	page, err := readHAR(os.Getenv("ELSE_SCROLL_HAR"), os.Getenv("ELSE_SCROLL_URL"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, page.archive, 0600); err != nil {
+		t.Fatal(err)
+	}
+}

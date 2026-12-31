@@ -58,6 +58,9 @@ func observeScriptWorkers(t *testing.T, started func(*os.Process)) *[]worker.Kin
 		if err != nil {
 			return nil, err
 		}
+		if dir := os.Getenv("ELSE_SCROLL_PROFILE"); dir != "" {
+			cmd.Env = append(cmd.Env, "ELSE_SCROLL_PROFILE="+dir)
+		}
 		cmd.Args = append(cmd.Args, "--supervised")
 		if k == worker.JavaScriptModules {
 			cmd.Args = append(cmd.Args, "--modules")

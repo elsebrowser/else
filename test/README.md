@@ -37,6 +37,24 @@ The checks use temporary files for standard and detailed reports, preview
 attachments, developer logging and private browsing. The signed smoke suite
 also exercises the report controls and captures a test view.
 
+## Offline JavaScript scroll and reload comparison
+
+Run [scroll.sh](benchmarks/scroll.sh) from the checkout root with a trusted local HAR and the exact HTTPS document URL from the capture. The script uses the offline HAR reader, the Go supervisor, the renderer and a JavaScript fixture worker. Fixture builds run scripts without the production sandbox. The benchmark never starts Chrome or fills gaps from the live site.
+
+```sh
+har=testdata/imports/news.ycombinator.com.article.har
+url='https://news.ycombinator.com/item?id=51120999'
+test/benchmarks/scroll.sh "$har" "$url"
+POINTER=1 test/benchmarks/scroll.sh "$har" "$url"
+PROFILE=1 POINTER=1 test/benchmarks/scroll.sh "$har" "$url"
+```
+
+In a worktree, point `har` at the capture in the main checkout. Use a long page that can scroll at least 1,900 px at 1050 × 519 CSS pixels, 125% zoom and 1× scale. The runner loads the page and reloads it twice. Each navigation reports elapsed time through the layout reply, stage timings, the cache result and hashes of geometry, controls and sampled tile rows. Compare matching runs on each branch using the same HAR and settings.
+
+The first three frames settle at the top. Compare `top=1700` for the first scroll, then `1800`, `1900` and the return to `0`. Frame timings measure the round trip through the Go engine, excluding tile painting and AppKit display. `POINTER=1` places a pointer at viewport position (310, 120) from the first scroll onward.
+
+`PROFILE=1` collects a CPU profile of each JavaScript worker’s first nonzero scroll, including snapshot preparation. Run `go tool pprof -top -cum DIR/*.pprof` with the printed directory under `testdata/reports/`. Use runs without profiling for timing comparisons.
+
 ## Test tools
 
 On macOS, `make test-tools` builds all eight commands without starting a
