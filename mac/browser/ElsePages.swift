@@ -11,7 +11,7 @@ func isHelpPage(_ address: String) -> Bool {
 // Pages built into the engine, which need no network, cookies or history.
 func isBundledPage(_ address: String) -> Bool {
     switch address {
-    case "else:welcome", "else:about", "else:commands", "else:settings", "else:favourites", "else:rss", "else:history": true
+    case "else:welcome", "else:about", "else:privacy", "else:commands", "else:settings", "else:favourites", "else:rss", "else:history": true
     default: isHelpPage(address)
     }
 }

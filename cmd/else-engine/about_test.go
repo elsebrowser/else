@@ -127,3 +127,17 @@ func TestHelpManual(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacyPage(t *testing.T) {
+	for _, width := range []int{390, 1100} {
+		f, _, err := newTab(t).render(request{URL: "else:privacy", Type: "load", Width: width, Scale: 1, Native: true})
+		if err != nil || f.URL != "else:privacy" || f.Title != "Privacy in Else" || len(f.Links) == 0 {
+			t.Fatalf("privacy page at %d: %q, %q, %d links, %v", width, f.URL, f.Title, len(f.Links), err)
+		}
+		for _, link := range f.Links {
+			if link.Text != "https://elsebrowser.com/privacy" || link.Bounds.Empty() || link.Bounds.Max.X > width {
+				t.Errorf("privacy link at %d: %+v", width, link)
+			}
+		}
+	}
+}

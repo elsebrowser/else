@@ -38,6 +38,9 @@ func builtinStyles(page string) string {
 //go:embed welcome.html
 var welcome []byte
 
+//go:embed privacy.html
+var privacyPage string
+
 //go:embed about.html
 var about string
 
@@ -54,6 +57,8 @@ func bundled(address string) []byte {
 		return commands
 	case "else:welcome":
 		return welcome
+	case "else:privacy":
+		return []byte(builtinStyles(privacyPage))
 	case "else:about":
 		number := version.Number
 		if macBuild != "" {

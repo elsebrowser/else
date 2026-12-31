@@ -13,7 +13,7 @@ func IsHelpPage(address string) bool {
 // IsElsePage matches the local documents served by the renderer.
 func IsElsePage(address string) bool {
 	switch address {
-	case "else:welcome", "else:about", "else:commands", "else:settings", "else:favourites", "else:rss", "else:history":
+	case "else:welcome", "else:about", "else:privacy", "else:commands", "else:settings", "else:favourites", "else:rss", "else:history":
 		return true
 	}
 	return IsHelpPage(address)

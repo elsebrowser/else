@@ -102,6 +102,8 @@ extension Application: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if menu.title == "Privacy" {
+            menu.addItem(withTitle: "Privacy Policy", action: #selector(showPrivacyPolicy), keyEquivalent: "").target = self
+            menu.addItem(.separator())
             menu.addItem(withTitle: "Clear Browsing Data…", action: #selector(clearBrowsingData), keyEquivalent: "").target = self
             menu.addItem(.separator())
             let scripts = menu.addItem(withTitle: "Allow JavaScript", action: #selector(toggleJavaScript), keyEquivalent: "j")

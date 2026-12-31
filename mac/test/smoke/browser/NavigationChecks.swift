@@ -291,6 +291,11 @@ extension Smoke {
         let manual = app.browsers.last!
         try await ready(manual)
         precondition(manual !== other && manual.displayedURL == "else:help")
+        let privacy = NSApp.mainMenu!.item(withTitle: "Privacy")!.submenu!
+        privacy.performActionForItem(at: privacy.indexOfItem(withTitle: "Privacy Policy"))
+        let policy = app.browsers.last!
+        try await ready(policy)
+        precondition(policy !== manual && policy.displayedURL == "else:privacy" && isBundledPage(policy.displayedURL))
         precondition(other.currentURL == "https://example.invalid/guide")
     }
 

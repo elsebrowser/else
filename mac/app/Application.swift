@@ -181,10 +181,14 @@ final class Application: NSObject, NSApplicationDelegate {
         tab.focus(sender)
     }
 
-    @objc func showAbout(_ sender: Any) {
+    @objc func showAbout(_ sender: Any) { openBuiltInPage("else:about") }
+
+    @objc func showPrivacyPolicy() { openBuiltInPage("else:privacy") }
+
+    private func openBuiltInPage(_ address: String) {
         let parent = currentBrowser ?? browsers.first
         let tab = makeBrowser(isPrivate: parent?.isPrivate ?? false)
-        tab.address.stringValue = "else:about"
+        tab.address.stringValue = address
         tab.show(tabOf: parent?.window)
     }
 
