@@ -94,8 +94,9 @@ type Request struct {
 	LogResponses             bool                `json:"logResponses,omitempty"`
 	TraceAPIs                bool                `json:"traceAPIs,omitempty"`
 	DisableJavaScript        bool                `json:"disableJavaScript,omitempty"`
-	WebStyles                map[string]string   `json:"webStyles,omitempty"` // scope to CSS, empty key for all websites
-	UserCSS                  []string            `json:"userCSS,omitempty"`   // only the matches sent to a renderer
+	JavaScriptSites          map[string]bool     `json:"javaScriptSites,omitempty"` // exact host overrides for the supervisor only
+	WebStyles                map[string]string   `json:"webStyles,omitempty"`       // scope to CSS, empty key for all websites
+	UserCSS                  []string            `json:"userCSS,omitempty"`         // only the matches sent to a renderer
 	ReaderCSS                *string             `json:"readerCSS,omitempty"`
 	CookieOptOut             bool                `json:"cookieOptOut,omitempty"`
 	CookiePause              string              `json:"cookiePause,omitempty"`
@@ -207,6 +208,8 @@ type Event struct {
 	Feed              *content.Feed `json:"feed,omitempty"`
 	FeedURL           string        `json:"feedURL,omitempty"`
 	Formats           []string      `json:"formats,omitempty"`
+
+	JavaScriptDisabled bool `json:"javaScriptDisabled,omitempty"`
 
 	ImageRegions  []image.Rectangle `json:"imageRegions,omitempty"`
 	Scrollers     []Scroller        `json:"scrollers,omitempty"`

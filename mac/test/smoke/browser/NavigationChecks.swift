@@ -65,6 +65,8 @@ private final class NavigationPeer: Engine {
             """)
         header.formats = formats
         header.url = redirect ?? request.url
+        let site = DomainSettings.domain(for: header.url).flatMap { request.javaScriptSites?[$0] }
+        header.javaScriptDisabled = site.map { !$0 } ?? (request.disableJavaScript == true)
         return .layout(header, try TileLayout(header, request: request, session: 1))
     }
 }
@@ -234,17 +236,6 @@ extension Smoke {
         hidden.owner = app
         app.browsers.append(hidden)
         hidden.currentURL = "https://private.invalid/"
-        let shortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
-            timestamp: 0, windowNumber: browser.window.windowNumber, context: nil,
-            characters: "j", charactersIgnoringModifiers: "j", isARepeat: false, keyCode: 38)!
-        precondition(app.allowJavaScript && NSApp.mainMenu!.performKeyEquivalent(with: shortcut))
-        precondition(!app.allowJavaScript && defaults.bool(forKey: "DisableJavaScript"))
-        let viewport = RenderViewport(width: 640, height: 480, top: 0, scale: 1, view: nil, pixelsOnly: false)
-        for tab in [other, hidden] {
-            precondition(tab.renderRequest(for: viewport).disableJavaScript == true)
-        }
-        precondition(NSApp.mainMenu!.performKeyEquivalent(with: shortcut) && app.allowJavaScript)
-        precondition(other.renderRequest(for: viewport).disableJavaScript != true)
         precondition(!app.cookieOptOut)
         app.cookieOptOut = true
         for tab in [other, hidden] {
@@ -353,6 +344,7 @@ extension Smoke {
     static func checkNavigationSwap() async throws {
         try await checkTabUnloading()
         try await checkOpenTabs()
+        try await checkSiteScripts()
         try await checkCommandClick()
         try await checkFormatShortcuts()
         try await checkLiveInspectors()
@@ -443,5 +435,98 @@ extension Smoke {
         }
         precondition(!browser.scroll.holdingPage && browser.scroll.documentView === browser.page)
         precondition(browser.address.stringValue == "https://other.invalid/missing")
+    }
+}
+
+extension Smoke {
+    static func checkSiteScripts() async throws {
+        let suite = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let defaults = UserDefaults(suiteName: suite)!
+        let peer = NavigationPeer()
+        peer.formats = ["HTML", "MD"]
+        let app = Application(directory: directory, defaults: defaults) { peer }
+        let previous = NSApp.mainMenu, windows = NSApp.windowsMenu, help = NSApp.helpMenu
+        app.installMenus()
+        defer {
+            for tab in app.browsers { tab.window.close() }
+            NSApp.mainMenu = previous
+            NSApp.windowsMenu = windows
+            NSApp.helpMenu = help
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let tab = app.makeBrowser()
+        app.commands.forEach { $0.target = tab }
+        let site = "example.invalid"
+        let address = "https://" + site + "/article"
+        if Application.javaScriptLocked {
+            app[domain: site].javaScript = true
+            tab.temporaryScriptHost = site
+            tab.openAddress(address)
+            try await ready(tab)
+            precondition(peer.lastNavigation?.javaScriptSites == nil && peer.lastNavigation?.disableJavaScript == true)
+            precondition(tab.displayedJavaScriptDisabled && !tab.controls.bar.scripts.isEnabled)
+            let generation = tab.generation
+            tab.toggleSiteScripts(self)
+            tab.toggleTemporaryScripts(self)
+            precondition(tab.generation == generation && app.savedJavaScript == [site: true])
+            return
+        }
+        tab.openAddress(address)
+        try await ready(tab)
+        func press(temporary: Bool = false) async throws {
+            let key = temporary ? "J" : "j"
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: temporary ? [.command, .shift] : [.command],
+                timestamp: 0, windowNumber: tab.window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 38)!
+            precondition(NSApp.mainMenu!.performKeyEquivalent(with: event))
+            try await ready(tab)
+        }
+        let button = tab.controls.bar.scripts
+        precondition(app.allowJavaScript && !button.isHidden && button.isEnabled)
+        try await press()
+        precondition(app.allowJavaScript && app.savedJavaScript == [site: false] && tab.displayedJavaScriptDisabled, "sites=\(app.savedJavaScript), disabled=\(tab.displayedJavaScriptDisabled)")
+        button.performClick(nil)
+        try await ready(tab)
+        precondition(app.savedJavaScript.isEmpty && !tab.displayedJavaScriptDisabled)
+        defaults.set(true, forKey: "DisableJavaScript")
+        tab.reload(self)
+        try await ready(tab)
+        try await press(temporary: true)
+        precondition(tab.temporaryScriptHost == site && app.savedJavaScript.isEmpty && !tab.displayedJavaScriptDisabled)
+        tab.follow(address + "/next")
+        try await ready(tab)
+        precondition(!tab.displayedJavaScriptDisabled && tab.temporaryScriptHost == site)
+        try await press(temporary: true)
+        precondition(tab.temporaryScriptHost == nil && tab.displayedJavaScriptDisabled)
+        try await press(temporary: true)
+        tab.follow("https://sub.example.invalid/")
+        try await ready(tab)
+        precondition(tab.displayedJavaScriptDisabled && tab.temporaryScriptHost == nil)
+        tab.openAddress(address)
+        try await ready(tab)
+        try await press()
+        precondition(!app.allowJavaScript && app.savedJavaScript == [site: true] && !tab.displayedJavaScriptDisabled)
+        let hidden = Browser(engine: peer, isPrivate: true, tiled: true)
+        hidden.owner = app
+        app.browsers.append(hidden)
+        hidden.openAddress(address)
+        try await ready(hidden)
+        precondition(!hidden.displayedJavaScriptDisabled)
+        hidden.toggleSiteScripts(self)
+        try await ready(hidden)
+        precondition(hidden.displayedJavaScriptDisabled && app.privateJavaScript == [site: false] && app.savedJavaScript == [site: true])
+        hidden.window.close()
+        precondition(app.privateJavaScript.isEmpty)
+        let reopened = Application(directory: directory, defaults: UserDefaults(suiteName: suite)!) { peer }
+        precondition(reopened.savedJavaScript == [site: true])
+        app[domain: site].zoom = 125
+        tab.displayedURL = "else:settings"
+        tab.elsePages.settingsSection = "security"
+        tab.elsePages.displayedSettings = tab.pageSettings
+        tab.applySetting("removeScriptSite-" + site, button: NSButton())
+        precondition(app.savedJavaScript.isEmpty && app[domain: site].zoom == 125)
+        app.clearDomainSettings()
     }
 }

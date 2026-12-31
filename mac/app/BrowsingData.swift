@@ -17,16 +17,6 @@ extension Application {
         !Self.javaScriptLocked && !defaults.bool(forKey: "DisableJavaScript")
     }
 
-    @objc func toggleJavaScript(_ sender: Any) {
-        guard !Self.javaScriptLocked else { return }
-        defaults.set(allowJavaScript, forKey: "DisableJavaScript")
-        refreshSettings()
-        guard let tab = currentBrowser, tab.displayed == tab.generation,
-              tab.showingHTML, !tab.formNavigation,
-              !tab.loading, !tab.resourcesPending, !tab.displayedURL.hasPrefix("else:") else { return }
-        tab.reload(sender)
-    }
-
     var allowCookies: Bool { !defaults.bool(forKey: "DisableCookies") }
 
     @objc func toggleCookies(_ sender: Any) {

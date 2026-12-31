@@ -102,9 +102,17 @@ main button { margin:6px 4px 0 0 }
 <section>
 <article>
 <h3>JavaScript</h3>
-<label><input type="checkbox" name="allowJavaScript" {{if .AllowJavaScript}}checked{{end}} {{if .JavaScriptLocked}}disabled{{end}}> Allow JavaScript</label>
+<label><input type="checkbox" name="allowJavaScript" {{if .AllowJavaScript}}checked{{end}} {{if .JavaScriptLocked}}disabled{{end}}> Allow JavaScript by default</label>
 {{if .JavaScriptLocked}}<p>Else was started with -no-js. Restart without that option to enable JavaScript.</p>
-{{else}}<p>Applies to regular and private windows. Reload open pages to apply changes. Press ⌘J to toggle JavaScript and reload the current HTML page.</p>{{end}}
+{{else}}
+{{if .PrivateScripts}}<p>Private tabs inherit your saved settings. Changes to the JavaScript default and the exceptions below last until you close all private windows.</p>{{end}}
+<p>Press ⌘J to change the current website’s permission or ⇧⌘J to allow JavaScript temporarily in one tab. Reload other pages to apply changes.</p>
+<h4>{{if .PrivateScripts}}Private session exceptions{{else}}Website exceptions{{end}}</h4>
+{{range $host, $allow := .JavaScriptSites}}
+<div class="cookie"><strong>{{$host}}</strong> · {{if $allow}}Allowed{{else}}Blocked{{end}} <button type="button" name="removeScriptSite-{{$host}}">Remove</button></div>
+{{else}}<p>No exceptions.</p>{{end}}
+{{if .JavaScriptSites}}<button type="button" name="clearScriptSites">Remove all exceptions</button>{{end}}
+{{end}}
 <label><input type="checkbox" name="blockInlineHandlers" {{if .InlineHandlers}}checked{{end}}> Block inline HTML event handlers</label>
 <p>Prevent code in attributes such as onclick and onload from running. Some buttons and menus may stop working.</p>
 <label><input type="checkbox" name="blockDynamicCode" {{if .DynamicCode}}checked{{end}}> Block dynamic JavaScript compilation</label>

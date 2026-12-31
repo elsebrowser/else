@@ -11,6 +11,7 @@ extension Application {
     func refreshSettings() {
         for browser in browsers {
             browser.refreshSettings()
+            browser.updateAddressBar()
             (browser.commandPanel?.body as? NetworkDomains)?.refresh()
         }
     }
@@ -23,7 +24,11 @@ extension Browser {
         settings.section = cookieList == nil ? elsePages.settingsSection : "cookies"
         if settings.section == "reading" { styleEditor.populate(&settings, from: owner) }
         settings.javaScriptLocked = Application.javaScriptLocked
-        if settings.section == "security" && !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
+        if settings.section == "security" {
+            settings.privateScripts = isPrivate
+            settings.javaScriptSites = isPrivate ? owner.privateJavaScript : owner.savedJavaScript
+            if !isPrivate { settings.libraryStats = owner.libraryTotals.snapshot }
+        }
         settings.cookies = cookieList?.page(allowed: owner.allowCookies)
         return settings
     }
@@ -42,7 +47,7 @@ extension Browser {
     func refreshSettings() {
         guard displayed == generation, displayedURL == "else:settings", let owner,
               elsePages.displayedSettings != pageSettings || displayedCookieOptOut != owner.cookieOptOut || displayedTrustedFontsOnly != owner.trustedFontsOnly
-                || displayedJavaScriptDisabled == owner.allowJavaScript
+                || displayedJavaScriptDisabled == scriptDefault
                 || displayedScriptRestrictions != owner.scriptRestrictions
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
@@ -141,9 +146,21 @@ extension Browser {
             owner.traceAPIs = enabled
             owner.refreshSettings()
         case "allowJavaScript":
-            displayedJavaScriptDisabled = !enabled
-            if enabled != owner.allowJavaScript { owner.toggleJavaScript(button) }
-            button.state = owner.allowJavaScript ? .on : .off
+            guard !Application.javaScriptLocked else { button.state = .off; return }
+            if isPrivate {
+                owner.privateScriptDefault = enabled == owner.allowJavaScript ? nil : enabled
+            } else {
+                owner.defaults.set(!enabled, forKey: "DisableJavaScript")
+            }
+            displayedJavaScriptDisabled = !scriptDefault
+            owner.refreshSettings()
+        case let name where name == "clearScriptSites" || name.hasPrefix("removeScriptSite-"):
+            guard !Application.javaScriptLocked, let sites = elsePages.displayedSettings?.javaScriptSites else { return }
+            for host in sites.keys where name == "clearScriptSites" || name == "removeScriptSite-" + host {
+                if isPrivate { owner.privateJavaScript[host] = nil }
+                else { owner[domain: host].javaScript = nil }
+            }
+            owner.refreshSettings()
         case "blockInlineHandlers", "blockDynamicCode":
             if name == "blockInlineHandlers" {
                 owner.scriptRestrictions.inlineHandlers = enabled

@@ -128,6 +128,7 @@ final class AddressField: NSTextField {
 
 final class AddressBar: NSView {
     let lock = NSButton(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Show certificate")!, target: nil, action: nil)
+    let scripts = NSButton(title: "JS", target: nil, action: nil)
     let star = NSButton(image: NSImage(systemSymbolName: "star", accessibilityDescription: "Favourite")!, target: nil, action: nil)
     let field: AddressField
 
@@ -140,7 +141,7 @@ final class AddressBar: NSView {
         field.focusRingType = .none
         addSubview(field)
         lock.toolTip = "Show certificate (!cert)"
-        for button in [lock, star] {
+        for button in [lock, scripts, star] {
             button.isBordered = false
             button.contentTintColor = .secondaryLabelColor
             button.symbolConfiguration = .init(pointSize: button === lock ? 14 : 13, weight: .regular)
@@ -163,7 +164,9 @@ final class AddressBar: NSView {
         super.layout()
         lock.frame = NSRect(x: 4, y: bounds.midY - 12, width: 22, height: 24)
         star.frame = lock.frame.offsetBy(dx: bounds.width - 30, dy: 0)
-        let left: CGFloat = lock.isHidden ? 8 : 26
+        let inset: CGFloat = lock.isHidden ? 8 : 26
+        scripts.frame = NSRect(x: inset, y: bounds.midY - 12, width: 24, height: 24)
+        let left = scripts.isHidden ? inset : inset + 26
         let right: CGFloat = star.isHidden ? 8 : 26
         let height = field.intrinsicContentSize.height
         field.frame = NSRect(x: left, y: ((bounds.height - height) / 2).rounded(),
@@ -192,6 +195,8 @@ struct BrowserToolbar {
         bar = AddressBar(browser.address)
         bar.lock.target = browser
         bar.lock.action = #selector(Browser.showCertificate)
+        bar.scripts.target = browser
+        bar.scripts.action = #selector(Browser.toggleSiteScripts(_:))
         bar.star.target = browser
         bar.star.action = #selector(Browser.toggleFavourite)
         addressWidth = bar.widthAnchor.constraint(equalToConstant: 0)
@@ -354,6 +359,14 @@ extension Browser: NSToolbarDelegate {
 
 extension Browser: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleSiteScripts(_:)) {
+            item.state = scriptHost != nil && showingHTML && !displayedJavaScriptDisabled ? .on : .off
+            return canChangeScripts
+        }
+        if item.action == #selector(toggleTemporaryScripts(_:)) {
+            item.state = temporaryScriptHost == nil ? .off : .on
+            return canChangeScripts && (displayedJavaScriptDisabled || temporaryScriptHost != nil)
+        }
         guard item.action == #selector(showFormat(_:)), let label = item.representedObject as? String else { return true }
         item.state = formats.titleOfSelectedItem == label ? .on : .off
         return formats.isEnabled && formats.itemTitles.contains(label)

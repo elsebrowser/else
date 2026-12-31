@@ -75,6 +75,7 @@ extension Browser {
     func updateAddressBar() {
         let value = address.currentEditor()?.string ?? address.stringValue
         // Keep the lock in place while editing or waiting for the next page.
+        updateScriptButton(controls.bar.scripts, addressMatches: value == displayedURL)
         controls.bar.update(secure: pageCertificate != nil)
         controls.bar.lock.isEnabled = displayed == generation && value == displayedURL
     }

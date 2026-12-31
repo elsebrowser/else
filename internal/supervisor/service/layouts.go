@@ -87,7 +87,7 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 		if !matches(v) {
 			return "document policy or cookies changed"
 		}
-		if c.disableJavaScript != r.DisableJavaScript || c.trustedFontsOnly != r.TrustedFontsOnly || c.scriptRestrictions != r.ScriptRestrictions {
+		if c.disableJavaScript != scriptsDisabled(r, v.Page.URL) || c.trustedFontsOnly != r.TrustedFontsOnly || c.scriptRestrictions != r.ScriptRestrictions {
 			return "settings changed"
 		}
 		if v.Page.MediaType == "text/html" && !slices.Equal(c.userCSS, userStyles(r, v.Page.URL)) {

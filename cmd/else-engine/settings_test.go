@@ -234,3 +234,25 @@ func TestSettingsCookies(t *testing.T) {
 		t.Fatalf("disabled cookies: %+v, %v", f.Controls, err)
 	}
 }
+
+func TestSiteScriptSettings(t *testing.T) {
+	tab := newTab(t)
+	sites := map[string]bool{"docs.example.org": true, "ads.example.org": false}
+	r := request{Type: "load", Generation: 1, URL: "else:settings", Native: true, Width: 390, Scale: 1, DisableJavaScript: true, Settings: &ipc.Settings{Section: "security", JavaScriptSites: sites}}
+	f, _, err := tab.render(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []string
+	for _, c := range f.Controls {
+		if c.Name == "clearScriptSites" || strings.HasPrefix(c.Name, "removeScriptSite-") {
+			if c.Disabled || c.Bounds.Empty() || c.Bounds.Max.X > r.Width {
+				t.Fatalf("unusable exception control: %+v", c)
+			}
+			actions = append(actions, c.Name)
+		}
+	}
+	if strings.Join(actions, ",") != "removeScriptSite-ads.example.org,removeScriptSite-docs.example.org,clearScriptSites" {
+		t.Fatalf("unexpected actions: %v", actions)
+	}
+}

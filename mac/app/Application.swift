@@ -102,6 +102,8 @@ final class Application: NSObject, NSApplicationDelegate {
     var browsers: [Browser] = [] {
         didSet { updateTabLists() }
     }
+    var privateJavaScript: [String: Bool] = [:]
+    var privateScriptDefault: Bool?
     var privateZoom: [String: Int] = [:]
     var commands: [NSMenuItem] = []
 

@@ -2,6 +2,9 @@ package ipc
 
 // Settings contains only the state needed to render else:settings.
 type Settings struct {
+	JavaScriptSites map[string]bool `json:"javaScriptSites,omitempty"`
+	PrivateScripts  bool            `json:"privateScripts,omitempty"`
+
 	JavaScriptLocked bool          `json:"javaScriptLocked,omitempty"`
 	Section          string        `json:"section,omitempty"`
 	StyleMode        string        `json:"styleMode,omitempty"`

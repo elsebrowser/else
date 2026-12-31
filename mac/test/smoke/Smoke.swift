@@ -30,6 +30,10 @@ struct Smoke {
             return
         }
         _ = NSApplication.shared
+        if CommandLine.arguments.dropFirst() == ["--site-scripts", "-no-js"] {
+            try await checkSiteScripts()
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--common-checks"] {
             try await checkCommon()
             return

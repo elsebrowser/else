@@ -76,7 +76,8 @@ extension Browser {
                     displayedURL = frame.url
                     document = DisplayedDocument(certificate: frame.certificate, feed: frame.feed, feedURL: frame.feedURL)
                     elsePages.present(frame.url, request: request)
-                    displayedJavaScriptDisabled = request.disableJavaScript == true
+                    displayedJavaScriptDisabled = frame.javaScriptDisabled == true
+                    if temporaryScriptHost != scriptHost { temporaryScriptHost = nil }
                     displayedScriptRestrictions = request.scriptRestrictions
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true
                     displayedBlockingDisabled = request.disableDomainBlocking == true
@@ -137,6 +138,7 @@ extension Browser {
             loadBar.cancel()
             resourcesPending = false
             latest = nil
+            temporaryScriptHost = nil
             displayed = -1
             navigationFailed()
             if request.format != nil && !(error is EngineDisconnected) {

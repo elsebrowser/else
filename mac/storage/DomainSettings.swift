@@ -4,6 +4,11 @@ import Foundation
 struct DomainSettings {
     fileprivate var values: [String: Any] = [:]
 
+    var javaScript: Bool? {
+        get { values["javaScript"] as? Bool }
+        set { values["javaScript"] = newValue }
+    }
+
     var zoom: Int? {
         get { values["zoom"] as? Int }
         set { values["zoom"] = newValue == 100 ? nil : newValue }
@@ -33,7 +38,15 @@ extension Application {
         }
     }
 
+    var savedJavaScript: [String: Bool] {
+        let domains = defaults.dictionary(forKey: "DomainSettings") ?? [:]
+        return domains.compactMapValues { ($0 as? [String: Any])?["javaScript"] as? Bool }
+    }
+
     func clearDomainSettings() {
+        privateJavaScript.removeAll()
+        privateScriptDefault = nil
+        for tab in browsers { tab.temporaryScriptHost = nil }
         privateZoom.removeAll()
         defaults.removeObject(forKey: "DomainSettings")
     }

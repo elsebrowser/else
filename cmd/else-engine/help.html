@@ -141,7 +141,11 @@ main h3 { margin-bottom:8px }
 </article>
 <article>
 <h3>JavaScript</h3>
-<p>Press <strong>⌘J</strong> or choose Privacy → Allow JavaScript to switch JavaScript on or off. Else saves the choice in Settings → Security for regular and private windows. The shortcut reloads the active HTML page unless it is loading or showing a form result. Reload other tabs to apply the change.</p>
+<p>To browse with JavaScript off, open Settings → Security and uncheck <strong>Allow JavaScript by default</strong>. Leave it checked if you prefer to block scripts only on selected sites.</p>
+<p>Press <strong>⌘J</strong> or click <strong>JS</strong> in the address bar to toggle JavaScript for this exact host and reload. For example, allowing <code>docs.google.com</code> leaves <code>www.google.com</code> unchanged. A crossed-out JS means scripts are off. Hover over it to see why.</p>
+<p>Press <strong>⇧⌘J</strong> to allow JavaScript temporarily in this tab. Press it again to end the permission. It survives reloads and visits on the same host, and ends when the tab changes hosts, unloads or closes.</p>
+<p>The shortcuts work on loaded HTML pages. They won’t resubmit a form. Other open tabs keep their current permissions until reloaded.</p>
+<p>Review or remove website exceptions in Settings → Security. Private tabs inherit saved permissions. Changes made there apply only to the private session and disappear when the last private window closes. Starting Else with <code>-no-js</code> keeps JavaScript off everywhere.</p>
 <p>With JavaScript off, some sites lose interactive features. You can still press <strong>⌘2</strong> for Markdown.</p>
 </article>
 <article>
@@ -239,7 +243,8 @@ main h3 { margin-bottom:8px }
 <p><strong>⌘1</strong> HTML &nbsp; · &nbsp; <strong>⌘2</strong> Markdown &nbsp; · &nbsp; <strong>⌘3</strong> Plain text</p>
 <p><strong>⌘+</strong> Zoom in &nbsp; · &nbsp; <strong>⌘−</strong> Zoom out &nbsp; · &nbsp; <strong>⌘0</strong> Reset zoom</p>
 <p><strong>⌘D</strong> Toggle favourite or RSS subscription &nbsp; · &nbsp; <strong>⌘,</strong> Settings</p>
-<p><strong>⌘J</strong> Toggle JavaScript</p>
+<p><strong>⌘J</strong> Toggle JavaScript for this site</p>
+<p><strong>⇧⌘J</strong> Allow JavaScript temporarily in this tab or end temporary access</p>
 <p><strong>⌥⌘I</strong> Toggle the developer panel</p>
 </article>
 </section>

@@ -245,7 +245,10 @@ final class ProcessEngine: Engine, @unchecked Sendable {
                     if let priority = job.queuedPriority { tile.priority = priority }
                     try write(tile)
                 } else {
-                    if CommandLine.arguments.contains("-no-js") { command.disableJavaScript = true }
+                    if CommandLine.arguments.contains("-no-js") {
+                        command.disableJavaScript = true
+                        command.javaScriptSites = nil
+                    }
                     // Bundled pages need no saved cookies. History commands
                     // carry the current URL, not the destination chosen by Go.
                     let bundled = isBundledPage(command.url) && action != "back" && action != "forward"

@@ -115,6 +115,7 @@ final class Browser: NSObject, NSWindowDelegate {
     var cookiePause: String?
     var cookieOutcome: String?
     var displayedCookieOptOut = false
+    var temporaryScriptHost: String?
     var displayedJavaScriptDisabled = false
     var displayedScriptRestrictions: Request.ScriptRestrictions?
     var displayedTrustedFontsOnly = false
@@ -349,6 +350,7 @@ final class Browser: NSObject, NSWindowDelegate {
     }
 
     func unload() {
+        temporaryScriptHost = nil
         deferReload()
         idleTrim?.cancel()
         cancelTileWork()
@@ -416,7 +418,11 @@ final class Browser: NSObject, NSWindowDelegate {
         cancelTileWork()
         engine.close()
         owner?.browsers.removeAll { $0 === self }
-        if isPrivate, let owner, !owner.browsers.contains(where: \.isPrivate) { owner.privateZoom.removeAll() }
+        if isPrivate, let owner, !owner.browsers.contains(where: \.isPrivate) {
+            owner.privateZoom.removeAll()
+            owner.privateJavaScript.removeAll()
+            owner.privateScriptDefault = nil
+        }
         cookieList = nil
         owner?.sessions.changed()
     }

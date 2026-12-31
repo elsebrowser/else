@@ -34,6 +34,7 @@ import (
 	"github.com/elsebrowser/else/internal/script/protocol"
 	"github.com/elsebrowser/else/internal/script/runner"
 	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
+	"golang.org/x/net/idna"
 )
 
 //go:embed renderer.sb
@@ -244,8 +245,23 @@ type frame struct {
 
 var errProtocol = errors.New("invalid renderer response")
 
-// Resolve against the final document URL. Never give a page renderer the
-// list of other sites the user has customised.
+// Decide after redirects, using the supervisor's document URL. Only the
+// effective boolean crosses the boundary into a website renderer.
+func scriptsDisabled(r ipc.Request, u *url.URL) bool {
+	if r.Native && len(r.JavaScriptSites) > 0 && u != nil && (u.Scheme == "https" || weburl.LocalHTTP(u)) {
+		host := strings.ToLower(u.Hostname())
+		// Foundation stores international hostnames as ASCII in site settings.
+		if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+			host = ascii
+		}
+		host = strings.TrimSuffix(host, ".")
+		if allowed, ok := r.JavaScriptSites[host]; ok {
+			return !allowed
+		}
+	}
+	return r.DisableJavaScript
+}
+
 func userStyles(r ipc.Request, u *url.URL) []string {
 	if len(r.WebStyles) == 0 || u == nil || (u.Scheme != "https" && !weburl.LocalHTTP(u)) || (r.Format != "" && r.Format != "HTML") {
 		return nil
@@ -280,6 +296,9 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 		c.trustedFontsOnly = r.TrustedFontsOnly
 		c.scriptRestrictions = r.ScriptRestrictions
 		c.disableJavaScript = r.DisableJavaScript
+		if doc != nil {
+			c.disableJavaScript = scriptsDisabled(r, doc.URL)
+		}
 	} else if r.Type == "layout" || r.Type == "load" {
 		view := r.View()
 		// In-page viewport updates omit the navigation cookie policy.
@@ -293,7 +312,7 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 	}
 	// The authority to run scripts exists for one initial HTML bind only.
 	scripts := serial == 1 && doc != nil && doc.MediaType == "text/html" && r.Format != "MD" &&
-		doc.URL != nil && (doc.URL.Scheme == "https" || weburl.LocalHTTP(doc.URL)) && c.workers.launch() != nil && !r.DisableJavaScript
+		doc.URL != nil && (doc.URL.Scheme == "https" || weburl.LocalHTTP(doc.URL)) && c.workers.launch() != nil && !c.disableJavaScript
 	// Never forward navigation state, cookie choices or submitted fields.
 	action := r.Action
 	var readerCSS *string

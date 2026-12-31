@@ -92,6 +92,7 @@ extension Browser {
             }
             defer {
                 loading = false
+                updateAddressBar()
                 defer { settle() }
                 button("Reload")?.toolTip = "Reload"
                 button("Reload")?.image = NSImage(

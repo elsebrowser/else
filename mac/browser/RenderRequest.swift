@@ -43,13 +43,20 @@ extension Browser {
             trustedFontsOnly: owner?.trustedFontsOnly,
             disableDomainBlocking: displayed != generation || resourcesPending ? owner?.disableDomainBlocking : nil,
             disableCrossSiteBlocking: displayed != generation || resourcesPending ? owner?.disableCrossSiteBlocking : nil,
-            disableJavaScript: owner?.allowJavaScript == false ? true : nil,
+            disableJavaScript: scriptDefault ? nil : true,
             initial: displayed != generation, pixelsOnly: viewport.pixelsOnly && displayedCookieOptOut == (owner?.cookieOptOut == true) && cookieOutcome != "hidden",
             previousTop: displayed == generation ? 0 : max(0, Int(scroll.documentVisibleRect.minY)), top: viewport.top,
             viewport: viewport.height, zoom: zoom,
             generation: generation, type: tiled ? "layout" : action, url: currentURL,
             width: viewport.width, scale: viewport.scale)
-        if request.initial { elsePages.prepare(&request, in: self, traversal: traversal) }
+        if request.initial {
+            elsePages.prepare(&request, in: self, traversal: traversal)
+            if !Application.javaScriptLocked && (traversal || !isBundledPage(currentURL)) {
+                var sites = scriptSites
+                if let temporaryScriptHost { sites[temporaryScriptHost] = true }
+                if !sites.isEmpty { request.javaScriptSites = sites }
+            }
+        }
         return request
     }
 

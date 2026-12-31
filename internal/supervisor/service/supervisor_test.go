@@ -666,7 +666,7 @@ func TestRendererBoundaryScripts(t *testing.T) {
 	launches := 0
 	worker.Open = func(worker.Kind) (*worker.Pipes, error) { launches++; return nil, io.ErrClosedPipe }
 	u, _ := url.Parse("https://example.invalid/")
-	for _, name := range []string{"late", "disabled", "CSP", "non-HTML", "bad size", "duplicate", "late script load", "late module load"} {
+	for _, name := range []string{"late", "disabled", "redirect away", "redirect to exception", "CSP", "non-HTML", "bad size", "duplicate", "late script load", "late module load"} {
 		t.Run(name, func(t *testing.T) {
 			launches = 0
 			doc := &content.Document{URL: u, MediaType: "text/html"}
@@ -684,6 +684,18 @@ func TestRendererBoundaryScripts(t *testing.T) {
 				msg.Serial = 2
 			case "disabled":
 				req.DisableJavaScript = true
+			case "redirect away":
+				req.Native, req.DisableJavaScript = true, true
+				req.URL = "https://allowed.invalid/"
+				req.JavaScriptSites = map[string]bool{"allowed.invalid": true}
+			case "redirect to exception":
+				req.Native, req.DisableJavaScript = true, true
+				req.URL = "https://elsewhere.invalid/"
+				req.JavaScriptSites = map[string]bool{"example.invalid": true}
+				want = 1
+				if err := peer.Send(msg, []byte("{}")); err != nil {
+					t.Fatal(err)
+				}
 			case "CSP":
 				doc.Policies = []string{"script-src 'none'"}
 			case "non-HTML":
@@ -1024,5 +1036,22 @@ func TestLayoutCacheBudget(t *testing.T) {
 	cache.clear()
 	if len(cache) != 0 {
 		t.Fatal("cache was not cleared")
+	}
+}
+
+func TestSiteScriptHostMatching(t *testing.T) {
+	r := ipc.Request{Native: true, DisableJavaScript: true, JavaScriptSites: map[string]bool{"docs.example.org": true, "xn--caf-dma.example": true}}
+	for address, want := range map[string]bool{
+		"https://Docs.Example.org.:8443/path?query": true,
+		"https://example.org/":                      false,
+		"https://sub.docs.example.org/":             false,
+		"https://docs.example.org.other.invalid/":   false,
+		"https://café.example/":                     true,
+		"else:settings":                             false,
+	} {
+		u, err := url.Parse(address)
+		if err != nil || scriptsDisabled(r, u) == want {
+			t.Errorf("unexpected script permission for %s: want allowed=%v", address, want)
+		}
 	}
 }

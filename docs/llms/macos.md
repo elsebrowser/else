@@ -6,7 +6,9 @@ Else Browser accepts UTF-8 HTML, Markdown, plain text, RSS and Atom. Direct link
 
 Use the View menu or press ⌘1 for HTML, ⌘2 for Markdown or ⌘3 for plain text. Only formats available for the current page are enabled.
 
-Press **⌘J** or choose Privacy → Allow JavaScript to toggle the saved Settings → Security preference for regular and private windows. The shortcut reloads a settled HTML page unless it is a form result. Reload other pages to apply the change. Launching with `-no-js` keeps JavaScript off for that run.
+Settings → Security → Allow JavaScript by default sets the fallback for sites without an exception. Press **⌘J**, click the **JS** indicator or choose Privacy → Allow JavaScript on This Site to toggle permission for the exact hostname. A crossed-out indicator means scripts are off. Settings → Security lists the exceptions and lets you remove them. Private tabs inherit saved rules and keep their own changes until the last private window closes.
+
+Press **⇧⌘J** to grant or end temporary access. The grant stays in the current tab until it changes hosts, unloads or closes. Both shortcuts reload the active HTML page once it has finished loading and are unavailable on form results. Reload other tabs to apply changes. The supervisor checks the final hostname after redirects and before restoring a saved layout. Launching with `-no-js` keeps JavaScript off for that run.
 
 Settings → Security blocks inline HTML event handlers such as `onclick` and `onload` by default. Scripts can still register listeners and assign functions to event properties. The separate option to block dynamic JavaScript compilation through `eval()` and function constructors is off by default. Both preferences apply to regular and private windows on the next page load. A page’s Content Security Policy can still block either feature.
 

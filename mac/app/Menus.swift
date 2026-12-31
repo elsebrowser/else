@@ -100,16 +100,21 @@ extension Application: NSMenuDelegate {
     var currentBrowser: Browser? { browsers.first { $0.window === NSApp.keyWindow } }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
         if menu.title == "Privacy" {
+            if menu.numberOfItems > 0 {
+                menu.item(withTitle: "Allow Cookies")?.state = allowCookies ? .on : .off
+                return
+            }
+            menu.autoenablesItems = true
             menu.addItem(withTitle: "Privacy Policy", action: #selector(showPrivacyPolicy), keyEquivalent: "").target = self
             menu.addItem(.separator())
             menu.addItem(withTitle: "Clear Browsing Data…", action: #selector(clearBrowsingData), keyEquivalent: "").target = self
             menu.addItem(.separator())
-            let scripts = menu.addItem(withTitle: "Allow JavaScript", action: #selector(toggleJavaScript), keyEquivalent: "j")
-            scripts.target = self
-            scripts.state = allowJavaScript ? .on : .off
-            scripts.isEnabled = !Self.javaScriptLocked
+            let scripts = menu.addItem(withTitle: "Allow JavaScript on This Site", action: #selector(Browser.toggleSiteScripts(_:)), keyEquivalent: "j")
+            commands.append(scripts)
+            let temporary = menu.addItem(withTitle: "Allow JavaScript Temporarily", action: #selector(Browser.toggleTemporaryScripts(_:)), keyEquivalent: "J")
+            temporary.keyEquivalentModifierMask = [.command, .shift]
+            commands.append(temporary)
             let toggle = menu.addItem(withTitle: "Allow Cookies", action: #selector(toggleCookies), keyEquivalent: "")
             toggle.target = self
             toggle.state = allowCookies ? .on : .off
@@ -117,6 +122,7 @@ extension Application: NSMenuDelegate {
             menu.addItem(withTitle: "Clear Cookies", action: #selector(clearCookies), keyEquivalent: "").target = self
             return
         }
+        menu.removeAllItems()
         if menu.title == "History" {
             addSessionItems(to: menu)
             menu.addItem(withTitle: "Show History", action: #selector(showHistory), keyEquivalent: "").target = self

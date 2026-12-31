@@ -61,6 +61,8 @@ struct Request: Encodable, Equatable, Sendable {
         var challengeHosts: [String]?
         var denyRules: [String]?
         var traceAPIs: Bool
+        var javaScriptSites: [String: Bool]?
+        var privateScripts = false
         var javaScriptLocked = false
         var section = "general"
         var styleMode: String = "all"
@@ -98,6 +100,7 @@ struct Request: Encodable, Equatable, Sendable {
     var trustedFontsOnly: Bool?
     var disableDomainBlocking: Bool?
     var disableCrossSiteBlocking: Bool?
+    var javaScriptSites: [String: Bool]?
     var disableJavaScript: Bool?
     var storedCookies: [StoredCookie]?
     var scopedCookies: Bool?
@@ -293,6 +296,7 @@ struct PageCertificate: Decodable, Sendable {
 }
 
 struct Frame: Decodable, Sendable {
+    var javaScriptDisabled: Bool?
     var certificate: PageCertificate?
     var libraryStats: LibraryStats?
     var rendererStartup: RendererStartup?

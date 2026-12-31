@@ -462,7 +462,7 @@ test-js-fixtures build-js-fixtures: JS_TEST_DIR := $(CURDIR)/bin/test/js-fixture
 test-js-fixtures: JS_TEST_FLAGS := -tags jsfixture
 test-js test-js-fixtures: test-js-unit
 	ELSE_TEST_CLI="$(JS_TEST_DIR)/else-browser" go test ./cmd/else-browser -run '^TestJavaScript$$' -count=1 -v
-	ELSE_TEST_JS_WORKER="$(JS_TEST_DIR)/else-js" go test $(JS_TEST_FLAGS) ./cmd/else-engine -run '^TestSupervised(JavaScript|JavaScriptToggle|ScriptRestrictions|CookieOptOut|ScriptPolicy|ScriptHeader|WorkerRecovery|TabIsolation)$$' -count=1 -v
+	ELSE_TEST_JS_WORKER="$(JS_TEST_DIR)/else-js" go test $(JS_TEST_FLAGS) ./cmd/else-engine -run '^TestSupervised(JavaScript|JavaScriptToggle|SiteJavaScript|ScriptRestrictions|CookieOptOut|ScriptPolicy|ScriptHeader|WorkerRecovery|TabIsolation)$$' -count=1 -v
 	ELSE_JS="$(JS_TEST_DIR)/else-js" go test $(JS_TEST_FLAGS) ./test/cmd/wptreftest -run '^TestScripts$$' -count=1
 	go test $(JS_TEST_FLAGS) -c -o "$(JS_TEST_DIR)/sites.test" ./test/javascript
 	cd test/javascript && "$(JS_TEST_DIR)/sites.test" -test.run '^Test(RustBookJavaScript|JavaScriptFetch|JavaScriptOrigins|JavaScriptModuleCORS|JavaScriptNavigation)$$' -test.v $(JS_RENDER_FLAGS)

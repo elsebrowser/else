@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -407,5 +408,43 @@ func TestSupervisedScriptRestrictions(t *testing.T) {
 		if err != nil || h.Title != tc.title {
 			t.Fatalf("step %d: title %q want %q, %v", i, h.Title, tc.title, err)
 		}
+	}
+}
+
+func TestSupervisedSiteJavaScript(t *testing.T) {
+	launches := scriptWorkers(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/end", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<title>static</title><script>document.querySelector("title").textContent="scripted"</script>`)
+	}))
+	defer srv.Close()
+	tab := newTab(t)
+	other := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	allow := map[string]bool{"127.0.0.1": true}
+	for i, step := range []struct {
+		action, address string
+		off             bool
+		sites           map[string]bool
+		scripted        bool
+	}{
+		{"load", other + "/redirect", true, allow, false},
+		{"load", srv.URL + "/redirect", true, allow, true},
+		{"load", other + "/two", true, allow, false},
+		{"back", "", true, nil, false},
+		{"reload", "", true, allow, true},
+		{"reload", "", false, map[string]bool{"127.0.0.1": false}, false},
+	} {
+		r := request{Type: "layout", Generation: i + 1, RequestID: int64(i + 1), Action: step.action, URL: step.address, Width: 400, Scale: 1, Native: true, Initial: true, DisableJavaScript: step.off, JavaScriptSites: step.sites}
+		h, err := tab.layoutReply(r)
+		if err != nil || (h.Title == "scripted") != step.scripted || h.JavaScriptDisabled == step.scripted {
+			t.Fatalf("step %d: %s %q disabled=%v err=%v", i, h.URL, h.Title, h.JavaScriptDisabled, err)
+		}
+	}
+	if len(*launches) != 2 {
+		t.Fatalf("got %d workers, want 2", len(*launches))
 	}
 }

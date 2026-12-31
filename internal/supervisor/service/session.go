@@ -523,6 +523,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		}
 		f.h.LayoutID = t.layout
 	}
+	f.h.JavaScriptDisabled = t.current.disableJavaScript
 	f.h.URL = page.URL.String()
 	// Only the supervisor can vouch for the document's connection.
 	f.h.Certificate = nil
