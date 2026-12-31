@@ -115,7 +115,7 @@ extension Smoke {
         precondition((browser.commandPanel?.body as? NSTextField)?.stringValue.contains("No certificate") == true)
         browser.currentURL = "https://example.org/"
         browser.displayedURL = browser.currentURL
-        browser.certificate = PageCertificate(subject: "example.org", issuer: "Test CA", validFrom: "Yesterday",
+        browser.document.certificate = PageCertificate(subject: "example.org", issuer: "Test CA", validFrom: "Yesterday",
                                               validUntil: "Tomorrow", fingerprint: String(repeating: "AB", count: 32))
         browser.displayed = browser.generation
         field.stringValue = browser.currentURL
@@ -144,7 +144,7 @@ extension Smoke {
         field.stringValue = browser.currentURL
         precondition(!bar.lock.isHidden && !bar.lock.isEnabled)
         browser.displayedURL = browser.currentURL
-        browser.certificate = nil
+        browser.document.certificate = nil
         browser.displayed = browser.generation
         precondition(bar.lock.isHidden)
         browser.generation += 1

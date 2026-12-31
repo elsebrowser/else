@@ -125,8 +125,11 @@ extension Smoke {
         let feed = Feed(title: "News & notes", items: [article])
         browser.displayedURL = url
         browser.currentURL = url
-        browser.feed = feed
+        browser.document = DisplayedDocument(feedURL: url)
         browser.displayed = browser.generation
+        precondition(browser.favouriteAction == "Add to Favourites")
+        browser.document = DisplayedDocument(feed: feed)
+        browser.updateFavourite()
         let star = browser.controls.bar.star
         precondition(star.toolTip == "Subscribe to Feed (⌘D)")
         star.performClick(nil)
@@ -135,7 +138,7 @@ extension Smoke {
         browser.submitAddress("!rss")
         precondition(browser.currentURL == "else:rss")
         browser.displayedURL = browser.currentURL
-        browser.feed = nil
+        browser.document.feed = nil
         browser.elsePages.displayedRSS = browser.rssPage()
         browser.displayed = browser.generation
         let other = app.makeBrowser()
@@ -172,13 +175,13 @@ extension Smoke {
         precondition(imported.subscriptions.count == 1 && imported.subscriptions[0].feed.title == feed.title)
         precondition(imported.contains(url) && imported.subscriptions[0].feed.items.isEmpty)
         browser.displayedURL = url
-        browser.feed = feed
+        browser.document.feed = feed
         browser.displayed = browser.generation
         browser.toggleFavourite()
         precondition(app.feeds.subscriptions.isEmpty && app.bookmarks.entries.isEmpty)
-        browser.feedURL = url
+        browser.document.feedURL = url
         browser.unload()
-        precondition(browser.feed == nil && browser.feedURL == nil)
+        precondition(browser.document.feed == nil && browser.document.feedURL == nil)
         let reader = app.makeBrowser()
         defer { reader.window.close() }
         reader.displayedURL = "else:rss"

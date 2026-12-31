@@ -6,11 +6,11 @@ extension Browser {
     }
 
     var isSaved: Bool {
-        feed != nil ? owner?.feeds.contains(displayedURL) == true : owner?.bookmarks.contains(displayedURL) == true
+        document.feed != nil ? owner?.feeds.contains(displayedURL) == true : owner?.bookmarks.contains(displayedURL) == true
     }
 
     var favouriteAction: String {
-        if feed != nil { return isSaved ? "Unsubscribe from Feed" : "Subscribe to Feed" }
+        if document.feed != nil { return isSaved ? "Unsubscribe from Feed" : "Subscribe to Feed" }
         return isSaved ? "Remove from Favourites" : "Add to Favourites"
     }
 

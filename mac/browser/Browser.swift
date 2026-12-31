@@ -19,6 +19,12 @@ final class PageScrollView: NSScrollView {
     }
 }
 
+struct DisplayedDocument {
+    var certificate: PageCertificate?
+    var feed: Feed?
+    var feedURL: String?
+}
+
 @MainActor
 final class Browser: NSObject, NSWindowDelegate {
     let engine: Engine
@@ -102,9 +108,7 @@ final class Browser: NSObject, NSWindowDelegate {
             }
         }
     }
-    var certificate: PageCertificate?
-    var feed: Feed?
-    var feedURL: String?
+    var document = DisplayedDocument()
     let elsePages = ElsePages()
     var styleEditor = StyleEditor()
     var cookieList: CookieList?
@@ -359,9 +363,7 @@ final class Browser: NSObject, NSWindowDelegate {
         scroll.documentView = nil
         scroll.hold = nil
         resourcesPending = false
-        certificate = nil
-        feed = nil
-        feedURL = nil
+        document = DisplayedDocument()
         elsePages.unload()
         cookieList = nil
         styleEditor = StyleEditor()

@@ -337,7 +337,7 @@ extension Browser: NSToolbarDelegate {
 
     @objc fileprivate func changeFormat() {
         guard let label = formats.titleOfSelectedItem, label != (format ?? formats.itemTitles.first) else { return }
-        if label == "RSS", let feedURL {
+        if label == "RSS", let feedURL = document.feedURL {
             follow(feedURL)
             return
         }

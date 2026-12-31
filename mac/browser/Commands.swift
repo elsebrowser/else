@@ -68,7 +68,7 @@ extension PageCertificate {
 extension Browser {
     private var pageCertificate: PageCertificate? {
         guard displayed >= 0, displayedURL.hasPrefix("https://") else { return nil }
-        return certificate
+        return document.certificate
     }
 
     func updateAddressBar() {

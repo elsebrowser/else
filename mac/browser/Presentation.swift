@@ -74,9 +74,7 @@ extension Browser {
                     }
                     currentURL = frame.url
                     displayedURL = frame.url
-                    certificate = frame.certificate
-                    feed = frame.feed
-                    feedURL = frame.feedURL
+                    document = DisplayedDocument(certificate: frame.certificate, feed: frame.feed, feedURL: frame.feedURL)
                     elsePages.present(frame.url, request: request)
                     displayedTrustedFontsOnly = request.trustedFontsOnly == true
                     displayedBlockingDisabled = request.disableDomainBlocking == true
