@@ -18,7 +18,7 @@ On recognised Google and DuckDuckGo searches, the local **MD** view shows organi
 
 ## Native macOS app
 
-Build with Go 1.27.5 or later, Make and a Swift 6 toolchain with the macOS SDK. Export [`MAC_IDENTITY`](macos.md#app-sandbox) for targets that sign the app.
+The app requires macOS 26.0 (Tahoe) or later. Build with Go 1.27.5 or later, Make and a Swift 6 toolchain with the macOS SDK. Export [`MAC_IDENTITY`](macos.md#app-sandbox) for targets that sign the app.
 
 - `make compile-mac` compiles the app, services and helpers in `tmp/Else.app.build/` without a signing identity. It leaves the app bundle untouched.
 - `make mac` runs `compile-mac`, assembles `bin/Else.app`, then signs and verifies it. The default app uses a supervisor per tab and a restricted renderer per document.

@@ -35,9 +35,15 @@ identity "$engine" com.elsebrowser.Else.EngineService
 identity "$engine/Contents/Helpers/else-engine" com.elsebrowser.Else.engine
 identity "$workers" com.elsebrowser.Else.WorkerService
 identity "$workers/Contents/Helpers/else-media" com.elsebrowser.Else.media
+minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")
+test "$minimum" = "$(plutil -extract LSMinimumSystemVersion raw mac/app/Info.plist)"
 if [ "$(uname -m)" = arm64 ]; then
     for native in "$app/Contents/MacOS/Else" "$engine/Contents/MacOS/EngineService" \
         "$workers/Contents/MacOS/WorkerService" "$workers/Contents/Helpers/else-media"; do
+        if [ "$(otool -l "$native" | awk '$1 == "minos" {print $2}')" != "$minimum" ]; then
+            echo "Expected macOS $minimum deployment target in $native" >&2
+            exit 1
+        fi
         if ! lipo -archs "$native" | grep -qw arm64e; then
             echo "Missing pointer-authenticated arm64e slice in $native" >&2
             exit 1

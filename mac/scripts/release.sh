@@ -8,11 +8,14 @@ fail() {
 }
 
 : "${RELEASE_IDENTITY:?Set RELEASE_IDENTITY to the Developer ID Application certificate hash}"
+case ${BUILD_NUMBER:-} in
+    ''|0*|*[!0-9]*) fail "Set BUILD_NUMBER to a positive integer without leading zeros" ;;
+esac
 profile=${NOTARY_PROFILE:-else-notary}
 [ "$(uname -m)" = arm64 ] || fail "Build the Apple Silicon release on arm64"
 revision=$(git rev-parse --verify HEAD)
 version=$(cat internal/lib/version/VERSION)
-destination=bin/release/$version
+destination=bin/release/$version/$BUILD_NUMBER
 [ ! -e "$destination" ] || fail "Release already exists at $destination"
 
 clean_checkout() {
@@ -31,15 +34,16 @@ printf '%s\n' "$identities" | awk -v id="$RELEASE_IDENTITY" '
 ' || fail "No matching Developer ID Application signing identity"
 xcrun notarytool history --keychain-profile "$profile" >/dev/null
 
-mkdir -p tmp bin/release
+mkdir -p tmp "bin/release/$version"
 stage=$(mktemp -d tmp/release.XXXXXXXX)
 trap 'rm -rf "$stage" || echo "Could not fully clean $stage" >&2' EXIT
 app=$stage/Else.app
 plist=$app/Contents/Info.plist
-make candidate-mac APP="$app" SMOKE=0
+make candidate-mac APP="$app" SMOKE=0 BUILD_NUMBER="$BUILD_NUMBER"
 clean_checkout
 [ "$(plutil -extract ElseGitCommit raw "$plist")" = "$revision" ] &&
     [ "$(plutil -extract ElseGitDirty raw "$plist")" = false ] &&
+    [ "$(plutil -extract CFBundleVersion raw "$plist")" = "$BUILD_NUMBER" ] &&
     [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version" ] ||
     fail "Candidate does not match $version at $revision"
 

@@ -4,6 +4,9 @@ set -eu
 dir=$(dirname "$0")/..
 version=$(cat "$dir/../internal/lib/version/VERSION")
 cp "$dir/app/Info.plist" "$1"
+if [ -n "${2:-}" ]; then
+    plutil -replace CFBundleVersion -string "$2" "$1"
+fi
 plutil -insert CFBundleShortVersionString -string "$version" "$1"
 if revision=$(git rev-parse --verify HEAD 2>/dev/null); then
     plutil -insert ElseGitCommit -string "$revision" "$1"

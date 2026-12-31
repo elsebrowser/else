@@ -163,7 +163,7 @@ MAC_BUILD := $(patsubst $(CURDIR)/bin/%,tmp/%,$(abspath $(APP))).build/$(MAC_MOD
 MEDIA_SOURCES := $(wildcard mac/media/*.swift)
 
 # Use the pointer-authenticated ABI for native Apple silicon code, preserving
-# the Swift deployment target and leaving Intel and Go targets unchanged.
+# the architecture selected by Swift on Intel. Use the app minimum on every build host.
 NATIVE_TARGET = -target $$(head -n 1 "$(MAC_BUILD)/toolchain")
 
 # Let swiftc track dependencies between Swift files, including changes to
@@ -177,8 +177,9 @@ $(MAC_BUILD)/Else: $(MAC_BUILD)/toolchain
 $(MAC_BUILD)/toolchain: check-mac-toolchain
 	mkdir -p $(@D)
 	@xcrun swiftc -print-target-info > $@.tmp
-	@triple=$$(plutil -extract target.triple raw $@.tmp) && \
-		{ echo "$$triple" | sed 's/^arm64-/arm64e-/'; cat $@.tmp; xcrun --show-sdk-path; } > $@.new
+	@arch=$$(plutil -extract target.arch raw $@.tmp) && \
+		minimum=$$(plutil -extract LSMinimumSystemVersion raw mac/app/Info.plist) && \
+		{ echo "$$arch-apple-macosx$$minimum" | sed 's/^arm64-/arm64e-/'; cat $@.tmp; xcrun --show-sdk-path; } > $@.new
 	@mv -f $@.new $@.tmp
 	@if cmp -s $@.tmp $@; then $(RM) $@.tmp; else mv -f $@.tmp $@; fi
 
@@ -200,7 +201,7 @@ $(MAC_BUILD)/else-media: $(MEDIA_SOURCES) mac/media $(filter %.swift %.plist,$(M
 # of the binaries so the compiler can reuse the originals.
 .PHONY: compile-mac compile-engine $(MAC_BUILD)/else-engine $(MAC_BUILD)/else-js $(MAC_BUILD)/else-renderer
 compile-mac: $(MAC_BUILD)/Else compile-engine $(MAC_BUILD)/else-media $(MAC_BUILD)/EngineService
-	sh mac/scripts/build-info.sh $(MAC_BUILD)/Info.plist
+	sh mac/scripts/build-info.sh $(MAC_BUILD)/Info.plist "$(BUILD_NUMBER)"
 compile-engine: $(MAC_BUILD)/else-engine
 $(MAC_BUILD)/else-engine:
 	go build -trimpath -o "$@" ./cmd/else-supervisor
@@ -210,7 +211,7 @@ $(MAC_BUILD)/else-js:
 	sh cmd/else-engine/build-renderer.sh --javascript -o "$@"
 
 $(MAC_BUILD)/else-renderer:
-	sh cmd/else-engine/build-renderer.sh -o "$@"
+	sh cmd/else-engine/build-renderer.sh -o "$@" $(if $(BUILD_NUMBER),-ldflags "-X main.macBuild=$(BUILD_NUMBER)")
 
 define install_workers
 	mkdir -p $(WORKERS)/Contents/MacOS $(WORKERS)/Contents/Helpers $(WORKERS)/Contents/Resources

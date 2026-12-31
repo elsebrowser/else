@@ -41,6 +41,9 @@ var welcome []byte
 //go:embed about.html
 var about string
 
+// Set by the linker for numbered macOS candidates.
+var macBuild string
+
 //go:embed commands.md
 var commands []byte
 
@@ -52,7 +55,11 @@ func bundled(address string) []byte {
 	case "else:welcome":
 		return welcome
 	case "else:about":
-		return []byte(strings.ReplaceAll(builtinStyles(about), "{{version}}", version.Number))
+		number := version.Number
+		if macBuild != "" {
+			number += " (" + macBuild + ")"
+		}
+		return []byte(strings.ReplaceAll(builtinStyles(about), "{{version}}", number))
 	}
 	return nil
 }

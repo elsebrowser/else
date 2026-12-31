@@ -20,6 +20,15 @@ func TestAboutPage(t *testing.T) {
 	}
 }
 
+func TestAboutMacBuild(t *testing.T) {
+	previous := macBuild
+	t.Cleanup(func() { macBuild = previous })
+	macBuild = "42"
+	if !bytes.Contains(bundled("else:about"), []byte("Version "+version.Number+" (42)<")) {
+		t.Fatal("missing Mac build number on About page")
+	}
+}
+
 func TestCommandsPage(t *testing.T) {
 	tab := newTab(t)
 	r := request{Type: "load", Generation: 1, URL: "else:welcome", Width: 800, Scale: 1, Native: true}
