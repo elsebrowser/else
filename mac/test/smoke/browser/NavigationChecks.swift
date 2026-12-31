@@ -156,6 +156,36 @@ extension Smoke {
         precondition(first.deferredTab == nil && first.displayedURL == url && first.generation > 1)
     }
 
+    static func checkCommandClick() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = Application(directory: directory) { NavigationPeer() }
+        defer {
+            for tab in app.browsers { tab.window.close() }
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let parent = app.makeBrowser()
+        parent.openAddress("https://example.invalid/")
+        let view = try await ready(parent)
+        let bounds = Run.Box(Min: .init(X: 0, Y: 0), Max: .init(X: 100, Y: 30))
+        view.links = [Run(Bounds: bounds, Text: "https://example.invalid/help", group: 1, ends: nil)]
+        func commandClick(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: view.convert(NSPoint(x: 10, y: 10), to: nil),
+                modifierFlags: .command, timestamp: 0, windowNumber: parent.window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        let generation = parent.generation
+        view.mouseDown(with: commandClick(.leftMouseDown))
+        view.mouseUp(with: commandClick(.leftMouseUp))
+        precondition(app.browsers.count == 2)
+        let linked = app.browsers.last!
+        precondition(linked.action == "follow" && linked.currentURL == "https://example.invalid/help")
+        precondition(linked.window.tabGroup?.selectedWindow === parent.window)
+        precondition(parent.generation == generation)
+        try await ready(linked)
+        precondition(linked.displayedURL == "https://example.invalid/help")
+    }
+
     static func checkOpenTabs() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let app = Application(directory: directory) { NavigationPeer() }
@@ -265,6 +295,7 @@ extension Smoke {
     static func checkNavigationSwap() async throws {
         try await checkTabUnloading()
         try await checkOpenTabs()
+        try await checkCommandClick()
         try await checkFormatShortcuts()
         try await checkLiveInspectors()
         let peer = NavigationPeer()

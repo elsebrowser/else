@@ -138,16 +138,26 @@ extension Browser {
 
     @objc func focus(_ sender: Any) { address.selectText(sender) }
 
-    func follow(_ url: String) {
+    func follow(_ url: String, inNewTab: Bool = false) {
+        let target: Browser
+        if inNewTab {
+            guard let tab = owner?.makeBrowser(isPrivate: isPrivate) else { return }
+            tab.window.setFrame(window.frame, display: false)
+            window.addTabbedWindow(tab.window, ordered: .above)
+            window.tabGroup?.selectedWindow = window
+            target = tab
+        } else {
+            target = self
+        }
         if displayed == generation, displayedURL == "about:favourites" || displayedURL == "about:history",
            displayedLibrary?.rows.contains(where: { $0.address == url }) == true {
-            openAddress(url)
+            target.openAddress(url)
             return
         }
-        currentURL = url
-        address.stringValue = url
-        window.makeFirstResponder(scroll.documentView)
-        navigate("follow")
+        target.currentURL = url
+        target.address.stringValue = url
+        target.window.makeFirstResponder(target.scroll.documentView)
+        target.navigate("follow")
     }
 
     @objc func submit(_ sender: Any) {

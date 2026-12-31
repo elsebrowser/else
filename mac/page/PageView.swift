@@ -618,7 +618,11 @@ final class PageView: NSView {
                 browser?.activity.add(.linkCancelled, "link press cancelled: released off the original link")
                 return
             }
-            browser?.clicked { [weak browser] in browser?.follow(destination) }
+            if event.modifierFlags.contains(.command) {
+                browser?.follow(destination, inNewTab: true)
+            } else {
+                browser?.clicked { [weak browser] in browser?.follow(destination) }
+            }
         case nil:
             if picker == nil && event.clickCount > 0 { browser?.clicked() }
         }
