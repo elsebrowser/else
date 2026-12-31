@@ -77,6 +77,10 @@ extension Smoke {
         let status = list.table.tableColumn(withIdentifier: .init("Status"))
         let field = list.tableView(list.table, viewFor: status, row: 0) as! NSTextField
         precondition(field.stringValue == "Blocked")
+        list.rows.append(Exchange(url: "/style.css", kind: "text/css", error: "", fromCache: true,
+                                  status: 200, bytes: 500, start: 1, duration: 0))
+        let cached = list.tableView(list.table, viewFor: status, row: 1) as! NSTextField
+        precondition(cached.stringValue == "Cached")
         var detail = ""
         list.onSelect = { detail = $0 }
         list.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)

@@ -330,7 +330,7 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	t.client.DenyRules = r.DenyRules
 	t.client.ChallengeHosts = r.ChallengeHosts
 	t.client.SetUserAgent(r.UserAgent)
-	nav := client.Navigation{Activated: r.Native && r.Initial && r.UserActivated}
+	nav := client.Navigation{Activated: r.Native && r.Initial && r.UserActivated, Reload: action == "reload"}
 	// An offer belongs to one tab and can be used only on the next navigation.
 	approved := t.downloadOffer
 	t.downloadOffer = nil
@@ -347,7 +347,7 @@ func (t *tab) navigate(ctx context.Context, r ipc.Request, action string, w *ipc
 	}
 	ctx = client.WithNavigation(ctx, nav)
 	t.client.SetCookies(r.Cookies, previous)
-	t.client.SetCache(r.Native, action == "reload" || r.Type == "rss")
+	t.client.SetCache(r.Native, r.Type == "rss")
 	t.client.SetScriptCache("")
 	if r.Native && r.PersistentScripts {
 		t.client.SetScriptCache(os.Getenv("ELSE_SCRIPT_CACHE"))

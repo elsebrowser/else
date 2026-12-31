@@ -196,7 +196,11 @@ private extension Exchange {
         "Cookies — \(sent) sent, \(received) received, \(accepted) accepted, \(rejected) rejected"
     }
     var statusCode: Int { scriptRevalidated == true ? 304 : status }
-    var statusLabel: String { blockedBy != nil ? "Blocked" : (statusCode == 0 ? "—" : String(statusCode)) }
+    var statusLabel: String {
+        if blockedBy != nil { return "Blocked" }
+        if fromCache == true { return "Cached" }
+        return statusCode == 0 ? "—" : String(statusCode)
+    }
 
     func precedes(_ other: Exchange, column: String) -> Bool {
         switch column {

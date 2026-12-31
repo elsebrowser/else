@@ -340,3 +340,54 @@ func TestStaleCookieResponseValidators(t *testing.T) {
 		t.Fatal(hits.Load())
 	}
 }
+
+func TestNavigationReload(t *testing.T) {
+	const address = "https://example.org/"
+	origin, _ := url.Parse(address)
+	c := New()
+	c.SetCache(true, false)
+	var info RequestInfo
+	c.OnRequest = func(i RequestInfo) { info = i }
+	calls := map[string]int{}
+	c.WrapTransport = func(kind string, _ http.RoundTripper) http.RoundTripper {
+		return cannedTransport(func(req *http.Request) (*http.Response, error) {
+			path := req.URL.Path
+			calls[path]++
+			h := http.Header{}
+			h.Add("Cache-Control", "public")
+			h.Add("Cache-Control", "max-age=31536000")
+			h.Set("ETag", `"v1"`)
+			h.Set("Content-Type", "text/css")
+			if kind == "Document" {
+				h.Set("Content-Type", "text/html")
+			} else if path == "/stale" {
+				h.Set("Cache-Control", "no-cache")
+			}
+			status, body := 200, "body{}"
+			if calls[path] == 2 {
+				if req.Header.Get("If-None-Match") != `"v1"` || (req.Header.Get("Cache-Control") == "no-cache") != (kind == "Document") {
+					t.Errorf("unexpected validation for %s: %v", path, req.Header)
+				}
+				status, body = 304, ""
+			}
+			return &http.Response{Request: req, StatusCode: status, Header: h, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body))}, nil
+		})
+	}
+	for _, reload := range []bool{false, true} {
+		ctx := WithNavigation(t.Context(), Navigation{Reload: reload})
+		if _, err := c.FetchContext(ctx, address); err != nil || info.FromCache || reload && info.Status != 304 {
+			t.Fatalf("document: %v, %+v", err, info)
+		}
+		r := c.Resources(origin)
+		for _, path := range []string{"/fresh", "/stale"} {
+			doc := r.Load(ctx, origin.JoinPath(path), Sheet)
+			if doc == nil || string(doc.Body) != "body{}" || info.FromCache != (reload && path == "/fresh") || (info.Status == 304) != (reload && path == "/stale") {
+				t.Fatalf("%s reload=%v: %+v", path, reload, info)
+			}
+		}
+		r.Close()
+	}
+	if calls["/"] != 2 || calls["/fresh"] != 1 || calls["/stale"] != 2 {
+		t.Fatal(calls)
+	}
+}

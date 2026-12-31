@@ -449,6 +449,8 @@ final class DeveloperPanel: NSView {
         let summary = blocked == 0 ? count : "\(count)  ·  \(blocked) blocked"
         let local = rows.compactMap(\.librarySavedBytes)
         var totals = [summary]
+        let cached = rows.count { $0.fromCache == true }
+        if cached > 0 { totals.append("\(cached) cached") }
         if !local.isEmpty {
             let checked = rows.count { $0.scriptRevalidated == true }
             if local.count > checked { totals.append("\(local.count - checked) local JS") }

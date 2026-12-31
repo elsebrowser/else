@@ -14,6 +14,7 @@ import (
 type Navigation struct {
 	Source    *url.URL
 	Activated bool
+	Reload    bool // Revalidate the document while retaining fresh subresources.
 	Upgrade   weburl.Upgrade
 }
 

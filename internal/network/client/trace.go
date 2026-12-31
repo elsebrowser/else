@@ -69,7 +69,8 @@ func (c *Client) doTracked(h *http.Client, req *http.Request, kind string, top *
 				dir = c.scriptDir
 			}
 		}
-		traced.Transport = cacheTransport{traced.Transport, c.cache, originKey(top), kind, record, c.reload, dir, c.script}
+		reload := c.reload || kind == "Document" && navigation(req.Context()).Reload
+		traced.Transport = cacheTransport{traced.Transport, c.cache, originKey(top), kind, record, reload, dir, c.script}
 	}
 	if c.cookies != nil {
 		traced.Transport = &cookieTransport{RoundTripper: traced.Transport, jars: c.cookies, mu: c.cookieMu, load: c.loadCookies, top: originKey(top), document: kind == "Document"}
@@ -178,6 +179,7 @@ func (o observer) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if cached, ok := resp.Body.(*cachedBody); ok {
 		if cached.revalidated {
+			info.Status = http.StatusNotModified
 			info.Kind += " (validated)"
 		} else {
 			info.FromCache = true
