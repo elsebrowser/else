@@ -9,3 +9,19 @@
 .claude/
 .worktrees/
 .build/
+
+# Signing keys, certificates and provisioning profiles
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.crt
+*.der
+*.csr
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
