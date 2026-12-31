@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -59,10 +60,10 @@ func (c *Client) SetCookies(enabled bool, previous *url.URL) {
 
 // Only fixed reasons may reach the Network panel. Never include cookie data.
 func (j sessionCookies) store(u *url.URL, cookies []*http.Cookie) (accepted int, reasons []string) {
-	return j.storeFrom(u, cookies, false)
+	return j.storeFrom(u, cookies, false, nil)
 }
 
-func (j sessionCookies) storeFrom(u *url.URL, cookies []*http.Cookie, script bool) (accepted int, reasons []string) {
+func (j sessionCookies) storeFrom(u *url.URL, cookies []*http.Cookie, script bool, redirect *formRedirectCookies) (accepted int, reasons []string) {
 	if len(cookies) == 0 {
 		return 0, nil
 	}
@@ -104,6 +105,7 @@ func (j sessionCookies) storeFrom(u *url.URL, cookies []*http.Cookie, script boo
 			reject("size limit")
 			continue
 		}
+		explicitSecure, explicitDomain := cookie.Secure, cookie.Domain
 		copyCookie := *cookie
 		// Ordinary HTTPS responses and script assignments may omit Secure.
 		copyCookie.Secure = true
@@ -167,9 +169,23 @@ func (j sessionCookies) storeFrom(u *url.URL, cookies []*http.Cookie, script boo
 		}
 		delete(pair.saved, key)
 		delete(pair.session, key)
+		// Only the final accepted update to this key in the 303 may travel.
+		if redirect != nil {
+			delete(redirect.fresh, key)
+			if !deleting && explicitSecure && explicitDomain != "" && !cookie.Partitioned && cookie.SameSite != http.SameSiteStrictMode {
+				// Storage normalizes a Domain equal to the source host to
+				// host-only. Let the jar check the explicit scope for this hop.
+				fresh := *cookie
+				fresh.Domain = explicitDomain
+				redirect.fresh[key] = &fresh
+			}
+		}
 		if !deleting {
 			if len(pair.keys) >= maxOriginCookies {
 				oldest := pair.keys[0]
+				if redirect != nil {
+					delete(redirect.fresh, oldest)
+				}
 				delete(pair.saved, oldest)
 				delete(pair.session, oldest)
 				remove := []*http.Cookie{{Name: oldest.name, Domain: oldest.domain, Path: oldest.path, MaxAge: -1, Secure: true}}
@@ -220,22 +236,70 @@ type cookieTransport struct {
 	jars              sessionCookies
 	top               string
 	document, crossed bool
+	pending           *formRedirectCookies
+	redirected        *formRedirectCookies
 	sent, accepted    int
 	rejected          string // per exchange, reset on redirect
 }
 
+// A form POST can offer cookies to its immediate GET. Never consult the
+// source's older cookies or import the result into the destination jars.
+type formRedirectCookies struct {
+	from          *url.URL
+	fresh         map[cookieKey]*http.Cookie
+	matched, sent int
+}
+
+func (r *formRedirectCookies) apply(target *url.URL, pair *originJars, cookies []*http.Cookie) []*http.Cookie {
+	// Let the standard jar enforce path, domain and expiry at send time.
+	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+	for _, cookie := range r.fresh {
+		jar.SetCookies(r.from, []*http.Cookie{cookie})
+	}
+	matches := jar.Cookies(target)
+	r.matched = len(matches)
+	// A fresh value may supersede the same Domain and Path for this GET.
+	// Never shadow a host-only cookie or a differently scoped one.
+	if pair != nil {
+		matches = slices.DeleteFunc(matches, func(candidate *http.Cookie) bool {
+			return slices.ContainsFunc(pair.keys, func(k cookieKey) bool {
+				return k.name == candidate.Name && (k.domain == "" || r.fresh[k] == nil || pair.saved[k].Strict || pair.session[k].Strict)
+			})
+		})
+		cookies = slices.DeleteFunc(cookies, func(old *http.Cookie) bool {
+			return slices.ContainsFunc(matches, func(c *http.Cookie) bool { return c.Name == old.Name })
+		})
+	}
+	r.sent = len(matches)
+	r.fresh = nil
+	return append(cookies, matches...)
+}
+
 // Mirror the outgoing Cookie header when checking a history entry.
 func (j sessionCookies) withCookies(req *http.Request, crossed bool) (*http.Request, int) {
-	pair := j[originKey(req.URL)]
-	if pair == nil || crossed && req.Method != http.MethodGet {
+	return j.withRedirectCookies(req, crossed, nil)
+}
+
+func (j sessionCookies) withRedirectCookies(req *http.Request, crossed bool, redirect *formRedirectCookies) (*http.Request, int) {
+	if crossed && req.Method != http.MethodGet {
 		return req, 0
 	}
-	jar := pair.all
-	if crossed {
-		jar = pair.lax
+	pair := j[originKey(req.URL)]
+	var cookies []*http.Cookie
+	if pair != nil {
+		jar := pair.all
+		if crossed {
+			jar = pair.lax
+		}
+		cookies = jar.Cookies(req.URL)
+	}
+	if redirect != nil {
+		cookies = redirect.apply(req.URL, pair, cookies)
+	}
+	if len(cookies) == 0 {
+		return req, 0
 	}
 	req = req.Clone(req.Context())
-	cookies := jar.Cookies(req.URL)
 	for _, cookie := range cookies {
 		req.AddCookie(cookie)
 	}
@@ -265,7 +329,16 @@ func (t *cookieTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
-	req, t.sent = t.jars.withCookies(req, t.crossed)
+	t.redirected = nil
+	if r := t.pending; r != nil {
+		t.pending = nil
+		if req.Method == http.MethodGet && req.Body == nil && req.URL.Scheme == "https" &&
+			!strings.EqualFold(r.from.Hostname(), req.URL.Hostname()) && sameSite(r.from, req.URL) &&
+			cmp.Or(r.from.Port(), "443") == cmp.Or(req.URL.Port(), "443") {
+			t.redirected = r
+		}
+	}
+	req, t.sent = t.jars.withRedirectCookies(req, t.crossed, t.redirected)
 	t.mu.Unlock()
 	resp, err := t.RoundTripper.RoundTrip(req)
 	if err == nil {
@@ -273,7 +346,10 @@ func (t *cookieTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		defer t.mu.Unlock()
 		cookies := resp.Cookies()
 		var reasons []string
-		t.accepted, reasons = t.jars.store(req.URL, cookies)
+		if t.document && req.Method == http.MethodPost && req.URL.Scheme == "https" && resp.StatusCode == http.StatusSeeOther {
+			t.pending = &formRedirectCookies{from: req.URL, fresh: make(map[cookieKey]*http.Cookie)}
+		}
+		t.accepted, reasons = t.jars.storeFrom(req.URL, cookies, false, t.pending)
 		if len(cookies) < len(resp.Header.Values("Set-Cookie")) {
 			reasons = append(reasons, "unparsed Set-Cookie")
 		}
@@ -306,7 +382,7 @@ func (r *Resources) DocumentCookie(write bool, value string) string {
 		if err != nil || cookie.HttpOnly {
 			return ""
 		}
-		c.cookies.storeFrom(u, []*http.Cookie{cookie}, true)
+		c.cookies.storeFrom(u, []*http.Cookie{cookie}, true, nil)
 		return ""
 	}
 	pair := c.cookies[originKey(u)]

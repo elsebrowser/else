@@ -183,6 +183,10 @@ func (o observer) RoundTrip(req *http.Request) (*http.Response, error) {
 	b := &observedBody{ReadCloser: resp.Body, info: info, start: start, done: o.done}
 	if o.logResponses {
 		b.beginTrace(o.kind, req, resp)
+		if t, ok := o.RoundTripper.(*cookieTransport); ok && t.redirected != nil {
+			r := t.redirected
+			b.info.LocalResponse.Summary = fmt.Sprintf("303 domain cookies matched=%d sent=%d conflicts=%d", r.matched, r.sent, r.matched-r.sent)
+		}
 	}
 	resp.Body = b
 	return resp, nil

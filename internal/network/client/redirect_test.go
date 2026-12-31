@@ -362,3 +362,148 @@ func TestFormSeeOtherLimits(t *testing.T) {
 		})
 	}
 }
+
+func TestFormSeeOtherCookies(t *testing.T) {
+	origin, _ := url.Parse("https://consent.example.org/save")
+	for _, tc := range []struct {
+		name, host, prior, want, counts string
+	}{
+		{"fresh", "www.example.org", "", "choice=new", "matched=1 sent=1 conflicts=0"},
+		{"same-key", "www.example.org:443", "choice=old; Domain=example.org", "choice=new", "matched=1 sent=1 conflicts=0"},
+		{"host-only", "www.example.org", "choice=old", "choice=old", "matched=1 sent=0 conflicts=1"},
+		{"strict", "www.example.org", "choice=old; Domain=example.org; SameSite=Strict", "", "matched=1 sent=0 conflicts=1"},
+		{"no-match", "www.example.org", "", "", "matched=0 sent=0 conflicts=0"},
+		{"different-port", "www.example.org:8443", "", "", ""},
+		{"disabled", "www.example.org", "", "", ""},
+		{"logging-off", "www.example.org", "", "choice=new", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, _ := url.Parse("https://" + tc.host + "/")
+			calls := 0
+			c := redirectClient(func(req *http.Request) (*http.Response, error) {
+				calls++
+				resp := &http.Response{Request: req, Header: http.Header{"Content-Type": {"text/html"}}, Body: http.NoBody, StatusCode: 200}
+				switch calls {
+				case 1:
+					req.Body.Close()
+					resp.StatusCode = 303
+					resp.Header.Set("Location", home.String())
+					if tc.name != "no-match" {
+						resp.Header.Add("Set-Cookie", "choice=new; Domain=.example.org; Secure; Max-Age=600")
+					}
+					for _, v := range []string{
+						"host=secret; Secure", "plain=secret; Domain=example.org",
+						"strict=secret; Domain=example.org; Secure; SameSite=Strict",
+						"part=secret; Domain=example.org; Secure; Partitioned",
+						"bad=secret; Domain=org; Secure", "__Host-bad=secret; Domain=example.org; Path=/; Secure",
+						"other=secret; Domain=example.org; Path=/else; Secure",
+						"gone=secret; Domain=example.org; Secure", "gone=; Domain=example.org; Max-Age=0; Secure",
+						"changed=secret; Domain=example.org; Secure", "changed=secret; Domain=example.org",
+					} {
+						resp.Header.Add("Set-Cookie", v)
+					}
+				case 2:
+					if req.Method != "GET" || req.Body != nil || req.Header.Get("Cookie") != tc.want {
+						t.Fatalf("unexpected immediate GET cookies: %q", req.Header.Get("Cookie"))
+					}
+					resp.StatusCode = 302
+					resp.Header.Set("Location", "/again")
+					resp.Body = io.NopCloser(strings.NewReader("<html>redirect</html>"))
+				case 3:
+					want, _, _ := strings.Cut(tc.prior, ";")
+					if tc.name == "strict" {
+						want = ""
+					}
+					if req.Header.Get("Cookie") != want {
+						t.Fatalf("cookies on next hop: %q", req.Header.Get("Cookie"))
+					}
+				default:
+					t.Fatal("extra request")
+				}
+				return resp, nil
+			})
+			if tc.name != "disabled" {
+				c.SetCookies(true, origin)
+				c.cookies.store(origin, []*http.Cookie{{Name: "existing", Value: "secret", Secure: true, Domain: "example.org"}})
+				if tc.prior != "" {
+					old, err := http.ParseSetCookie(tc.prior + "; Secure; Path=/")
+					if err != nil {
+						t.Fatal(err)
+					}
+					c.cookies.store(home, []*http.Cookie{old})
+				}
+			}
+			c.LogResponses = tc.name != "logging-off"
+			var events []RequestInfo
+			c.OnRequest = func(i RequestInfo) { events = append(events, i) }
+			post := &FormBody{Data: strings.NewReader("x"), Length: 1}
+			if _, err := c.FetchForm(t.Context(), origin, origin.String(), post, nil); err != nil || calls != 3 || len(events) != 3 {
+				t.Fatalf("calls=%d events=%d err=%v", calls, len(events), err)
+			}
+			for i, event := range events {
+				if !c.LogResponses {
+					if event.LocalResponse != nil {
+						t.Fatal("trace while disabled")
+					}
+					continue
+				}
+				summary := event.LocalResponse.Summary
+				if i == 1 && tc.counts != "" {
+					if !strings.HasPrefix(summary, "303 domain cookies "+tc.counts+" script tags ") {
+						t.Fatal(summary)
+					}
+				} else if strings.Contains(summary, "303 domain cookies") {
+					t.Fatal("unexpected redirect counts", summary)
+				}
+				if strings.Contains(summary, "choice") || strings.Contains(summary, "secret") {
+					t.Fatal("cookie data in log")
+				}
+			}
+			if strings.Contains(c.Resources(home).DocumentCookie(false, ""), "choice=new") {
+				t.Fatal("redirect cookie visible to destination script")
+			}
+			if pair := c.cookies[originKey(home)]; pair != nil && len(pair.saved) != 0 {
+				t.Fatal("persisted redirect cookie at destination")
+			}
+		})
+	}
+}
+
+func TestFormSeeOtherConsumesCookiesOnFirstHop(t *testing.T) {
+	origin, _ := url.Parse("https://example.org/save")
+	for _, direct := range []bool{true, false} {
+		calls := 0
+		c := redirectClient(func(req *http.Request) (*http.Response, error) {
+			calls++
+			resp := &http.Response{Request: req, Header: http.Header{"Content-Type": {"text/plain"}}, Body: http.NoBody, StatusCode: 200}
+			const home = "https://www.example.org/"
+			switch req.URL.Path {
+			case "/save":
+				req.Body.Close()
+				resp.StatusCode = 303
+				resp.Header.Set("Set-Cookie", "choice=yes; Domain=example.org; Path=/; Secure; HttpOnly")
+				if direct {
+					resp.Header.Set("Location", home)
+				} else {
+					resp.Header.Set("Location", "/next")
+				}
+			case "/next":
+				resp.StatusCode = 302
+				resp.Header.Set("Location", home)
+			case "/":
+				if got := req.Header.Get("Cookie"); direct && got != "choice=yes" || !direct && got != "" {
+					t.Fatalf("direct=%v got %q", direct, got)
+				}
+			default:
+				t.Fatal("unexpected redirect target")
+			}
+			return resp, nil
+		})
+		c.SetCookies(true, origin)
+		post := &FormBody{Data: strings.NewReader("x"), Length: 1}
+		doc, err := c.FetchForm(t.Context(), origin, origin.String(), post, nil)
+		if err != nil || doc.URL.Hostname() != "www.example.org" || direct && calls != 2 || !direct && calls != 3 {
+			t.Fatalf("direct=%v calls=%d err=%v", direct, calls, err)
+		}
+	}
+}

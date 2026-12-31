@@ -53,7 +53,7 @@ func (b *observedBody) finishTrace() {
 	}
 	var out strings.Builder
 	if t.Media == "text/html" {
-		t.Summary = traceHTML(&out, b.capture)
+		t.Summary = strings.TrimSpace(t.Summary + " " + traceHTML(&out, b.capture))
 	} else {
 		traceScript(&out, b.capture)
 	}
