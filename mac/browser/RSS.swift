@@ -1,6 +1,37 @@
 import AppKit
 
+enum FeedRefresh: Int {
+    case manual, hourly, daily, weekly
+
+    var interval: TimeInterval? {
+        switch self {
+        case .manual: nil
+        case .hourly: 3600
+        case .daily: 86400
+        case .weekly: 604800
+        }
+    }
+}
+
 extension Application {
+    var feedRefresh: FeedRefresh {
+        get { FeedRefresh(rawValue: defaults.integer(forKey: "FeedRefresh")) ?? .manual }
+        set {
+            defaults.set(newValue.rawValue, forKey: "FeedRefresh")
+            if newValue == .manual && automaticFeedRefresh {
+                automaticFeedRefresh = false
+                feedEngine?.stopLoading()
+            }
+            refreshSettings()
+        }
+    }
+
+    var nextFeedRefresh: Date? {
+        guard let interval = feedRefresh.interval else { return nil }
+        let last = defaults.object(forKey: "LastFeedRefresh") as? Date ?? .distantPast
+        return last.addingTimeInterval(interval)
+    }
+
     func feedsChanged() {
         for tab in browsers {
             tab.updateFavourite()
@@ -31,14 +62,15 @@ extension Application {
     }
 
     func refreshFeedsIfDue() {
-        if Date() >= nextFeedRefresh { refreshFeeds() }
+        if let nextFeedRefresh, Date() >= nextFeedRefresh { refreshFeeds(automatic: true) }
     }
 
     // A separate, cookie-free engine keeps HTTP validators between checks.
     // Use follow so imported addresses go through the public link checks.
-    func refreshFeeds() {
+    func refreshFeeds(automatic: Bool = false) {
         guard !feeds.refreshing, !feeds.subscriptions.isEmpty else { return }
-        nextFeedRefresh = Date().addingTimeInterval(1800)
+        defaults.set(Date(), forKey: "LastFeedRefresh")
+        automaticFeedRefresh = automatic
         feeds.refreshing = true
         let engine = feedEngine ?? makeEngine()
         feedEngine = engine
@@ -46,17 +78,19 @@ extension Application {
         feedsChanged()
         Task {
             defer {
+                automaticFeedRefresh = false
                 feeds.refreshing = false
                 feedsChanged()
             }
             var updates: [String: Feed] = [:]
             for address in addresses where feeds.contains(address) {
+                if automatic && !automaticFeedRefresh { break }
                 let request = Request(native: true, cookies: false, userAgent: userAgentOverride, denyRules: denyRules,
                                       disableJavaScript: true, type: "rss", url: address, width: 0, scale: 1)
                 if case .feed(let feed) = try? await engine.load(request) {
                     updates[address] = feed
                     feeds.failures.remove(address)
-                } else {
+                } else if !automatic || automaticFeedRefresh {
                     feeds.failures.insert(address)
                 }
             }
@@ -110,7 +144,7 @@ extension Browser {
                 panel.title = "Import RSS subscriptions"
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 try owner.feeds.importOPML(Data(contentsOf: url))
-                owner.refreshFeeds()
+                owner.refreshFeedsIfDue()
                 owner.feedsChanged()
                 return
             case "export":

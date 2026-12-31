@@ -54,6 +54,7 @@ struct Request: Encodable, Equatable, Sendable {
     var logResponses: Bool?
     struct Settings: Encodable, Equatable, Sendable {
         var saveSessions, restore, canForget, rememberHistory, canClearHistory: Bool
+        var feedRefresh = 0
         var userAgent: String?
         var challengeHosts: [String]?
         var denyRules: [String]?

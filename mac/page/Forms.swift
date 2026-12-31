@@ -328,6 +328,10 @@ final class FormViews: NSObject {
     private func tellChoice(_ id: Int) {
         guard let page, !page.holdingPage, fields.indices.contains(id) else { return }
         let now = selection(fields[id])
+        if origin?.absoluteString == "about:settings", fields[id].name == "feedRefresh", let index = now.first {
+            page.browser?.chooseFeedRefresh(index)
+            return
+        }
         if origin?.absoluteString == "about:rss", fields[id].name == "feeds", let index = now.first {
             page.browser?.chooseFeed(index)
             return

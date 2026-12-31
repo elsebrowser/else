@@ -5,7 +5,7 @@ import UserNotifications
 final class Application: NSObject, NSApplicationDelegate {
     let feeds: FeedStore
     var feedEngine: Engine?
-    var nextFeedRefresh = Date.distantPast
+    var automaticFeedRefresh = false
     let bookmarks: SavedPages
     let history: SavedPages
     let sessions: BrowserSessions

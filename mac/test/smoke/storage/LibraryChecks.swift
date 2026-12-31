@@ -72,6 +72,48 @@ extension Smoke {
         browser.commandPanel?.dismiss()
     }
 
+    static func checkFeedRefresh() async throws {
+        let id = UUID().uuidString
+        let defaults = UserDefaults(suiteName: id)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        defer {
+            defaults.removePersistentDomain(forName: id)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let app = Application(directory: directory, defaults: defaults) { SuggestionEngine() }
+        let url = "https://example.invalid/feed"
+        let item = Feed.Article(id: "1", title: "Saved", link: "", text: "Available offline", date: 1)
+        try app.feeds.change { $0.append(Subscription(address: url, feed: Feed(title: "News", items: [item]))) }
+        precondition(app.feedRefresh == .manual && app.nextFeedRefresh == nil)
+        app.refreshFeedsIfDue()
+        precondition(app.feedEngine == nil)
+        let tab = app.makeBrowser()
+        defer { tab.window.close() }
+        tab.currentURL = "about:rss"
+        tab.displayedURL = tab.currentURL
+        tab.displayed = tab.generation
+        tab.displayedRSS = tab.rssPage()
+        tab.rssAction("refresh")
+        precondition(app.feeds.refreshing && tab.rssPage()?.rows.first?.text == item.text)
+        // The fixture engine supplies no feed, as on a failed offline check.
+        while app.feeds.refreshing { try await Task.sleep(for: .milliseconds(5)) }
+        precondition(app.feeds.failures.contains(url) && tab.rssPage()?.rows.first?.text == item.text)
+        let last = defaults.object(forKey: "LastFeedRefresh") as! Date
+        for (choice, seconds) in [(FeedRefresh.hourly, 3600.0), (.daily, 86400), (.weekly, 604800)] {
+            app.feedRefresh = choice
+            let reopened = Application(directory: directory, defaults: defaults) { SuggestionEngine() }
+            precondition(reopened.nextFeedRefresh == last.addingTimeInterval(seconds))
+            reopened.refreshFeedsIfDue()
+            precondition(reopened.feedEngine == nil)
+        }
+        defaults.set(Date.distantPast, forKey: "LastFeedRefresh")
+        app.refreshFeedsIfDue()
+        precondition(app.feeds.refreshing && app.automaticFeedRefresh)
+        app.feedRefresh = .manual
+        precondition(!app.automaticFeedRefresh && app.nextFeedRefresh == nil)
+        while app.feeds.refreshing { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
     static func checkFeeds() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

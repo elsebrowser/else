@@ -16,6 +16,7 @@ type Settings struct {
 	SaveSessions    bool          `json:"saveSessions"`
 	Restore         bool          `json:"restore"`
 	CanForget       bool          `json:"canForget"`
+	FeedRefresh     int           `json:"feedRefresh"`
 	RememberHistory bool          `json:"rememberHistory"`
 	CanClearHistory bool          `json:"canClearHistory"`
 }

@@ -55,7 +55,7 @@ func TestSettingsPage(t *testing.T) {
 		names := []string{"general", "reading", "security", "cookies", "developer"}
 		switch section {
 		case "general":
-			names = append(names, "saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "clearCache", "clearData")
+			names = append(names, "saveSessions", "restore", "forgetSession", "rememberHistory", "clearHistory", "feedRefresh", "clearCache", "clearData")
 		case "security":
 			names = append(names, "blocking", "denyRules", "challengeHosts", "applyRules", "resetRules", "trustedFontsOnly", "crossSiteBlocking")
 		case "developer":
@@ -77,6 +77,9 @@ func TestSettingsPage(t *testing.T) {
 			t.Fatalf("controls: %+v", f.Controls)
 		}
 		for i, c := range f.Controls {
+			if c.Name == "feedRefresh" && (c.Kind != "select" || len(c.Options) != 4 || c.Selected != state.FeedRefresh) {
+				t.Errorf("refresh control: %+v", c)
+			}
 			if c.Name == "styleAddress" && c.Value != state.StyleSite {
 				t.Errorf("site: %q", c.Value)
 			}
@@ -143,7 +146,7 @@ func TestSettingsPage(t *testing.T) {
 	r.DisableDomainBlocking = true
 	r.DisableCrossSiteBlocking = true
 	r.TrustedFontsOnly = true
-	r.Settings = &ipc.Settings{StyleMode: "markdown", StyleCSS: new("body { color: green } /* </textarea><button> */"), ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
+	r.Settings = &ipc.Settings{StyleMode: "markdown", StyleCSS: new("body { color: green } /* </textarea><button> */"), ChallengeHosts: []string{"verify.example.org"}, DenyRules: []string{"track.example.org/path/*"}, LibraryStats: &ipc.LibraryStats{Downloaded: 9, Revalidated: 4, Verified: 7, Reused: 3, Blocked: 2, SavedBytes: 12345}, UserAgent: `Example/1.0 "><button>Test</button>`, FeedRefresh: 3, TraceAPIs: true, SaveSessions: true, Restore: true, CanForget: true, CanClearHistory: true}
 	check()
 	r.Generation++
 	r.Type = "load"

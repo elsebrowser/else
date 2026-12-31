@@ -27,6 +27,7 @@ extension Smoke {
         if pipePeer.lastPathComponent == "pipe-peer" { try await checkFormRedirectCookies() }
         try checkLibrary()
         try checkFavourites()
+        try await checkFeedRefresh()
         try checkReminders()
         try await checkAddressBar()
         try checkSessionStore()

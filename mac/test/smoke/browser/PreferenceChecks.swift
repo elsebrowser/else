@@ -75,6 +75,12 @@ extension Smoke {
             _ = try await ready(tab)
             precondition(tab.displayedSettings?.section == name)
         }
+        let general = try await ready(tab)
+        let feedSchedule = general.forms.view(named: "feedRefresh") as! NSPopUpButton
+        precondition(feedSchedule.itemTitles == ["Manual", "Hourly", "Daily", "Weekly"] && feedSchedule.indexOfSelectedItem == 0)
+        feedSchedule.selectItem(at: 2)
+        feedSchedule.sendAction(feedSchedule.action, to: feedSchedule.target)
+        precondition(settingsApp.feedRefresh == .daily)
         let restore = try await control("restore")
         precondition(!restore.isEnabled)
         let history = try await control("rememberHistory")

@@ -42,6 +42,7 @@ struct Smoke {
         if CommandLine.arguments.dropFirst() == ["--navigation-check"] {
             try checkGeometry()
             try checkFavourites()
+            try await checkFeedRefresh()
             try checkReminders()
             try checkAddressSuggestions()
             try await checkAddressBar()

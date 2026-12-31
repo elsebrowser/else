@@ -75,8 +75,19 @@ main button { margin:6px 4px 0 0 }
 <button type="button" name="clearHistory" {{if not .CanClearHistory}}disabled{{end}}>Clear history…</button>
 </article>
 <article>
+<h3>RSS feeds</h3>
+<label>Refresh feeds
+<select name="feedRefresh" aria-label="Refresh feeds">
+<option {{if eq .FeedRefresh 0}}selected{{end}}>Manual</option>
+<option {{if eq .FeedRefresh 1}}selected{{end}}>Hourly</option>
+<option {{if eq .FeedRefresh 2}}selected{{end}}>Daily</option>
+<option {{if eq .FeedRefresh 3}}selected{{end}}>Weekly</option>
+</select></label>
+<p>Type <code>!rss</code> to read saved articles offline or refresh feeds at any time. Manual turns off automatic checks.</p>
+</article>
+<article>
 <h3>Browsing data</h3>
-<p>Clearing browsing data leaves open pages and favourites in place.</p>
+<p>Clearing browsing data leaves open pages, favourites and saved feeds in place.</p>
 <button type="button" name="clearCache">Clear HTTP cache</button>
 <button type="button" name="clearData">Clear browsing data…</button>
 </article>

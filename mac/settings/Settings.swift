@@ -5,7 +5,7 @@ extension Application {
         Request.Settings(saveSessions: sessions.enabled, restore: sessions.automatic,
                          canForget: sessions.enabled || sessions.store.hasFile,
                          rememberHistory: rememberHistory, canClearHistory: !history.entries.isEmpty,
-                         userAgent: userAgentOverride, challengeHosts: challengeHosts, denyRules: denyRules, traceAPIs: traceAPIs)
+                         feedRefresh: feedRefresh.rawValue, userAgent: userAgentOverride, challengeHosts: challengeHosts, denyRules: denyRules, traceAPIs: traceAPIs)
     }
 
     func refreshSettings() {
@@ -41,6 +41,13 @@ extension Browser {
                 || displayedBlockingDisabled != owner.disableDomainBlocking
                 || displayedCrossSiteBlockingDisabled != owner.disableCrossSiteBlocking else { return }
         navigate("reload", restore: sessionTab)
+    }
+
+    func chooseFeedRefresh(_ index: Int) {
+        guard displayed == generation, displayedURL == "about:settings", let owner,
+              let choice = FeedRefresh(rawValue: index) else { return }
+        displayedSettings?.feedRefresh = index
+        owner.feedRefresh = choice
     }
 
     func applyUserAgent(_ input: NSTextField, reset: Bool) {
