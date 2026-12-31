@@ -105,6 +105,7 @@ struct Request: Encodable, Equatable, Sendable {
     var storedCookies: [StoredCookie]?
     var scopedCookies: Bool?
     var persistentFonts: Bool?
+    var shareSource: Bool?
     var persistentScripts: Bool?
     var removeCookie: CookieInfo?
     var submission: Submission?
@@ -295,8 +296,14 @@ struct PageCertificate: Decodable, Sendable {
     let subject, issuer, validFrom, validUntil, fingerprint: String
 }
 
+struct Prefetch: Decodable, Sendable {
+    let maxInFlight, retainedBytes, flightBytes: Int
+    let horizonMS, normalRows, fastRows, normalBytes, fastBytes: Int
+}
+
 struct Frame: Decodable, Sendable {
     var javaScriptDisabled: Bool?
+    let prefetch: Prefetch?
     var certificate: PageCertificate?
     var libraryStats: LibraryStats?
     var rendererStartup: RendererStartup?

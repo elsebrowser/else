@@ -6,6 +6,7 @@ import (
 	"image"
 	"net/url"
 	"runtime"
+	"runtime/debug"
 	"time"
 
 	"github.com/elsebrowser/else/internal/browser/reader"
@@ -367,6 +368,12 @@ func renderDocument(p rendererpipe.Pipe) error {
 				if m.Type == "park" {
 					var stats runtime.MemStats
 					runtime.ReadMemStats(&stats)
+					// Large pages can still hold hundreds of MiB of dead paint
+					// buffers. Reclaim them before charging the idle pool.
+					if stats.Sys-stats.HeapReleased > rendererpipe.LayoutBudget/2 {
+						debug.FreeOSMemory()
+						runtime.ReadMemStats(&stats)
+					}
 					if err := p.Send(rendererpipe.Message{Type: "parked", Serial: serial, MemoryBytes: stats.Sys - stats.HeapReleased}, nil); err != nil {
 						return err
 					}

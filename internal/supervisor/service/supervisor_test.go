@@ -1006,7 +1006,7 @@ func TestBuiltInPagesRejectBrokerRequests(t *testing.T) {
 func TestLayoutCacheBudget(t *testing.T) {
 	var cache layoutCache
 	defer cache.clear()
-	save := func(size uint64) *idleRenderer {
+	park := func(cache *layoutCache, size uint64) *idleRenderer {
 		t.Helper()
 		var reply bytes.Buffer
 		pipe := rendererpipe.Pipe{Out: &reply}
@@ -1019,9 +1019,10 @@ func TestLayoutCacheBudget(t *testing.T) {
 		cache.save(t.Context(), c, &session.Snapshot{Page: &document.Page{Source: []byte("page")}})
 		return sent
 	}
+	save := func(size uint64) *idleRenderer { return park(&cache, size) }
 	first := save(layoutBudget / 2)
 	second := save(layoutBudget / 2)
-	if !first.closed || second.closed || len(cache) != 1 {
+	if !first.closed || second.closed || len(cache.entries()) != 1 {
 		t.Fatal("source bytes must count toward eviction")
 	}
 	if !save(layoutBudget+1).closed || second.closed {
@@ -1030,13 +1031,36 @@ func TestLayoutCacheBudget(t *testing.T) {
 	for range maxSavedLayouts {
 		save(1 << 20)
 	}
-	if !second.closed || len(cache) != maxSavedLayouts {
+	if !second.closed || len(cache.entries()) != maxSavedLayouts {
 		t.Fatal("expected oldest renderer to close")
 	}
 	cache.clear()
-	if len(cache) != 0 {
+	if len(cache.entries()) != 0 {
 		t.Fatal("cache was not cleared")
 	}
+	var app Application
+	a, b := layoutCache{&app.layouts}, layoutCache{&app.layouts}
+	old := park(&a, layoutBudget/2)
+	stale := a.entries()[0]
+	active := park(&b, layoutBudget/2)
+	if !old.closed || app.layouts.take(stale) || active.closed {
+		t.Fatal("global eviction failed")
+	}
+	entry := b.entries()[0]
+	if !app.layouts.take(entry) {
+		t.Fatal("could not claim layout")
+	}
+	defer entry.renderer.close()
+	left, right := park(&a, 1024), park(&b, 1024)
+	a.clear()
+	if !left.closed || right.closed {
+		t.Fatal("tab close affected other tab")
+	}
+	app.Trim()
+	if !right.closed || active.closed || app.layouts.bytes != 0 {
+		t.Fatal("pressure must release only parked workers")
+	}
+
 }
 
 func TestSiteScriptHostMatching(t *testing.T) {

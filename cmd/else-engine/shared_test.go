@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,23 +24,26 @@ func TestApplicationTabs(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
-		fmt.Fprintf(w, "<title>%s</title><p>shared supervisor</p>", r.URL.Path)
+		fmt.Fprintf(w, `<title>%s</title><p style="height:2000px">shared supervisor</p>`, r.URL.Path)
 	}))
 	defer server.Close()
 	var app service.Application
 	defer app.Close()
 	type page struct {
 		*service.Tab
-		send func(request)
-		read func() event
+		launches *atomic.Int32
+		send     func(request)
+		read     func() event
 	}
 	openTab := func() page {
 		in, send := io.Pipe()
 		recv, out := io.Pipe()
+		var launches atomic.Int32
 		launch := func(k worker.Kind) (*worker.Pipes, error) {
 			if k != worker.Renderer {
 				return nil, io.ErrClosedPipe
 			}
+			launches.Add(1)
 			cmd, err := fixturePeer()
 			if err != nil {
 				return nil, err
@@ -60,7 +64,7 @@ func TestApplicationTabs(t *testing.T) {
 		}
 		tab := app.Open(t.Context(), in, out, launch, io.NopCloser(nil))
 		rd := bufio.NewReader(recv)
-		return page{tab, func(r request) {
+		return page{tab, &launches, func(r request) {
 			r.Scale = 1
 			r.OperationID = r.RequestID
 			if err := json.NewEncoder(send).Encode(r); err != nil {
@@ -96,15 +100,22 @@ func TestApplicationTabs(t *testing.T) {
 	<-a.Done()
 	c := openTab()
 	a.Interrupt(3)
-	c.send(layout("/third", 1))
-	if f := c.read(); f.Title != "/third" || f.Back {
+	r := layout("/third", 1)
+	r.Action, r.Initial, r.Generation, r.Scheduling = "reload", true, 1, "concurrent-v1"
+	c.send(r)
+	if f := c.read(); f.Title != "/third" || f.Back || f.ReloadLayout != "" || f.Prefetch == nil {
 		t.Fatal("new tab inherited state")
 	}
 	b.send(request{Type: "tile", RequestID: 2, LayoutID: h.LayoutID, TileSize: 512})
 	if f := b.read(); f.Type != "tile" || f.Bytes == 0 {
 		t.Fatalf("lost sibling tile: %s", f.Text)
 	}
+	r.RequestID, r.Generation, r.PreviousTop = 2, 2, 10
+	c.send(r)
+	if f := c.read(); f.ReloadLayout != "hit" || c.launches.Load() != 1 {
+		t.Fatalf("reload %q after %d launches", f.ReloadLayout, c.launches.Load())
+	}
 	// Closing the app must interrupt a writer even if the host stops reading.
-	c.send(request{Type: "sessionCookies", RequestID: 2})
+	c.send(request{Type: "sessionCookies", RequestID: 3})
 	app.Close()
 }

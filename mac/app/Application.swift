@@ -133,6 +133,9 @@ final class Application: NSObject, NSApplicationDelegate {
         pressure.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                for tab in self.browsers {
+                    if (tab.engine as? ProcessEngine)?.trimSharedLayouts() == true { break }
+                }
                 self.unloadTabs(pressure: self.pressure.data)
                 for tab in self.browsers where tab.deferredTab == nil {
                     tab.trimTiles()

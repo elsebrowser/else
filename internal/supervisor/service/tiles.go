@@ -12,10 +12,7 @@ import (
 	"github.com/elsebrowser/else/internal/supervisor/tilequeue"
 )
 
-const (
-	paintWorkers = 2
-	pixelSlots   = 4 // Reserve up to 16 MiB through the last UI write.
-)
+const paintWorkers = 2
 
 type tileResult struct {
 	frame
@@ -122,7 +119,7 @@ func (t *tab) paintTiles(ctx context.Context, input <-chan ipc.Request, w *ipc.W
 		return nil
 	}
 	for input != nil || len(active) > 0 || len(pending) > 0 || writing != nil || q.Next() != nil {
-		for len(active) < paintWorkers && slots < pixelSlots && q.Next() != nil {
+		for len(active) < paintWorkers && slots < tilequeue.PixelSlots && q.Next() != nil {
 			j := q.Next()
 			q.Remove(j)
 			if timer == nil {

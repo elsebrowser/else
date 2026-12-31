@@ -54,17 +54,23 @@ func serveTabs(ctx context.Context, input *os.File) {
 			continue
 		}
 		tab := app.Open(ctx, files[0], files[1], worker.NewLauncher(workers), workers)
-		go controlTab(tab, files[3])
+		go controlTab(&app, tab, files[3])
 	}
 }
 
-func controlTab(tab *service.Tab, control io.ReadCloser) {
+func controlTab(app *service.Application, tab *service.Tab, control io.ReadCloser) {
 	defer tab.Close()
 	go func() { <-tab.Done(); control.Close() }()
 	for {
 		var through int64
 		if err := binary.Read(control, binary.BigEndian, &through); err != nil {
 			return
+		}
+		// Positive values cancel through an operation ID. Pressure must
+		// reach the pool even if the tab's command pipe is blocked.
+		if through == -1 {
+			app.Trim()
+			continue
 		}
 		tab.Interrupt(through)
 	}

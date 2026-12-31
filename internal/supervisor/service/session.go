@@ -23,6 +23,7 @@ import (
 	"github.com/elsebrowser/else/internal/network/client"
 	"github.com/elsebrowser/else/internal/render/media"
 	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
+	"github.com/elsebrowser/else/internal/supervisor/tilequeue"
 )
 
 type rendererFailure struct {
@@ -198,7 +199,7 @@ func (t *tab) prepare(ctx context.Context, doc content.Document) (document.Page,
 	defer cancel()
 	// During a scripted navigation both workers can be live until commit.
 	if t.current != nil && t.current.scripts != nil {
-		t.layouts.trim(maxSavedLayouts-1, layoutBudget)
+		t.layouts.trim(maxSavedLayouts - 1)
 	}
 	media.BindImages(t.workers.decoder(), doc.URL)
 	c, err := t.takeRenderer(ctx)
@@ -409,6 +410,10 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	t.observeLoad(r, w)
 	defer func() { t.client.OnRequest, t.onConsole, t.client.LogResponses = nil, nil, false }()
 	previous := t.session.Page()
+	// After a supervisor restart the host can still request a reload.
+	if previous == nil && action == "reload" && r.URL != "" {
+		action, r.Action = "load", "load"
+	}
 	if previous == nil || r.Generation != t.generation || t.current == nil && action == "reload" {
 		defer func() { t.request, t.checked = ipc.Request{}, nil }()
 		var leaving *session.Snapshot
@@ -417,9 +422,11 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		}
 		t.restored = false
 		t.reloadMiss, t.fromCache = "", false
-		// After a trim, overlap a cold launch with the document fetch.
-		if len(t.launches) == 0 && len(t.layouts) == 0 && r.Format == "" && r.Submission == nil && !r.Download &&
-			(action == "reload" || t.current == nil && (action == "" || action == "load")) {
+		// Overlap cold launches with the fetch. A reusable active layout
+		// can satisfy reload without starting another process.
+		coldReload := action == "reload" && (t.current == nil || t.current.invalidated != "" || t.current.layout == 0 || t.current.view != r.View())
+		if len(t.launches) == 0 && len(t.layouts.entries()) == 0 && r.Format == "" && r.Submission == nil && !r.Download &&
+			(coldReload || t.current == nil && (action == "" || action == "load")) {
 			t.warmRenderers(ctx, 1)
 			defer t.discardLaunches()
 		}
@@ -467,6 +474,11 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 			t.current, t.candidate = t.candidate, nil
 			f, t.first = t.first, frame{}
 		}
+		if t.control != nil && r.ShareSource && r.Native && r.Initial &&
+			r.Format == "" && r.Submission == nil && t.current != nil && t.current.disableJavaScript &&
+			(action == "load" || action == "follow" || action == "reload") {
+			t.session.ShareSource(&t.layouts.pool.sources, t.current.layoutKey)
+		}
 		formats := t.session.Page().Formats()
 		t.alternate = r.Format != "" && len(formats) > 0 && r.Format != formats[0]
 		t.generation = r.Generation
@@ -504,6 +516,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		// Only the supervisor negotiates scheduling with the UI.
 		if r.Scheduling == ipc.ConcurrentTiles {
 			f.h.Scheduling = ipc.ConcurrentTiles
+			f.h.Prefetch = tilequeue.Prefetch(r.Viewport, *f.h.Grid)
 		}
 		f.h.TileControls = true
 		// Translate the child-local reuse hint only for the live previous layout.
@@ -556,6 +569,9 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 func (t *tab) handle(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, error) {
 	h := ipc.Event{RequestID: r.RequestID, Type: r.Type}
 	var payload any
+	if (r.Type == "clearData" || r.Type == "clearCache") && t.control != nil {
+		t.layouts.pool.sources.Clear()
+	}
 	switch r.Type {
 	case "snapshotChunk", "snapshotStart", "snapshotFinish":
 		data, err := t.client.Comparison(r.Type, r.Action, r.Snapshot, t.session.Page() == nil)

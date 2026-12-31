@@ -58,7 +58,7 @@ final class TileScheduler {
 
     private func fill() {
         let layout = surface.layoutInfo
-        let limit = layout.concurrent ? TileLayout.maxInFlight : 1
+        let limit = layout.flightLimit
         for key in surface.demand {
             if flights.count >= limit { break }
             guard flights[key] == nil, !surface.containsTile(key), !busy.contains(key),

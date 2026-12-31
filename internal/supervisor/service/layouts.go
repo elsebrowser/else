@@ -6,50 +6,119 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/elsebrowser/else/internal/browser/session"
 	"github.com/elsebrowser/else/internal/lib/content"
 	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/network/client"
+	"github.com/elsebrowser/else/internal/supervisor/rendererpipe"
 )
 
 const (
-	layoutBudget = 320 << 20
+	layoutBudget = rendererpipe.LayoutBudget
 	// Leave room in the eight-worker launcher for the current and next
 	// renderers, scripts, image decoding and a movie decoder.
 	maxSavedLayouts = 3
 	rendererPixels  = 48_000_000
 )
 
-// Oldest first. Taking a layout moves it back to the active slot, outside
-// the inactive budget. It becomes the newest entry when we leave it again.
-type layoutCache []savedLayout
+// The application budgets idle renderers together, oldest first. Each
+// tab retains its own worker leases and is the only consumer of its visits.
+type layoutPool struct {
+	sources session.SourcePool
+	mu      sync.Mutex
+	idle    []savedLayout
+	bytes   int64
+}
+
+type layoutCache struct{ pool *layoutPool }
 
 type savedLayout struct {
+	owner    *layoutCache
 	visit    *session.Snapshot
 	renderer *child
 	bytes    int64
 }
 
-func (cache *layoutCache) clear() { cache.trim(0, 0) }
-
-func (cache *layoutCache) trim(count int, budget int64) {
-	for _, entry := range *cache {
-		budget -= entry.bytes
+// Never hold the pool lock across cookie lookups, worker I/O or teardown.
+func (cache *layoutCache) entries() []savedLayout {
+	p := cache.pool
+	if p == nil {
+		return nil
 	}
-	for len(*cache) > count || budget < 0 {
-		oldest := (*cache)[0]
-		*cache = slices.Delete(*cache, 0, 1)
-		budget += oldest.bytes
-		oldest.renderer.close()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []savedLayout
+	for _, e := range p.idle {
+		if e.owner == cache {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// A lookup can race pressure or another tab parking a page. Claim the
+// renderer before touching its resource client or sending commands.
+func (p *layoutPool) take(entry savedLayout) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i := slices.Index(p.idle, entry)
+	if i < 0 {
+		return false
+	}
+	p.idle = slices.Delete(p.idle, i, i+1)
+	p.bytes -= entry.bytes
+	return true
+}
+
+func (cache *layoutCache) clear() { cache.trim(0) }
+func (cache *layoutCache) trim(limit int) {
+	if cache.pool != nil {
+		cache.pool.update(cache, limit, savedLayout{})
+	}
+}
+
+// A nil owner trims every tab. Active and claimed workers are never in idle.
+func (p *layoutPool) update(owner *layoutCache, limit int, add savedLayout) {
+	p.mu.Lock()
+	if add.renderer != nil {
+		p.idle = append(p.idle, add)
+		p.bytes += add.bytes
+	}
+	count := 0
+	for _, e := range p.idle {
+		if owner == nil || e.owner == owner {
+			count++
+		}
+	}
+	var victims []*child
+	p.idle = slices.DeleteFunc(p.idle, func(e savedLayout) bool {
+		if count <= limit || owner != nil && e.owner != owner {
+			return false
+		}
+		count--
+		p.bytes -= e.bytes
+		victims = append(victims, e.renderer)
+		return true
+	})
+	for p.bytes > layoutBudget {
+		oldest := p.idle[0]
+		p.bytes -= oldest.bytes
+		victims = append(victims, oldest.renderer)
+		p.idle = slices.Delete(p.idle, 0, 1)
+	}
+	p.mu.Unlock()
+	for _, c := range victims {
+		c.close()
 	}
 }
 
 func (cache *layoutCache) save(ctx context.Context, c *child, v *session.Snapshot) {
 	c.leave()
 	// Tile replies have drained. Release painting scratch and sample the
-	// renderer once, without polling or forcing GC on the navigation path.
+	// memory the renderer still holds before admitting it to the pool.
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	stop := context.AfterFunc(ctx, c.kill)
@@ -70,8 +139,10 @@ func (cache *layoutCache) save(ctx context.Context, c *child, v *session.Snapsho
 		c.close()
 		return
 	}
-	cache.trim(maxSavedLayouts-1, layoutBudget-size)
-	*cache = append(*cache, savedLayout{v, c, size})
+	if cache.pool == nil {
+		cache.pool = new(layoutPool)
+	}
+	cache.pool.update(cache, maxSavedLayouts, savedLayout{cache, v, c, size})
 }
 
 func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) bool) *session.Snapshot {
@@ -121,10 +192,9 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 			return nil
 		}
 	}
-	for i := len(t.layouts) - 1; i >= 0; i-- {
-		entry := t.layouts[i]
+	for _, entry := range slices.Backward(t.layouts.entries()) {
 		v, c := entry.visit, entry.renderer
-		if ineligible(c, v) != "" {
+		if ineligible(c, v) != "" || !t.layouts.pool.take(entry) {
 			continue
 		}
 		if history {
@@ -133,10 +203,10 @@ func (t *tab) lookupLayout(ctx context.Context, matches func(*session.Snapshot) 
 			var ok bool
 			t.checked, ok = c.resources.Revalidate(ctx)
 			if !ok {
+				c.close()
 				return nil
 			}
 		}
-		t.layouts = slices.Delete(t.layouts, i, i+1)
 		f, _, err := c.call(ctx, r, &content.Document{URL: v.Page.URL}, nil)
 		if err != nil || f.h.Type == "error" {
 			c.close()

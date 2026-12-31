@@ -475,6 +475,8 @@ extension Smoke {
         {"type":"layout","layoutID":1,"zoom":1,"scale":2,"width":2560,"height":16384,
          "url":"","title":"","top":0,"target":0,"back":false,"forward":false,
          "documentHeight":8192,"documentWidth":1280,"background":[255,255,255,255],
+         "prefetch":{"maxInFlight":4,"retainedBytes":167772160,"flightBytes":33554432,
+                     "horizonMS":160,"normalRows":2,"fastRows":5,"normalBytes":100663296,"fastBytes":134217728},
          "scheduling":"concurrent-v1","grid":{"tileSize":512,"columns":3,"rows":16}}
         """
         let header = try JSONDecoder().decode(Frame.self, from: Data(article.utf8))

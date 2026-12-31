@@ -11,7 +11,9 @@ struct TileIndex: Hashable, Sendable {
 struct TileLayout: Sendable {
     static let scheduling = "concurrent-v1"
     static let maxInFlight = 4  // Each validated tile is at most 4 MiB.
+    var flightLimit: Int { concurrent ? (prefetch?.maxInFlight ?? Self.maxInFlight) : 1 }
     let concurrent: Bool
+    let prefetch: Prefetch?
     private(set) var id: Int64
     let session, width, height, scale: Int
     let density: CGFloat
@@ -107,6 +109,15 @@ struct TileLayout: Sendable {
             }
         }
         fixedKeys = keys
+        if let plan = frame.prefetch {
+            guard (1...1000).contains(plan.horizonMS), plan.normalRows > 0,
+                  plan.fastRows >= plan.normalRows, plan.fastRows < grid.rows,
+                  plan.normalBytes > 0, plan.normalBytes <= plan.fastBytes, plan.fastBytes <= plan.retainedBytes,
+                  plan.retainedBytes <= 160 << 20, (1...Self.maxInFlight).contains(plan.maxInFlight),
+                  ((4 << 20)...(32 << 20)).contains(plan.flightBytes)
+            else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        prefetch = frame.prefetch
         concurrent = request.scheduling == Self.scheduling && frame.scheduling == Self.scheduling
         self.session = session
         self.id = id

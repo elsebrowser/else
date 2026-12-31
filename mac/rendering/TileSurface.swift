@@ -45,10 +45,12 @@ final class TileSurface: NSView {
     }
     private let customBudget: Int?
     private var lastMovement: TimeInterval = 0
-    private var screensAhead: CGFloat = 1
-    // At 1280 CSS pixels wide and 2x each row costs 10 MiB. Keep four
-    // rows behind even when fast scrolling expands the lead from two to five.
-    private var budget: Int { customBudget ?? ((screensAhead > 1 ? 128 : 96) << 20) }
+    private var projectedTravel: CGFloat = 0
+    private var budget: Int {
+        if let customBudget { return customBudget }
+        guard let plan = layoutInfo.prefetch else { return 96 << 20 }
+        return projectedTravel > viewport.height ? plan.fastBytes : plan.normalBytes
+    }
     let memory: TileMemory
     private(set) var lastUse: TimeInterval = 0
     private(set) var cacheHits = 0
@@ -132,17 +134,16 @@ final class TileSurface: NSView {
                 now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let previousBudget = budget
         let delta = rect.minY - viewport.minY
+        let horizon = Double(layoutInfo.prefetch?.horizonMS ?? 0) / 1000
         if viewport.isEmpty || rect.size != viewport.size || !prefetch {
-            screensAhead = 1
+            projectedTravel = 0
             lastMovement = now
         } else if delta != 0 {
-            // Project 160 ms of travel. Coalesced updates can arrive within
-            // one display tick, and repeated callbacks may have no movement.
             let elapsed = max(now - lastMovement, 1.0 / 120)
-            screensAhead = min(2.5, max(1, abs(delta) * 0.16 / (elapsed * rect.height)))
+            projectedTravel = abs(delta) * horizon / elapsed
             lastMovement = now
-        } else if now - lastMovement > 0.16 {
-            screensAhead = 1
+        } else if now - lastMovement > horizon {
+            projectedTravel = 0
         }
         if !viewport.isEmpty && delta != 0 { direction = delta > 0 ? 1 : -1 }
         viewport = rect
@@ -177,7 +178,13 @@ final class TileSurface: NSView {
         var free = min(budget, max(0, memory.retainedLimit - memory.retained + retainedBytes)) - pinned
         var result: [TileIndex] = []
         let columns = keys.filter { $0.row == edge.row }
-        let rows = Int(ceil(screensAhead * viewport.height / CGFloat(layoutInfo.grid.tileSize)))
+        let size = CGFloat(layoutInfo.grid.tileSize)
+        let rows: Int
+        if let plan = layoutInfo.prefetch {
+            rows = min(plan.fastRows, max(plan.normalRows, Int(ceil(projectedTravel / size))))
+        } else {
+            rows = Int(ceil(viewport.height / size))
+        }
         for offset in 0..<rows {
             let row = edge.row + (offset + 1) * direction
             guard (0..<layoutInfo.grid.rows).contains(row) else { break }

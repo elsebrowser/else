@@ -685,7 +685,7 @@ func sameDocument(a, b *url.URL) bool {
 }
 
 func valid(r ipc.Request, h ipc.Event, n int) bool {
-	if h.Exchange != nil || h.ConsoleLine != nil || h.RendererStartup != nil || h.ReloadLayout != "" || h.RequestID != r.RequestID || h.Bytes != n || h.CookieChanges != nil || h.TileControls || h.ResourcesPending && !(r.Type == "layout" && r.Native && r.FixedLayers && r.Staged && (r.Initial || !r.PreviewVideos)) || h.Scheduling != "" {
+	if h.Exchange != nil || h.ConsoleLine != nil || h.RendererStartup != nil || h.ReloadLayout != "" || h.RequestID != r.RequestID || h.Bytes != n || h.CookieChanges != nil || h.TileControls || h.ResourcesPending && !(r.Type == "layout" && r.Native && r.FixedLayers && r.Staged && (r.Initial || !r.PreviewVideos)) || h.Scheduling != "" || h.Prefetch != nil {
 		return false
 	}
 	if h.Backdrop && (!r.BackdropLayers || !r.FixedLayers || r.Viewport <= 0 || r.Viewport > 16384 || h.Type != "layout") {

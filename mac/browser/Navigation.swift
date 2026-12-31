@@ -353,6 +353,7 @@ extension Browser {
             command.challengeHosts = owner?.challengeHosts
             command.traceAPIs = owner?.traceAPIs == true ? true : nil
             command.logResponses = command.traceAPIs == true && activity.isKept ? true : nil
+            command.shareSource = isPrivate ? nil : true
             command.cookies = owner?.allowCookies ?? true
             command.requiresFormContext = navigation.requiresFormContext || (!request.initial && navigation.formNavigation)
             command.userActivated = request.initial && navigation.userActivated ? true : nil

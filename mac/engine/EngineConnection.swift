@@ -184,7 +184,12 @@ final class EngineConnection: EngineProcess, @unchecked Sendable {
         return (input, output)
     }
 
-    func interrupt(through id: Int64) {
+    func interrupt(through id: Int64) { sendControl(id) }
+
+    // Reserved on the control channel so pressure can bypass blocked writes.
+    func trimSharedLayouts() { sendControl(-1) }
+
+    private func sendControl(_ id: Int64) {
         lock.withLock {
             guard !stopped, let control else { return }
             var value = id.bigEndian

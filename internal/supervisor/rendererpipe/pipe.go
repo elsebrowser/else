@@ -25,6 +25,9 @@ const (
 	MaxPayload = 128 << 20
 )
 
+// LayoutBudget covers parked renderers and their supervisor-side resources.
+const LayoutBudget = 320 << 20
+
 const MaxChecks = 64 // One bit per result in Message.Blocked.
 
 // Startup, preload and prefetch have no bitmask reply. Each can queue

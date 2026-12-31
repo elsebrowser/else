@@ -75,6 +75,14 @@ final class ProcessEngine: Engine, @unchecked Sendable {
         }
     }
 
+    func trimSharedLayouts() -> Bool {
+        lock.withLock {
+            guard let connection = active as? EngineConnection, connection.isRunning else { return false }
+            connection.trimSharedLayouts()
+            return true
+        }
+    }
+
     func stopLoading() {
         lock.withLock {
             stoppedThrough = nextID
@@ -87,6 +95,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
     private var stream: ReplyReader?
     private var session = 0
     private var hasPage = false
+    private var flightLimit = 1
     private var concurrent = false
     private var tileControls = false
     private var waiting: [Job] = []
@@ -185,7 +194,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
         if job.request.submission != nil { return false }
         guard concurrent, sent.values.allSatisfy({ $0.request.tile != nil }) else { return false }
         if job.request.type == "layout" { return job.request.scheduling == TileLayout.scheduling }
-        return job.request.tile != nil && sent.count < TileLayout.maxInFlight
+        return job.request.tile != nil && sent.count < flightLimit
     }
 
     private func sendPending() {
@@ -270,8 +279,6 @@ final class ProcessEngine: Engine, @unchecked Sendable {
                     }
                     if job.progress != nil { command.progress = true }
                     if command.type == "layout" || command.type == "tileStats" { command.requestID = job.id }
-                    if command.type == "reload" && !hasPage { command.type = "load" }
-                    if command.action == "reload" && !hasPage { command.action = "load" }
                     if command.submission != nil { lock.withLock { submitting = job.id } }
                     try write(command)
                     if let transfer {
@@ -369,6 +376,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
                 case .success(.layout(let frame, let layout)):
                     self.tileControls = frame.tileControls == true
                     self.concurrent = layout.concurrent
+                    self.flightLimit = layout.flightLimit
                     self.hasPage = true
                 case .success(.rgba(_, let frame)) where frame.type == "rgba":
                     self.hasPage = true

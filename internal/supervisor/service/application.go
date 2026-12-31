@@ -33,10 +33,11 @@ func (d *dependencies) decoder() content.ImageDecoder {
 // Application owns tab lifetimes. An endpoint is a unique capability for
 // one tab, never recycled across closes or supervisor restarts.
 type Application struct {
-	mu     sync.Mutex
-	tabs   map[*Tab]struct{}
-	closed bool
-	wg     sync.WaitGroup
+	layouts layoutPool
+	mu      sync.Mutex
+	tabs    map[*Tab]struct{}
+	closed  bool
+	wg      sync.WaitGroup
 }
 
 type Tab struct {
@@ -79,6 +80,7 @@ func (a *Application) Open(parent context.Context, in io.ReadCloser, out io.Writ
 		defer a.wg.Done()
 		images, shutdown := media.NewDecoder(open)
 		t := tab{workers: &dependencies{open, images}, control: h}
+		t.layouts.pool = &a.layouts
 		t.serve(ctx, in, out)
 		cancel()
 		<-released
@@ -118,6 +120,12 @@ func (h *Tab) begin(parent context.Context, id int64) (context.Context, context.
 		h.mu.Unlock()
 		cancel()
 	}
+}
+
+// Trim drops all parked layouts, even for tabs blocked on host I/O.
+func (a *Application) Trim() {
+	a.layouts.sources.Clear()
+	a.layouts.update(nil, 0, savedLayout{})
 }
 
 func (a *Application) Close() {

@@ -6,7 +6,7 @@ import AppKit
 final class TileMemory {
     static let shared = TileMemory()
     private let surfaces = NSHashTable<TileSurface>.weakObjects()
-    let retainedLimit, flightLimit: Int
+    private(set) var retainedLimit, flightLimit: Int
     private(set) var inFlight = 0
     private(set) var peakFlight = 0
     private struct Waiter {
@@ -21,7 +21,14 @@ final class TileMemory {
         flightLimit = inFlight
     }
 
-    func register(_ surface: TileSurface) { surfaces.add(surface) }
+    func register(_ surface: TileSurface) {
+        surfaces.add(surface)
+        // The supervisor publishes the same global limits for every tab.
+        // Custom pools have their own capacities for isolated host tests.
+        guard self === Self.shared, let plan = surface.layoutInfo.prefetch else { return }
+        retainedLimit = plan.retainedBytes
+        flightLimit = plan.flightBytes
+    }
 
     func rebalance() {
         let all = surfaces.allObjects

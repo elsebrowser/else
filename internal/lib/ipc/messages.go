@@ -106,6 +106,7 @@ type Request struct {
 
 	RemoveCookie      *CookieInfo    `json:"removeCookie,omitempty"`
 	StoredCookies     []StoredCookie `json:"storedCookies,omitempty"`
+	ShareSource       bool           `json:"shareSource,omitempty"`
 	PersistentScripts bool           `json:"persistentScripts,omitempty"`
 	PersistentFonts   bool           `json:"persistentFonts,omitempty"`
 	ScopedCookies     bool           `json:"scopedCookies,omitempty"`
@@ -224,6 +225,7 @@ type Event struct {
 	Completed        int          `json:"completed,omitempty"`
 	Exchange         *RequestInfo `json:"exchange,omitempty"`
 	ConsoleLine      *SourceView  `json:"consoleLine,omitempty"`
+	Prefetch         *Prefetch    `json:"prefetch,omitempty"`
 	Scheduling       string       `json:"scheduling,omitempty"`
 	Geometry         string       `json:"geometry,omitempty"`
 	Tile             *TileInfo    `json:"tile,omitempty"`
@@ -285,6 +287,17 @@ type Run struct {
 	Ends      []int `json:"ends,omitempty"`
 	Bounds    image.Rectangle
 	Text      string
+}
+
+type Prefetch struct {
+	MaxInFlight   int `json:"maxInFlight"`
+	RetainedBytes int `json:"retainedBytes"`
+	FlightBytes   int `json:"flightBytes"`
+	HorizonMS     int `json:"horizonMS"`
+	NormalRows    int `json:"normalRows"`
+	FastRows      int `json:"fastRows"`
+	NormalBytes   int `json:"normalBytes"`
+	FastBytes     int `json:"fastBytes"`
 }
 
 type TileGrid struct {
