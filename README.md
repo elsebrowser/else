@@ -11,6 +11,8 @@ Else is an open-source, independent browser built from scratch in Go, with priva
 
 **Else is in alpha.** It handles simple pages well, but some sites render incorrectly or fail to load. While it supports logins, I recommend trying it on public pages and avoiding sensitive accounts for now. It certainly should not be used for banking or any activities of a sensitive nature, due to its relatively new codebase. A security review has been run with AI tooling, but this doesn't guarantee correctness.
 
+**[Latest CSS test report](https://github.com/elsebrowser/else/blob/wpt-scores/README.md)** · GitHub Actions publishes results from the CSS Web Platform Tests on `main`.
+
 ## Why Else?
 
 I started Else because I want people to have more choice over the software they use to access the web. A small number of companies develop the engines behind most browsers. My aim is to build an independent, general-purpose browser that its users can inspect, change and help maintain.
@@ -68,7 +70,7 @@ This prints the page as text in your terminal. Use `bin/else-browser -i example.
 
 ### Tests
 
-Run `make ci` for the Go and JavaScript unit tests. The [test guide](test/README.md) covers integration tests and Web Platform Tests. See the [CSS scoresheet](https://github.com/elsebrowser/else/blob/wpt-scores/README.md) for the latest results from GitHub Actions.
+Run `make ci` for the Go and JavaScript unit tests. The [test guide](test/README.md) covers integration tests and Web Platform Tests.
 
 ## Security and privacy
 
