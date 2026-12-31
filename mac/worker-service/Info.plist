@@ -2,6 +2,8 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>WorkerService</string>
+    <key>CFBundleDisplayName</key><string>Else Workers</string>
+    <key>CFBundleName</key><string>Else Workers</string>
     <key>CFBundleIdentifier</key><string>com.elsebrowser.Else.WorkerService</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleVersion</key><string>1</string>

@@ -172,6 +172,11 @@ extension Smoke {
     }
 
     static func checkStartupReport() async throws {
+        let exit = RendererStartup(engineProtocol: "renderer-v11", rendererProtocol: nil, failure: "unexpectedExit")
+        let download = URL(fileURLWithPath: "/Users/test/Downloads/Else.app")
+        precondition(exit.installationAdvice(at: download)?.contains("Applications") == true)
+        precondition(exit.installationAdvice(at: URL(fileURLWithPath: "/private/tmp/AppTranslocation/id/d/Else.app")) != nil)
+        precondition(exit.installationAdvice(at: URL(fileURLWithPath: "/Applications/Else.app")) == nil)
         let engine = ProcessEngine(executable: pipePeer)
         defer { engine.close() }
         let request = Request(type: "layout", url: "https://startup.invalid/", width: 128, scale: 1)
@@ -184,6 +189,7 @@ extension Smoke {
         let diagnostics = await engine.rendererDiagnostics()
         precondition(diagnostics.startup == RendererStartup(engineProtocol: "renderer-v11",
                                                            rendererProtocol: "renderer-v10", failure: "versionMismatch"))
+        precondition(diagnostics.startup?.installationAdvice(at: download) == nil)
         precondition(diagnostics.crash == BugReport.Crash(text: "renderer stderr", date: Date(timeIntervalSince1970: 1234)))
         let other = ProcessEngine(executable: pipePeer)
         let separate = await other.rendererDiagnostics()

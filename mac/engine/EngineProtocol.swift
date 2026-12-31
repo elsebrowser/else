@@ -291,6 +291,13 @@ struct RendererStartup: Codable, Equatable, Sendable {
     let engineProtocol: String
     let rendererProtocol: String?
     let failure: String?
+
+    func installationAdvice(at bundle: URL) -> String? {
+        guard failure == "unexpectedExit" || failure == "timeout" || failure == "launchFailed",
+              bundle.pathComponents.contains("AppTranslocation") || bundle.pathComponents.contains("Downloads")
+        else { return nil }
+        return "Else couldn’t start its page renderer. Quit Else, move Else.app to Applications in Finder, then open it from there."
+    }
 }
 
 struct PageCertificate: Decodable, Sendable {

@@ -35,6 +35,15 @@ identity "$engine" com.elsebrowser.Else.EngineService
 identity "$engine/Contents/Helpers/else-engine" com.elsebrowser.Else.engine
 identity "$workers" com.elsebrowser.Else.WorkerService
 identity "$workers/Contents/Helpers/else-media" com.elsebrowser.Else.media
+# macOS may ask for access to a previous build's container by display name.
+for info in "$app/Contents/Info.plist" "$engine/Contents/Info.plist" "$workers/Contents/Info.plist" mac/media/Info.plist; do
+    for key in CFBundleName CFBundleDisplayName; do
+        if [ -z "$(plutil -extract "$key" raw "$info")" ]; then
+            echo "Missing $key in $info" >&2
+            exit 1
+        fi
+    done
+done
 minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")
 test "$minimum" = "$(plutil -extract LSMinimumSystemVersion raw mac/app/Info.plist)"
 if [ "$(uname -m)" = arm64 ]; then

@@ -130,7 +130,8 @@ final class ReplyReader: @unchecked Sendable {
                 default: break
                 }
             }
-            return (id, .failure(NavigationError(reply.text ?? "Page failed to load")))
+            let advice = reply.rendererStartup?.installationAdvice(at: Bundle.main.bundleURL)
+            return (id, .failure(NavigationError(advice ?? reply.text ?? "Page failed to load")))
         }
         var layout: TileLayout?
         if let tile = request.tile {

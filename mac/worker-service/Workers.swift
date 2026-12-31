@@ -63,25 +63,25 @@ final class Workers: NSObject, WorkerLauncher, @unchecked Sendable {
         let bundle = Bundle.main
         let helpers = bundle.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
         let child = Process()
-        switch kind {
-        case 1:
-            let renderer = helpers.appendingPathComponent("else-renderer").resolvingSymlinksInPath().path
-            guard let profile = bundle.url(forResource: "renderer", withExtension: "sb") else {
+        // Read the signed resource here so sandbox-exec need not reopen a
+        // profile by path inside a downloaded or relocated app bundle.
+        func sandbox(_ helper: String, _ parameter: String, _ policy: String, _ args: [String]) throws {
+            let path = helpers.appendingPathComponent(helper).resolvingSymlinksInPath().path
+            guard let url = bundle.url(forResource: policy, withExtension: "sb") else {
                 throw CocoaError(.fileNoSuchFile)
             }
+            let profile = try String(contentsOf: url, encoding: .utf8)
             child.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-            child.arguments = ["-D", "RENDERER=" + renderer, "-f", profile.path, renderer, "-renderer"]
+            child.arguments = ["-D", parameter + "=" + path, "-p", profile, path] + args
+        }
+        switch kind {
+        case 1:
+            try sandbox("else-renderer", "RENDERER", "renderer", ["-renderer"])
         case 2, 3:
             child.executableURL = helpers.appendingPathComponent("else-media")
             child.arguments = [kind == 2 ? "--images" : "--movie"]
         case 4, 5:
-            let js = helpers.appendingPathComponent("else-js").resolvingSymlinksInPath().path
-            guard let profile = bundle.url(forResource: "worker", withExtension: "sb") else {
-                throw CocoaError(.fileNoSuchFile)
-            }
-            child.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-            child.arguments = ["-D", "HELPER=" + js, "-f", profile.path, js, "--supervised"]
-                + (kind == 5 ? ["--modules"] : [])
+            try sandbox("else-js", "HELPER", "worker", kind == 5 ? ["--supervised", "--modules"] : ["--supervised"])
         default: throw CocoaError(.fileReadCorruptFile)
         }
         child.environment = [:]
