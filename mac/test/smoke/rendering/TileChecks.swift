@@ -393,17 +393,21 @@ extension Smoke {
                 busy = false
                 throw TileBusy()
             }
-            let box = """
-            {"Min":{"X":\(tile.css.Min.X),"Y":\(tile.css.Min.Y)},"Max":{"X":\(tile.css.Max.X),"Y":\(tile.css.Max.Y)}}
-            """
+            func box(_ rect: Run.Box) -> String {
+                """
+                {"Min":{"X":\(rect.Min.X),"Y":\(rect.Min.Y)},"Max":{"X":\(rect.Max.X),"Y":\(rect.Max.Y)}}
+                """
+            }
+            let width = tile.pixels.Max.X - tile.pixels.Min.X, height = tile.pixels.Max.Y - tile.pixels.Min.Y
+            let bytes = width * height * 4
             let json = """
-            {"width":64,"height":64,"scale":1,"layoutID":1,"documentHeight":0,"target":0,"top":0,
-             "back":false,"forward":false,"url":"","title":"","type":"tile","bytes":16384,
-             "tile":{"column":\(key.column),"row":\(key.row),"tileSize":64,"opaque":false,
-             "css":\(box),"pixels":\(box)}}
+            {"width":\(width),"height":\(height),"scale":\(tile.scale),"layoutID":1,"documentHeight":0,"target":0,"top":0,
+             "back":false,"forward":false,"url":"","title":"","type":"tile","bytes":\(bytes),
+             "tile":{"column":\(key.column),"row":\(key.row),"tileSize":\(tile.tileSize),"opaque":false,
+             "css":\(box(tile.css)),"pixels":\(box(tile.pixels))}}
             """
             let reply = try JSONDecoder().decode(Frame.self, from: Data(json.utf8))
-            try target.install(Data(count: 16384), frame: reply, at: key)
+            try target.install(Data(count: bytes), frame: reply, at: key)
         }
         let scheduler = TileScheduler(surface: surface, engine: engine) { tile, key in
             try await paint(tile, key, on: surface)
@@ -466,6 +470,31 @@ extension Smoke {
         precondition(warm.demand.suffix(6).map(\.row) == [4, 4, 4, 5, 5, 5])
         warm.update(viewport.offsetBy(dx: 0, dy: 64), prefetch: true)
         precondition(warm.demand.suffix(3).allSatisfy { $0.row == 0 })
+        // Scroll beyond the cache, then reverse two screens without a single reply.
+        let article = """
+        {"type":"layout","layoutID":1,"zoom":1,"scale":2,"width":2560,"height":16384,
+         "url":"","title":"","top":0,"target":0,"back":false,"forward":false,
+         "documentHeight":8192,"documentWidth":1280,"background":[255,255,255,255],
+         "scheduling":"concurrent-v1","grid":{"tileSize":512,"columns":3,"rows":16}}
+        """
+        let header = try JSONDecoder().decode(Frame.self, from: Data(article.utf8))
+        let load = Request(scheduling: TileLayout.scheduling, type: "layout", url: "", width: 1280, scale: 2)
+        let long = TileSurface(layout: try TileLayout(header, request: load, session: 1), memory: TileMemory())
+        let screen = CGRect(x: 0, y: 160, width: 1280, height: 900)
+        for row in 0...8 {
+            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true)
+            try await TileScheduler(surface: long, engine: engine) { tile, key in
+                try await paint(tile, key, on: long)
+            }.run()
+            precondition(long.retainedBytes <= 96 << 20)
+        }
+        let misses = long.cacheMisses
+        for row in (4...7).reversed() {
+            long.update(screen.offsetBy(dx: 0, dy: CGFloat(row * 512)), prefetch: true)
+            precondition(long.hasViewport && long.cacheMisses == misses)
+        }
+        long.discard(hidden: true)
+        precondition(long.retainedBytes == 0)
         let limited = TileSurface(layout: layout, budget: 3 * 16384)
         limited.update(CGRect(x: 0, y: 0, width: 192, height: 48))
         limited.update(CGRect(x: 0, y: 12, width: 192, height: 48), prefetch: true)

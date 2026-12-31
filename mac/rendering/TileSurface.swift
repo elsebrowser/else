@@ -66,7 +66,9 @@ final class TileSurface: NSView {
     var hasViewport: Bool { !visible.isEmpty && missing == nil }
     var missing: TileIndex? { visible.first { layers[$0] == nil } }
 
-    init(layout: TileLayout, budget: Int = 64 << 20, memory: TileMemory = .shared) {
+    // At 1280 CSS pixels wide and 2x, each row costs 10 MiB. Leave
+    // four previous rows behind three visible and two prefetched rows.
+    init(layout: TileLayout, budget: Int = 96 << 20, memory: TileMemory = .shared) {
         self.memory = memory
         layoutInfo = layout
         self.budget = budget

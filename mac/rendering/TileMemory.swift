@@ -16,7 +16,7 @@ final class TileMemory {
     private var waiting: [Waiter] = []
     var retained: Int { surfaces.allObjects.reduce(0) { $0 + $1.retainedBytes } }
 
-    init(retained: Int = 128 << 20, inFlight: Int = 32 << 20) {
+    init(retained: Int = 160 << 20, inFlight: Int = 32 << 20) {
         retainedLimit = retained
         flightLimit = inFlight
     }
