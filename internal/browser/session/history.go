@@ -104,6 +104,17 @@ func (s *Session) Snapshot(top int, key LayoutKey) *Snapshot {
 	return &Snapshot{id: e.id, key: key, Page: s.page, Top: top, source: e.Source, blocking: e.Blocking}
 }
 
+// DiscardDocument releases the current document and all saved bodies after
+// the host has drained work. Keep the cursor, URLs and reload policies.
+func (s *Session) DiscardDocument() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.page = nil
+	for i := range s.history {
+		s.history[i].Source = nil
+	}
+}
+
 // ClearSnapshots releases inactive source documents without losing history.
 func (s *Session) ClearSnapshots() {
 	s.mu.Lock()

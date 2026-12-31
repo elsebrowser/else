@@ -33,10 +33,36 @@ type layoutPool struct {
 	displays     []displayEntry
 	displayBytes int64
 	epoch        uint64
-	bytes        int64
+	bytes        int64 // parked renderers and shared displays
+	active       int64 // current layouts, protected from cache eviction
 }
 
-type layoutCache struct{ pool *layoutPool }
+type layoutCache struct {
+	pool   *layoutPool
+	active int64
+}
+
+// Only the owning tab updates its charge. Release it on replacement,
+// discard and disconnect, even if the renderer has already exited.
+func (cache *layoutCache) charge(size int64) {
+	p := cache.pool
+	if p == nil || size == cache.active {
+		return
+	}
+	p.mu.Lock()
+	p.active += size - cache.active
+	cache.active = size
+	p.rebalance(nil)
+}
+
+// Active layouts may exceed the target. Only the host knows which tabs
+// are visible and safe to discard. Never evict a worker from under a call.
+func (p *layoutPool) available() int64 { return max(0, layoutBudget-p.active) }
+
+func (c *child) layoutBytes(source int, memory uint64) int64 {
+	// Bound the worker's report before converting or adding supervisor costs.
+	return int64(min(memory, layoutBudget)) + int64(source) + client.MaxResourceBytes - c.remaining + 4*int64(rendererPixels-c.pixels)
+}
 
 type savedLayout struct {
 	owner    *layoutCache
@@ -106,8 +132,13 @@ func (p *layoutPool) update(owner *layoutCache, limit int, add savedLayout) {
 		victims = append(victims, e.renderer)
 		return true
 	})
+	p.rebalance(victims)
+}
+
+// Called with mu held. Drop flat snapshots first and close workers unlocked.
+func (p *layoutPool) rebalance(victims []*child) {
 	p.trimDisplays()
-	for p.bytes > layoutBudget {
+	for p.bytes > p.available() {
 		oldest := p.idle[0]
 		p.bytes -= oldest.bytes
 		victims = append(victims, oldest.renderer)
@@ -138,7 +169,7 @@ func (cache *layoutCache) save(ctx context.Context, c *child, v *session.Snapsho
 	}
 	// Also charge the source, resource bodies and decoded pixels on our side,
 	// even if the HTTP cache shares some of that memory.
-	size := int64(reply.MemoryBytes) + int64(len(v.Page.Source)) + client.MaxResourceBytes - c.remaining + 4*int64(rendererPixels-c.pixels)
+	size := c.layoutBytes(len(v.Page.Source), reply.MemoryBytes)
 	if size > layoutBudget {
 		c.close()
 		return

@@ -126,3 +126,31 @@ func TestOpener(t *testing.T) {
 		t.Error("reload lost the opener")
 	}
 }
+
+func TestDiscardDocument(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "<title>%s</title>", r.URL.Path)
+	}))
+	defer srv.Close()
+	s := New(client.New())
+	for _, path := range []string{"/a", "/b"} {
+		if err := s.Open(t.Context(), srv.URL+path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.DiscardDocument()
+	if s.Page() != nil || !s.CanGoBack() || s.CanGoForward() {
+		t.Fatal("discard changed history or retained page")
+	}
+	for _, e := range s.history {
+		if e.Source != nil {
+			t.Fatal("retained source")
+		}
+	}
+	if opener, ok := s.Opener("reload"); !ok || opener == nil || opener.Path != "/a" {
+		t.Fatal("lost opener")
+	}
+	if err := s.Reload(t.Context()); err != nil || s.Page().Title != "/b" || !s.CanGoBack() {
+		t.Fatalf("reload: %v", err)
+	}
+}

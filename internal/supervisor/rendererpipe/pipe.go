@@ -26,7 +26,7 @@ const (
 	MaxPayload = 128 << 20
 )
 
-// LayoutBudget covers parked renderers, their resources and shared snapshots.
+// LayoutBudget is shared by current and parked layouts and shared snapshots.
 const LayoutBudget = 512 << 20
 
 const MaxChecks = 64 // One bit per result in Message.Blocked.
@@ -67,7 +67,7 @@ type Message struct {
 	// Reuse offers a validated layout on a snapshot and resets its live bindings on render.
 	ScriptClean  bool                     `json:",omitempty"`
 	Reuse        bool                     `json:",omitempty"`
-	MemoryBytes  uint64                   `json:",omitempty"` // Go memory held by a parked renderer.
+	MemoryBytes  uint64                   `json:",omitempty"` // Go memory held by the renderer.
 	Search       *content.Search          `json:",omitempty"`
 	AssetFrame   string                   `json:",omitempty"` // get only, key of an admitted isolated frame
 	Navigation   content.NavigationTiming `json:",omitzero"`

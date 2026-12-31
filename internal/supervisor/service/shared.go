@@ -112,7 +112,7 @@ func (d *displayBind) store(data []byte) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.epoch != d.epoch || p.bytes-p.displayBytes+int64(len(data)) > layoutBudget {
+	if p.epoch != d.epoch || p.bytes-p.displayBytes+int64(len(data)) > p.available() {
 		return
 	}
 	for _, e := range p.displays {
@@ -127,7 +127,7 @@ func (d *displayBind) store(data []byte) {
 }
 
 func (p *layoutPool) trimDisplays() {
-	for len(p.displays) > 0 && (len(p.displays) > 64 || p.bytes > layoutBudget) {
+	for len(p.displays) > 0 && (len(p.displays) > 64 || p.bytes > p.available()) {
 		n := int64(len(p.displays[0].data))
 		p.bytes -= n
 		p.displayBytes -= n

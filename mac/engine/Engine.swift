@@ -37,12 +37,14 @@ protocol Engine: Sendable {
     func load(_ request: Request, progress: LoadProgress?) async throws -> Page
     @MainActor func prioritize(_ tile: TileRequest, priority: Int)
     func trim()
+    func discardLayout(generation: Int)
     func stopLoading()
     func close()
 }
 
 extension Engine {
     func trim() {}
+    func discardLayout(generation: Int) { trim() }
     func load(_ request: Request) async throws -> Page {
         try await load(request, progress: nil)
     }

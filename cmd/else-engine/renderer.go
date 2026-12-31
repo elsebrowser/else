@@ -520,6 +520,9 @@ func renderDocument(p rendererpipe.Pipe) error {
 		reply.Event = &h
 		reply.Note, loader.note = loader.note, ""
 		if r.Type == "layout" {
+			var stats runtime.MemStats
+			runtime.ReadMemStats(&stats)
+			reply.MemoryBytes = stats.Sys - stats.HeapReleased
 			reply.VideoTargets, reply.VideoLoaded = e.video.targets, e.video.loaded
 		}
 		if err := p.Send(reply, data); err != nil {

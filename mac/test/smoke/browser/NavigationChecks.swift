@@ -143,13 +143,38 @@ extension Smoke {
             if i != 11 { tab.setInactive(true) }
         }
         let tabs = app.browsers
+        // The visible tab contributes to the total but cannot be a victim.
+        // At the boundary nothing is discarded. One byte over evicts only
+        // the oldest hidden page, even if it was used less than an hour ago.
+        app.layoutBudget = 100
+        tabs[0].layoutBytes = 30
+        tabs[1].layoutBytes = 20
+        tabs[11].layoutBytes = 50
+        app.enforceLayoutBudget()
+        precondition(tabs.allSatisfy { $0.deferredTab == nil })
+        tabs[11].layoutBytes += 1
+        tabs[0].loading = true
+        tabs[1].loading = true
+        app.enforceLayoutBudget()
+        precondition(tabs.allSatisfy { $0.deferredTab == nil })
+        tabs[0].loading = false
+        tabs[1].loading = false
+        app.enforceLayoutBudget()
+        precondition(tabs[0].deferredTab?.address == url && tabs[0].layoutBytes == 0)
+        precondition(tabs.dropFirst().allSatisfy { $0.deferredTab == nil })
+        tabs[0].setInactive(false)
+        tabs[0].activateSessionTab()
+        try await ready(tabs[0])
+        precondition((tabs[0].engine as? NavigationPeer)?.lastNavigation?.action == "reload")
+        app.layoutBudget = 0
+        tabs[0].setInactive(true)
         app.unloadTabs()
         precondition(tabs.allSatisfy { $0.deferredTab == nil })
         let later = ContinuousClock.now.advanced(by: .seconds(3601))
         app.unloadTabs(now: later)
         app.unloadTabs(now: later)
-        precondition(tabs.prefix(2).allSatisfy { $0.deferredTab?.address == url && $0.scroll.documentView == nil })
-        precondition(tabs.dropFirst(2).allSatisfy { $0.deferredTab == nil })
+        precondition(tabs[1...2].allSatisfy { $0.deferredTab?.address == url && $0.scroll.documentView == nil })
+        precondition(tabs[0].deferredTab == nil && tabs.dropFirst(3).allSatisfy { $0.deferredTab == nil })
         app.unloadTabs(pressure: .warning)
         precondition(tabs.filter { $0.deferredTab != nil }.count == 5)
         app.unloadTabs(pressure: .critical)

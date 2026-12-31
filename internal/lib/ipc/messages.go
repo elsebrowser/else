@@ -197,6 +197,8 @@ type RendererStartup struct {
 }
 
 type Event struct {
+	LayoutBytes     int64            `json:"layoutBytes,omitempty"`
+	LayoutBudget    int64            `json:"layoutBudget,omitempty"`
 	ReloadLayout    string           `json:"reloadLayout,omitempty"` // Supervisor only.
 	LibraryStats    *LibraryStats    `json:"libraryStats,omitempty"`
 	RendererStartup *RendererStartup `json:"rendererStartup,omitempty"`

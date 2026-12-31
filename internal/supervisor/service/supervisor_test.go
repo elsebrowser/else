@@ -1058,7 +1058,7 @@ func TestLayoutCacheBudget(t *testing.T) {
 		t.Fatal("cache was not cleared")
 	}
 	var app Application
-	a, b := layoutCache{&app.layouts}, layoutCache{&app.layouts}
+	a, b := layoutCache{pool: &app.layouts}, layoutCache{pool: &app.layouts}
 	old := park(&a, layoutBudget/2)
 	stale := a.entries()[0]
 	active := park(&b, layoutBudget/2)
@@ -1078,6 +1078,37 @@ func TestLayoutCacheBudget(t *testing.T) {
 	app.Trim()
 	if !right.closed || active.closed || app.layouts.bytes != 0 {
 		t.Fatal("pressure must release only parked workers")
+	}
+
+	// Active tabs share the same allowance as displays and parked workers.
+	parked := park(&a, 1024)
+	pool := &app.layouts
+	(&displayBind{pool: pool, epoch: pool.epoch}).store(make([]byte, 256))
+	if pool.displayBytes != 256 {
+		t.Fatal("missing display")
+	}
+	a.charge(layoutBudget / 2)
+	b.charge(layoutBudget/2 - 1028)
+	if parked.closed || pool.displayBytes != 0 || pool.bytes != 1028 {
+		t.Fatal("expected only the display to be evicted")
+	}
+	b.charge(layoutBudget / 2)
+	if !parked.closed || pool.bytes != 0 {
+		t.Fatal("parked renderer survived pressure")
+	}
+	b.charge(layoutBudget)
+	b.charge(layoutBudget)
+	if !park(&a, 1).closed || pool.active != layoutBudget+layoutBudget/2 {
+		t.Fatal("over-budget admission or duplicate charge")
+	}
+	a.charge(0)
+	b.charge(0)
+	if pool.active != 0 || park(&a, 1024).closed {
+		t.Fatal("released capacity was not reusable")
+	}
+	a.clear()
+	if got := (&child{remaining: client.MaxResourceBytes, pixels: rendererPixels}).layoutBytes(1, ^uint64(0)); got != layoutBudget+1 {
+		t.Fatalf("unbounded worker report: %d", got)
 	}
 
 }

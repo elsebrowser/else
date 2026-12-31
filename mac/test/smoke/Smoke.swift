@@ -48,6 +48,11 @@ struct Smoke {
             try await checkStartupReport()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--tab-budget-check"] {
+            try await checkTabUnloading()
+            print("PASS tab budget and restoration")
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--navigation-check"] {
             try checkGeometry()
             try checkFavourites()

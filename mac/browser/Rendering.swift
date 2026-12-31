@@ -92,6 +92,7 @@ extension Browser {
             }
             defer {
                 loading = false
+                owner?.enforceLayoutBudget()
                 updateAddressBar()
                 defer { settle() }
                 button("Reload")?.toolTip = "Reload"

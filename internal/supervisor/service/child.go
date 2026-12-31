@@ -78,6 +78,7 @@ type child struct {
 	edited                    bool // an event has changed the page
 	console                   []consoleLine
 	onConsole                 func(ipc.SourceView)
+	memoryBytes               uint64
 	remaining                 int64
 	requests                  int
 	pixels                    int
@@ -537,6 +538,9 @@ func (c *child) call(ctx context.Context, r ipc.Request, doc *content.Document, 
 				c.note(protocol.Note{Level: "error", Text: protocol.Printable(reply.Note)})
 			}
 			h := reply.Event
+			if h.Type == "layout" {
+				c.memoryBytes = reply.MemoryBytes
+			}
 			h.ReloadLayout = ""
 			if d != nil && d.offered && reply.Display && h.Type == "layout" {
 				h.ReloadLayout = sharedHit
@@ -767,7 +771,7 @@ func sameDocument(a, b *url.URL) bool {
 }
 
 func valid(r ipc.Request, h ipc.Event, n int) bool {
-	if h.Exchange != nil || h.ConsoleLine != nil || h.RendererStartup != nil || h.ReloadLayout != "" || h.RequestID != r.RequestID || h.Bytes != n || h.CookieChanges != nil || h.TileControls || h.ResourcesPending && !(r.Type == "layout" && r.Native && r.FixedLayers && r.Staged && (r.Initial || !r.PreviewVideos)) || h.Scheduling != "" || h.Prefetch != nil {
+	if h.LayoutBytes != 0 || h.LayoutBudget != 0 || h.Exchange != nil || h.ConsoleLine != nil || h.RendererStartup != nil || h.ReloadLayout != "" || h.RequestID != r.RequestID || h.Bytes != n || h.CookieChanges != nil || h.TileControls || h.ResourcesPending && !(r.Type == "layout" && r.Native && r.FixedLayers && r.Staged && (r.Initial || !r.PreviewVideos)) || h.Scheduling != "" || h.Prefetch != nil {
 		return false
 	}
 	if h.Backdrop && (!r.BackdropLayers || !r.FixedLayers || r.Viewport <= 0 || r.Viewport > 16384 || h.Type != "layout") {

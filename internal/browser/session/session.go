@@ -61,7 +61,7 @@ func NewWithLocalPages(c *client.Client, pages map[string]*document.Page) *Sessi
 	return s
 }
 
-// Page returns the current read-only page, or nil before the first successful Open.
+// Page returns the current read-only page, or nil before a load or after a discard.
 func (s *Session) Page() *document.Page {
 	s.mu.Lock()
 	defer s.mu.Unlock()

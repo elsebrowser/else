@@ -78,6 +78,7 @@ final class Browser: NSObject, NSWindowDelegate {
     private var tabGroupObservation: NSKeyValueObservation?
     private var tabOrderObservation: NSKeyValueObservation?
     private var selectionObservation: NSKeyValueObservation?
+    var layoutBytes = 0
     var loading = false
     var latest: Request?
     // Tests answer the download prompt here.
@@ -333,7 +334,10 @@ final class Browser: NSObject, NSWindowDelegate {
     func setInactive(_ hidden: Bool) {
         guard inactive != hidden else { return }
         inactive = hidden
-        if hidden { inactiveSince = .now }
+        if hidden {
+            inactiveSince = .now
+            owner?.enforceLayoutBudget()
+        }
         idleTrim?.cancel()
         guard let view = scroll.documentView as? PageView else { return }
         if hidden {
@@ -349,9 +353,15 @@ final class Browser: NSObject, NSWindowDelegate {
         }
     }
 
-    func unload() {
+    var canDiscardLayout: Bool {
+        !loading && displayed == generation && !formNavigation && !requiresFormContext && sessionTab.address != nil
+    }
+
+    func unload(keepingHistory: Bool = false) {
         temporaryScriptHost = nil
-        deferReload()
+        deferReload(keepingHistory: keepingHistory)
+        if keepingHistory { engine.discardLayout(generation: generation) }
+        layoutBytes = 0
         idleTrim?.cancel()
         cancelTileWork()
         motion.changePage()
@@ -362,7 +372,7 @@ final class Browser: NSObject, NSWindowDelegate {
         serial += 1
         generation = serial
         loadBar.cancel()
-        engine.close()
+        if !keepingHistory { engine.close() }
         address.nextKeyView = nil
         window.makeFirstResponder(nil)
         if let text = scroll.documentView as? NSTextView { text.string = "" }

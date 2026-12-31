@@ -111,6 +111,29 @@ final class Application: NSObject, NSApplicationDelegate {
 
     private lazy var idleCheck = DispatchSource.makeTimerSource(queue: .main)
 
+    // The supervisor has already evicted shared displays and parked layouts
+    // before reporting these charges. Only the host knows which tabs are hidden.
+    var layoutBudget = 0
+
+    func enforceLayoutBudget() {
+        guard layoutBudget > 0 else { return }
+        let loaded = browsers.filter { !$0.motion.closed && $0.deferredTab == nil && $0.layoutBytes > 0 }
+        var remaining = layoutBudget
+        for tab in loaded {
+            remaining -= tab.layoutBytes
+        }
+        guard remaining < 0 else { return }
+        let candidates = loaded.filter {
+            $0.inactive && !$0.window.isKeyWindow && $0.canDiscardLayout
+        }.sorted { $0.inactiveSince < $1.inactiveSince }
+        for tab in candidates {
+            remaining += tab.layoutBytes
+            tab.unload(keepingHistory: true)
+            if remaining >= 0 { break }
+        }
+        if !candidates.isEmpty { updateTabLists() }
+    }
+
     // Normal housekeeping keeps ten pages warm. Under pressure, reclaim
     // the oldest pages first even when they were used in the last hour.
     func unloadTabs(pressure level: DispatchSource.MemoryPressureEvent = .normal,
@@ -122,7 +145,9 @@ final class Application: NSObject, NSApplicationDelegate {
         let candidates = loaded.filter {
             $0.inactive && !$0.window.isKeyWindow && (!normal || $0.inactiveSince.duration(to: now) >= .seconds(3600))
         }.sorted { $0.inactiveSince < $1.inactiveSince }
-        for tab in candidates.prefix(limit) { tab.unload() }
+        for tab in candidates.prefix(limit) {
+            tab.unload(keepingHistory: tab.canDiscardLayout)
+        }
         if !candidates.isEmpty { updateTabLists() }
     }
 

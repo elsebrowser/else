@@ -295,3 +295,53 @@ func TestTabStylesheetLifetime(t *testing.T) {
 		t.Fatalf("peer lost layout: %s %s", tile.Type, tile.Text)
 	}
 }
+
+// Discarding a hidden document releases the renderer without closing the
+// tab connection. Reload must replace the visit, preserving both neighbours.
+func TestDiscardLayoutHistory(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Cache-Control", "private, max-age=0")
+		fmt.Fprintf(w, "<title>%s</title><p>Content</p>", r.URL.Path)
+	}))
+	defer srv.Close()
+	var app service.Application
+	defer app.Close()
+	_, tab := applicationTab(t, &app, nil)
+	id := 0
+	visit := func(action, path string, back, forward bool) int64 {
+		t.Helper()
+		id++
+		f := tab.exchange(request{Type: "layout", Action: action, URL: srv.URL + path, Initial: true, Native: true, Generation: id, RequestID: int64(id), Width: 400, Viewport: 300, Scale: 1, DisableJavaScript: true}).header
+		if f.Type != "layout" || f.Title != path || f.Back != back || f.Forward != forward || f.LayoutBytes <= 0 || f.LayoutBudget != 512<<20 {
+			t.Fatalf("%s %s: %s %q back=%v forward=%v charge=%d budget=%d %s", action, path, f.Type, f.Title, f.Back, f.Forward, f.LayoutBytes, f.LayoutBudget, f.Text)
+		}
+		return f.LayoutID
+	}
+	visit("load", "/one", false, false)
+	visit("follow", "/two", true, false)
+	visit("follow", "/three", true, false)
+	layout := visit("back", "/two", true, true)
+	discard := func(generation int, want string) {
+		t.Helper()
+		if err := json.NewEncoder(tab.send).Encode(request{Type: "discard", Generation: generation}); err != nil {
+			t.Fatal(err)
+		}
+		f := tab.exchange(request{Type: "tile", RequestID: int64(10 + generation), LayoutID: layout, TileSize: 512, Scale: 1}).header
+		if f.Type != want {
+			t.Fatalf("discard generation %d: got %s %s, want %s", generation, f.Type, f.Text, want)
+		}
+	}
+	discard(id-1, "tile")
+	discard(id, "error")
+	before := hits.Load()
+	visit("reload", "/two", true, true)
+	visit("back", "/one", false, true)
+	visit("forward", "/two", true, true)
+	visit("forward", "/three", true, false)
+	if hits.Load() < before+3 {
+		t.Fatal("discard retained cached documents")
+	}
+}

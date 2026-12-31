@@ -87,6 +87,7 @@ func (t *tab) clearSnapshots() {
 }
 
 func (t *tab) retire() {
+	t.layouts.charge(0)
 	if t.current != nil {
 		t.current.close()
 		t.current = nil
@@ -450,7 +451,10 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 	previous := t.session.Page()
 	// After a supervisor restart the host can still request a reload.
 	if previous == nil && action == "reload" && r.URL != "" {
-		action, r.Action = "load", "load"
+		// A discarded tab still has a visit to reload, including its opener.
+		if _, ok := t.session.Opener("reload"); !ok {
+			action, r.Action = "load", "load"
+		}
 	}
 	if previous == nil || r.Generation != t.generation || t.current == nil && action == "reload" {
 		defer func() { t.request, t.checked = ipc.Request{}, nil }()
@@ -520,6 +524,7 @@ func (t *tab) render(ctx context.Context, r ipc.Request, w *ipc.Writer) (frame, 
 		}
 		if t.candidate != nil {
 			if leaving != nil {
+				t.layouts.charge(0)
 				t.layouts.save(ctx, t.current, leaving)
 				t.current = nil
 			}
@@ -843,6 +848,25 @@ func (t *tab) serve(lifetime context.Context, in io.Reader, out io.Writer) error
 			r.Submission.CloseUpload()
 			return e
 		}
+		if err == nil && r.Type == "discard" {
+			// This no-reply control follows the tile drain. A delayed command
+			// must never retire the document that replaced its target.
+			if t.control != nil && r.Generation == t.generation && t.current != nil {
+				t.discardLaunches()
+				t.retire()
+				concurrent = false
+				t.layouts.clear()
+				t.session.DiscardDocument()
+				t.alternate = false
+				media.BindImages(t.workers.decoder(), nil)
+				t.client.ClearDecodedImages()
+				t.client.SetCache(false, false)
+				t.client.CloseIdleConnections()
+				t.network = nil
+			}
+			r.Submission.CloseUpload()
+			continue
+		}
 		if err == nil && r.Type == "trim" {
 			t.discardLaunches()
 			if t.current != nil {
@@ -911,6 +935,11 @@ func (t *tab) serve(lifetime context.Context, in io.Reader, out io.Writer) error
 			}
 		}
 		if f.h.Type == "layout" {
+			if t.control != nil && t.current != nil {
+				f.h.LayoutBytes = t.current.layoutBytes(len(t.session.Page().Source), t.current.memoryBytes)
+				f.h.LayoutBudget = layoutBudget
+				t.layouts.charge(f.h.LayoutBytes)
+			}
 			concurrent = f.h.Scheduling == ipc.ConcurrentTiles
 			width, scale = r.Width, r.Scale
 		} else if t.current == nil || t.current.layout == 0 {

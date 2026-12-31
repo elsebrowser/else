@@ -60,6 +60,17 @@ final class ProcessEngine: Engine, @unchecked Sendable {
     }
     #endif
 
+    private var discardGeneration: Int?
+
+    // Queue behind any scoped cookie or upload exchange, ahead of a reload.
+    func discardLayout(generation: Int) {
+        writer.async {
+            guard self.process?.isRunning == true else { return }
+            self.discardGeneration = generation
+            self.sendPending()
+        }
+    }
+
     private var trimPending = false
 
     func trim() {
@@ -199,6 +210,13 @@ final class ProcessEngine: Engine, @unchecked Sendable {
 
     private func sendPending() {
         do {
+            if let generation = discardGeneration {
+                guard sent.isEmpty, upload == nil else { return }
+                discardGeneration = nil
+                var control = Request(type: "discard", url: "", width: 0, scale: 1)
+                control.generation = generation
+                try write(control)
+            }
             while let job = waiting.first, canSend(job) {
                 if lock.withLock({ job.id <= closingThrough }) { throw EngineDisconnected() }
                 if job.request.submission != nil && lock.withLock({ job.id <= stoppedThrough }) {
@@ -435,6 +453,7 @@ final class ProcessEngine: Engine, @unchecked Sendable {
         }
         hasPage = false
         trimPending = false
+        discardGeneration = nil
         tileControls = false
         concurrent = false
         let jobs = waiting + sent.values

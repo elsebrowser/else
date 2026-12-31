@@ -316,6 +316,7 @@ struct Frame: Decodable, Sendable {
     var certificate: PageCertificate?
     var libraryStats: LibraryStats?
     var rendererStartup: RendererStartup?
+    var layoutBytes, layoutBudget: UInt32?
     var motion: FrameChange?
     var feed: Feed?
     var feedURL: String?

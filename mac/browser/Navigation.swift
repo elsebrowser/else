@@ -12,6 +12,7 @@ final class NavigationState {
     fileprivate var userActivated = false
     fileprivate var sessionTab = SessionTab()
     fileprivate var deferredTab: SessionTab?
+    fileprivate var retainedHistory = false
     fileprivate var restoringTab: SessionTab?
     fileprivate var retryTab: SessionTab?
     fileprivate var formNavigation = false
@@ -66,7 +67,8 @@ extension Browser {
         activateSessionTab()
     }
 
-    func deferReload() {
+    func deferReload(keepingHistory: Bool) {
+        navigation.retainedHistory = keepingHistory
         // Use the last committed position, or the destination of a pending
         // navigation. Never replay submitted fields or turn a POST into a GET.
         var tab = sessionTab
@@ -90,7 +92,8 @@ extension Browser {
         address.stringValue = url
         window.contentView?.layoutSubtreeIfNeeded()
         // Follow applies the helper's public-address policy even on a fresh tab.
-        navigate(isBundledPage(url) ? "load" : "follow", restore: tab)
+        let action = navigation.retainedHistory ? "reload" : (isBundledPage(url) ? "load" : "follow")
+        navigate(action, restore: tab)
     }
 
     private func rememberPosition(_ view: PageView) {
@@ -115,6 +118,10 @@ extension Browser {
     }
 
     func recordFrame(_ frame: Frame, for request: Request) {
+        if let bytes = frame.layoutBytes, let budget = frame.layoutBudget, budget > 0 {
+            layoutBytes = Int(bytes)
+            owner?.layoutBudget = Int(budget)
+        }
         navigation.formNavigation = frame.fromForm == true
         if request.initial {
             navigation.preferredFormat = frame.preferredFormat
@@ -280,6 +287,7 @@ extension Browser {
         navigation.readerAI = readerAI
         setFormatsEnabled(false)
         navigation.deferredTab = nil
+        navigation.retainedHistory = false
         navigation.restoringTab = restore
         navigation.retryTab = nil
         navigation.userActivated = restore == nil && format == nil && ["load", "follow", "reload", "back", "forward"].contains(type)
