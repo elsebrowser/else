@@ -17,6 +17,8 @@ Else is an open-source, independent browser built from scratch in Go, with priva
 
 I started Else because I want people to have more choice over the software they use to access the web. A small number of companies develop the engines behind most browsers. My aim is to build an independent, general-purpose browser that its users can inspect, change and help maintain.
 
+Else is open-source and free and always will be.
+
 ## Requirements
 
 There’s no prebuilt download yet. If you're a developer, you should be able to get a build going by reading the Makefile and checking requirements. I hope to produce a build soon so that people can try it out.
