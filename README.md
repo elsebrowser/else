@@ -1,6 +1,6 @@
 # Else Browser CSS scoresheet
 
-[GitHub Actions run #4](https://github.com/elsebrowser/else/actions/runs/53122866416) · [Tested revision](https://github.com/elsebrowser/else/commit/80ad2d86989fd9a5b58bf430df5e4f4910a63ff6562b1f3969aa6ea1d98216cd)
+[GitHub Actions run #5](https://github.com/elsebrowser/else/actions/runs/53125671874) · [Tested revision](https://github.com/elsebrowser/else/commit/980d0f4de2020db98938f18001a068ffd4a0965db60f69d0452577b87bcfc0ef)
 
 ## Web Platform Tests
 
