@@ -47,7 +47,7 @@ let package = Package(
         .executableTarget(
             name: "QuitApp",
             path: "scripts",
-            exclude: ["build-info.sh", "build-swift.sh"]
+            exclude: ["build-info.sh", "build-swift.sh", "github-release.sh", "release.sh"]
         ),
     ]
 )

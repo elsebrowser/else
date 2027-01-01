@@ -305,6 +305,20 @@ candidate-mac: check-release-path compile-mac
 release-mac:
 	sh mac/scripts/release.sh
 
+# Treat the version as a positional argument only for these two commands.
+ifneq ($(filter release publish,$(MAKECMDGOALS)),)
+override release_version := $(shell cat internal/lib/version/VERSION)
+ifneq ($(MAKECMDGOALS),release $(release_version))
+ifneq ($(MAKECMDGOALS),publish $(release_version))
+$(error Use make release $(release_version) or make publish $(release_version))
+endif
+endif
+.PHONY: release publish $(release_version)
+$(release_version): ; @:
+release publish:
+	bash mac/scripts/github-release.sh "$@" "$(release_version)"
+endif
+
 # Even under make -j, wait for all compilers before touching the bundle.
 .PHONY: assemble-local-mac sign-release-mac
 assemble-local-mac: check-mac-identity compile-mac
