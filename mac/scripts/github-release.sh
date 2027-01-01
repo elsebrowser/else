@@ -81,16 +81,16 @@ if [[ $action == release ]]; then
         git tag -a "$tag" "$revision" -m "$title"
     fi
     git push --no-follow-tags origin "$ref:$ref"
-    github create "$tag" "$zip" "$zip.sha256" --verify-tag --draft --prerelease \
+    github create "$tag" "$zip" "$zip.sha256" --verify-tag --draft \
         --title "$title" --notes-file "$stage/notes"
 else
     git fetch --no-tags "$url" "$ref"
     [[ $(git rev-parse 'FETCH_HEAD^{commit}') == "$revision" ]] || fail "Remote tag differs from build"
-    assets=$(github view "$tag" --json isDraft,isPrerelease,assets \
-        --jq 'select(.isDraft and .isPrerelease) | [.assets[].name] | sort | join(" ")')
-    [[ $assets == "$archive $archive.sha256" ]] || fail "Expected a draft prerelease with ZIP and checksum"
+    assets=$(github view "$tag" --json isDraft,assets \
+        --jq 'select(.isDraft) | [.assets[].name] | sort | join(" ")')
+    [[ $assets == "$archive $archive.sha256" ]] || fail "Expected a draft release with ZIP and checksum"
     github download "$tag" --dir "$stage/download" --pattern "$archive" --pattern "$archive.sha256"
     cmp "$zip" "$stage/download/$archive"
     cmp "$zip.sha256" "$stage/download/$archive.sha256"
-    github edit "$tag" --verify-tag --draft=false --prerelease --latest=false
+    github edit "$tag" --verify-tag --draft=false
 fi
