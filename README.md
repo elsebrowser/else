@@ -2,6 +2,10 @@
 
 Else is an open-source, independent browser built from scratch in Go, with privacy and security in mind.
 
+[![Download Else](docs/images/download-else.svg)](https://github.com/elsebrowser/else/releases/latest/download/Else-macarm64.zip)
+
+Alpha · Apple Silicon · macOS 26 or later
+
 <p align="center">
   <a href="docs/images/else-nasa.webp"><img src="docs/images/else-nasa.webp" width="49%" alt="Else on macOS displaying the NASA homepage"></a>
   <a href="docs/images/else-wikipedia.webp"><img src="docs/images/else-wikipedia.webp" width="49%" alt="Else on macOS displaying Wikipedia’s article on web browsers"></a>
@@ -11,19 +15,20 @@ Else is an open-source, independent browser built from scratch in Go, with priva
 
 **Else is in alpha.** It handles simple pages well, but some sites render incorrectly or fail to load. While it supports logins, I recommend trying it on public pages and avoiding sensitive accounts for now. It certainly should not be used for banking or any activities of a sensitive nature, due to its relatively new codebase. A security review has been run with AI tooling, but this doesn't guarantee correctness.
 
-**[Release history](CHANGELOG.md)** · **[Latest CSS test report](https://github.com/elsebrowser/else/blob/wpt-scores/README.md)** · GitHub Actions publishes results from the CSS Web Platform Tests on `main`.
+- **[Release 0.1.0](https://github.com/elsebrowser/else/releases/tag/v0.1.0)**
+- **[Latest CSS test report](https://github.com/elsebrowser/else/blob/wpt-scores/README.md)** · GitHub Actions publishes results from the CSS Web Platform Tests on `main`.
 
 ## Why Else?
 
 I started Else because I want people to have more choice over the software they use to access the web. A small number of companies develop the engines behind most browsers. My aim is to build an independent, general-purpose browser that its users can inspect, change and help maintain.
 
-Else is open-source and free and always will be.
+Else is open-source (GPL3) and free and always will be.
 
-## Requirements
+## Installation
 
-There’s no prebuilt download yet. If you're a developer, you should be able to get a build going by reading the Makefile and checking requirements. I hope to produce a build soon so that people can try it out.
+Unzip the download and move Else.app to Applications. To update, quit Else and replace it with the latest download.
 
-Requirements for building:
+### Build requirements
 
 - Git 2
 - Go 1.27.5
