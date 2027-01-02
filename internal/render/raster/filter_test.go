@@ -30,6 +30,17 @@ func filtered(t *testing.T, body string, width int) (*paint.List, *raster.Canvas
 	return list, c
 }
 
+func TestForeignObjectBackdrop(t *testing.T) {
+	_, c := filtered(t, `<div style="position:absolute">
+		<svg style="position:absolute;left:25px" width="60" height="60">
+			<foreignObject width="50" height="50" style="backdrop-filter:invert(1)"></foreignObject>
+		</svg>
+	</div>`, 110)
+	if got := c.Image.RGBAAt(35, 25); got != (color.RGBA{204, 153, 51, 255}) {
+		t.Errorf("filtered overlap = %v, want inverted #36c", got)
+	}
+}
+
 func TestBackdropRoot(t *testing.T) {
 	for _, root := range []string{"will-change:opacity", "clip-path:inset(-100%)", "backdrop-filter:invert(0)"} {
 		_, c := filtered(t, `<div style="`+root+`"><div style="position:relative;left:50px;background:none;backdrop-filter:invert(1)"></div></div>`, 110)

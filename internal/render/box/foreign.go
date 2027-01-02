@@ -44,8 +44,7 @@ func (g *generator) foreign(b *Box, in *html.Node) {
 			c.Display, c.Contents, c.Position, c.Float = styles.Block, false, "absolute", "none"
 			c.Margin, c.Padding, c.Borders = styles.Edges{}, styles.Edges{}, styles.Borders{}
 			c.Transform = &styles.Transform{} // it holds what is fixed in it
-			g.made++
-			k := &Box{Node: n, Style: &c, seq: g.made}
+			k := &Box{Node: n, Style: &c, seq: g.nextSeq()}
 			for child := range n.ChildNodes() {
 				k.Children = g.appendBoxes(k.Children, child, k)
 			}

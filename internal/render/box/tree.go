@@ -35,8 +35,11 @@ func Build(page Page) *Box {
 	return view
 }
 
-// seqGap leaves numbers for boxes that are put between others later.
-const seqGap = 32
+// nextSeq leaves room for boxes inserted between existing ones by later edits.
+func (g *generator) nextSeq() int {
+	g.made++
+	return g.made << 32
+}
 
 type generator struct {
 	Page
@@ -200,12 +203,11 @@ func (g *generator) appendBoxes(dst []*Box, n *html.Node, parent *Box) []*Box {
 	if c.Behind != nil {
 		dst = g.appendBoxes(dst, c.Behind, parent)
 	}
-	g.made++
 	b := g.newBox()
 	if g.top == nil {
 		g.top = b
 	}
-	b.Node, b.Style, b.Out, b.seq = n, c, c.Detached(), g.made<<seqGap
+	b.Node, b.Style, b.Out, b.seq = n, c, c.Detached(), g.nextSeq()
 	// Record scope ancestry before flattening display:contents and splitting inlines.
 	b.scopeParent = parent.scopeParent
 	if a := parent.Style.Anchor; a != nil && len(a.Scope) != 0 {
@@ -498,8 +500,7 @@ func (g *generator) annotate(b *Box, kids []*Box, alone bool) []*Box {
 			k.Style.Line = styles.Length{Set: true}
 		}
 		centred(k.Style).Transform = nil // which only a box of its own could have
-		g.made++
-		pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made << seqGap, base: base}
+		pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.nextSeq(), base: base}
 		// Where it goes is up to the ruby, or the group of annotations.
 		under := b.Style.RubyUnder
 		if k.Style.DisplayText() == "ruby-text-container" {
@@ -575,8 +576,7 @@ func (g *generator) emphasise(b *Box, kids []*Box) []*Box {
 				small.Colour = *b.Style.EmphasisColour
 			}
 			mark := &Box{Kind: Block, Style: small, Children: []*Box{{Kind: Text, Text: b.Style.EmphasisMark, Style: small}}}
-			g.made++
-			pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made << seqGap, base: base}
+			pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.nextSeq(), base: base}
 			pair.Style.TextIndent, pair.Style.EmphasisMark = styles.Offset{}, ""
 			// A single base and mark occupy one column. Lay that pair out
 			// from line-over, preserving the requested physical side.
@@ -644,8 +644,7 @@ func (g *generator) takeMarks(b *Box, bases []*Box) *Box {
 func (g *generator) outside(b, marks, inner *Box, under bool) *Box {
 	base := &Box{Kind: Block, Style: unnamed(b), Children: []*Box{inner}}
 	base.Style.Align, base.Style.TextIndent, base.Style.NoWrap = "center", styles.Offset{}, true
-	g.made++
-	pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made << seqGap, base: base}
+	pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.nextSeq(), base: base}
 	pair.Style.TextIndent = styles.Offset{}
 	if pair.Children = []*Box{marks, base}; under {
 		pair.Children = []*Box{base, marks}
@@ -811,8 +810,7 @@ func (g *generator) fileButton(b, status *Box) {
 	}
 	text := &Box{Kind: Text, Text: name, Style: &styles.Computed{Inherited: look.Inherited}}
 	text.Style.NoWrap = true
-	g.made++
-	button := &Box{Kind: Atomic, Style: look, Children: []*Box{text}, seq: g.made}
+	button := &Box{Kind: Atomic, Style: look, Children: []*Box{text}, seq: g.nextSeq()}
 	g.arrange(button)
 	b.Children = []*Box{button, status}
 }
@@ -904,8 +902,7 @@ func (g *generator) picker(button *Box) *Box {
 	look := &styles.Computed{Inherited: c.Inherited, Display: styles.Block, Position: "fixed", Overlay: true, Background: c.Background}
 	look.Anchor = &styles.Anchoring{Target: name, Area: [2]string{"center", "bottom"}}
 	look.JustifySelf = "stretch"
-	g.made++
-	menu := &Box{Node: n, Style: look, Kind: Block, Out: true, seq: g.made}
+	menu := &Box{Node: n, Style: look, Kind: Block, Out: true, seq: g.nextSeq()}
 	for child := range button.Node.ChildNodes() {
 		switch child.DataAtom {
 		case atom.Option, atom.Optgroup, atom.Hr:
