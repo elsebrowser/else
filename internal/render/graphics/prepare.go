@@ -166,7 +166,10 @@ func (b *decodeBudget) prepare(ctx context.Context, resources Loader, p *documen
 	}
 	var later []Finish
 	if b.filter != nil {
-		hideAds(page, d.Density, b.filter)
+		page.HiddenAds = nil
+		if p.DOM != nil {
+			hideAds(page, p.DOM.Descendants(), d.Density, b.filter)
+		}
 	}
 	b.loadFonts(loading, resources, page, rules, &plan, &later)
 	// A tiled renderer can leave distant images for scrolling without

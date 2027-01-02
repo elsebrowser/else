@@ -1,6 +1,7 @@
 package graphics
 
 import (
+	"iter"
 	"net/url"
 	"strings"
 	"sync"
@@ -30,7 +31,7 @@ func WarmCosmeticRules(u *url.URL) {
 
 // Empty ad slots can reserve space even without a resource request.
 // Leave unmarked ancestors alone since they may also contain page content.
-func hideAds(p *layout.Prepared, density float64, filter MediaFilter) {
+func hideAds(p *layout.Prepared, nodes iter.Seq[*html.Node], density float64, filter MediaFilter) {
 	if p.Page.DOM == nil {
 		return
 	}
@@ -43,7 +44,6 @@ func hideAds(p *layout.Prepared, density float64, filter MediaFilter) {
 		site = selector.NewIndex(specific)
 	}
 	match := common.Matcher(site, except)
-	p.HiddenAds = nil
 	hide := func(n *html.Node) {
 		if p.HiddenAds == nil {
 			p.HiddenAds = make(map[*html.Node]bool)
@@ -63,7 +63,7 @@ func hideAds(p *layout.Prepared, density float64, filter MediaFilter) {
 		}
 		batch = batch[:0]
 	}
-	for n := range p.Page.DOM.Descendants() {
+	for n := range nodes {
 		if match(n) {
 			hide(n)
 			continue

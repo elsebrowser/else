@@ -53,6 +53,7 @@ type painter struct {
 	letters     map[*html.Node]*paint.Letters // of the elements with background-clip: text
 	outlines    []outlined                    // of the layers being painted, innermost last
 	trace       *trace                        // what each box paints, if that is kept
+	edit        *edit                         // the last list, if only some of it is painted
 }
 
 // Share the resolved font across words without retaining layout state.
@@ -197,19 +198,30 @@ func (r *Result) paintFrame(backgrounds decoration.Images, previous int, boxes [
 	if !r.page.GeometryOnly {
 		p.isolate(r.e.view)
 		if r.trace = nil; r.page.Hits {
-			p.trace = &trace{}
+			p.trace = &trace{stages: []int32{0}}
 		}
 	}
 	layers.paint(p)
 	if !r.page.GeometryOnly {
+		if p.trace != nil {
+			p.trace.end = extentsOf(list)
+		}
 		p.viewportBars(r.Root)
 	}
-	r.hitCount, r.linkCount, r.cursorCount = len(list.Hits), len(list.Links), len(list.Cursors)
-	clear(r.links)
-	clear(r.groups)
 	clear(layers.flow)
 	r.flow = layers.flow[:0]
 	list.Snaps = layers.snaps
+	r.finish(p)
+	return list
+}
+
+// finish puts what is in front on the list that was painted, and keeps what is
+// of use for the next.
+func (r *Result) finish(p *painter) {
+	list := p.doc
+	r.hitCount, r.linkCount, r.cursorCount = len(list.Hits), len(list.Links), len(list.Cursors)
+	clear(r.links)
+	clear(r.groups)
 	if len(p.front.Commands)+len(p.front.Links)+len(p.front.Boxes) > 0 {
 		list.Fixed = p.front
 	}
@@ -217,7 +229,6 @@ func (r *Result) paintFrame(backgrounds decoration.Images, previous int, boxes [
 		t.isolated, t.first, t.count = p.isolated, &list.Commands[0], len(list.Commands)
 		r.trace = t
 	}
-	return list
 }
 
 func (r *Result) painter(list *paint.List, backgrounds decoration.Images) *painter {

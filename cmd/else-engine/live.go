@@ -204,6 +204,8 @@ func (e *engine) tell(r request, at layout.Pointer) (prevented bool, told string
 		var ok bool
 		if edited, ok = s.edit(e.prepared, tree); ok {
 			tree = nil
+		} else if ok, err = e.change(r, tree, from); ok {
+			change, tree = "changed in place", nil
 		}
 	}
 	if err == nil && tree != nil {
@@ -326,8 +328,7 @@ func (s *live) edit(p *layout.Prepared, tree protocol.Tree) (out []style.Restyle
 			if !slices.Equal(withoutFocus(was.Attr), withoutFocus(now.Attr)) {
 				return nil, false
 			}
-			// Editable text can lose its ellipsis on focus.
-			if _, editable := state.Attr(n, "contenteditable"); editable || formstate.TextField(n) {
+			if !focusOnly(n) {
 				return nil, false
 			}
 			focus = append(focus, i)
@@ -347,14 +348,7 @@ func (s *live) edit(p *layout.Prepared, tree protocol.Tree) (out []style.Restyle
 		return nil, false
 	}
 	for _, i := range focus {
-		// Keep the renderer's own pointer marks.
-		n := s.nodes[i]
-		n.Attr = withoutFocus(n.Attr)
-		for _, a := range tree[i].Attr {
-			if plainFocus(a) {
-				n.Attr = append(n.Attr, a)
-			}
-		}
+		refocus(s.nodes[i], tree[i].Attr)
 	}
 	for _, c := range changes {
 		c.n.Attr, _ = unstyled(c.n.Attr)
@@ -364,6 +358,24 @@ func (s *live) edit(p *layout.Prepared, tree protocol.Tree) (out []style.Restyle
 	}
 	s.tree = tree
 	return out, true
+}
+
+// focusOnly reports whether focus leaves an element as it is but for its marks.
+// Editable text can lose its ellipsis.
+func focusOnly(n *xhtml.Node) bool {
+	_, editable := state.Attr(n, "contenteditable")
+	return !editable && !formstate.TextField(n)
+}
+
+// refocus gives an element new marks for focus, and keeps the renderer's own for
+// the pointer.
+func refocus(n *xhtml.Node, attrs []xhtml.Attribute) {
+	n.Attr = withoutFocus(n.Attr)
+	for _, a := range attrs {
+		if plainFocus(a) {
+			n.Attr = append(n.Attr, a)
+		}
+	}
 }
 
 // A visible focus ring affects paint even without any rules.

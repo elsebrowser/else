@@ -74,7 +74,7 @@ type moving struct {
 	unseen   bool            // measure what is never painted too
 	contexts map[*Box]*layer // the stacking contexts made so far
 	late     []detached
-	only     map[*Box]bool // leaves out all boxes but these, if set
+	only     func(b, in *Box) bool // leaves out other boxes in one, if set
 }
 
 // detached is a positioned box to stack in a context that is inside the box it
@@ -117,9 +117,9 @@ type piece struct {
 
 func (r *Result) layers() *layer { return r.layersOf(nil) }
 
-// layersOf finds the layers of some boxes, which have to be given along with all
+// layersOf finds the layers of some boxes, which only has to allow along with all
 // that they are in, or of the whole page.
-func (r *Result) layersOf(only map[*Box]bool) *layer {
+func (r *Result) layersOf(only func(b, in *Box) bool) *layer {
 	root := &layer{moving: &moving{only: only, contents: func(n *html.Node) bool { c := r.page.Styles[n]; return c.Contents }, scrolls: r.page.Scroll, still: r.front(), unseen: r.page.GeometryOnly, contexts: map[*Box]*layer{}}, first: map[*Fragment]firstLine{}}
 	root.flow = r.flow
 	// Rows and row groups create fragments outside engine.layout.
@@ -335,7 +335,7 @@ func (l *layer) add(f *Fragment, p spot, context *layer) {
 	l.flow = append(l.flow, piece)
 	stacked := len(context.stacked)
 	f.each(func(k *Fragment, pos point) {
-		if k.anchorHidden && !l.unseen || l.only != nil && !l.only[k.Box] {
+		if k.anchorHidden && !l.unseen || l.only != nil && !l.only(k.Box, f.Box) {
 			return
 		}
 		next := piece.inner
@@ -499,7 +499,7 @@ func (l *layer) paint(p *painter) {
 	if l.inline != nil {
 		outlines := len(p.outlines)
 		if !l.flow[0].skip {
-			p.lines(l.flow[0], l.inline)
+			p.traced(l.flow[0], liftPart, func(k piece) { p.lines(k, l.inline) })
 		}
 		p.edges(outlines)
 		return
@@ -513,47 +513,61 @@ func (l *layer) paint(p *painter) {
 	above, outlines := 0, len(p.outlines)
 	borders := len(p.collapsed)
 	// The context of an inline box has no flow, as its lines are painted apart.
+	defer p.stage()()
 	if len(l.flow) > 0 {
-		p.traced(l.flow[0], false, p.box)
+		p.traced(l.flow[0], ownPart, p.box)
 	}
+	p.nextStage()
 	for ; above < len(l.stacked) && l.stacked[above].z < 0; above++ {
 		l.stacked[above].paint(p)
 	}
+	p.nextStage()
 	for i, piece := range l.flow {
 		if i > 0 {
-			p.traced(piece, false, p.box)
+			p.traced(piece, ownPart, p.box)
 		}
 	}
 	p.list.Commands = append(p.list.Commands, p.collapsed[borders:]...)
 	p.collapsed = p.collapsed[:borders]
+	p.nextStage()
 	for _, float := range l.floats {
 		float.paint(p)
 	}
+	p.nextStage()
 	for _, piece := range l.flow {
 		if piece.marker != nil {
 			piece.marker.paint(p)
 		}
 		if !piece.skip {
-			p.traced(piece, true, p.content)
+			p.traced(piece, linePart, p.content)
 		}
 		for _, item := range piece.items {
 			item.paint(p)
 		}
 	}
 	p.edges(outlines)
+	p.nextStage()
 	for _, unit := range l.stacked[above:] {
 		unit.paint(p)
 	}
+	p.nextStage()
 	if p.page.GeometryOnly {
 		return
 	}
-	for _, piece := range l.flow {
-		if piece.f.Box.Style.Scrolls() {
-			p.overlayBars(piece)
+	for _, k := range l.flow {
+		if k.f.Box.Style.Scrolls() || k.scroll != nil {
+			p.traced(k, barPart, p.scrolling)
 		}
-		if piece.scroll != nil {
-			p.emit(piece.own, paint.Command{Node: piece.f.Box.Node, Bounds: piece.f.decorated(piece.own.at).PaddingBox(), Scroller: piece.scroll})
-		}
+	}
+}
+
+// scrolling paints what shows that a box scrolls, and marks where it does.
+func (p *painter) scrolling(k piece) {
+	if k.f.Box.Style.Scrolls() {
+		p.overlayBars(k)
+	}
+	if k.scroll != nil {
+		p.emit(k.own, paint.Command{Node: k.f.Box.Node, Bounds: k.f.decorated(k.own.at).PaddingBox(), Scroller: k.scroll})
 	}
 }
 

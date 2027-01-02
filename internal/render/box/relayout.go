@@ -79,7 +79,7 @@ func (r *Result) Relayout(page Page, from map[*html.Node]*html.Node) *Result {
 	})
 	next.Root = e.layout(e.view, space(px(page.Width)))
 	next.Stats = e.Stats
-	if sticky {
+	if next.sticky = sticky; sticky {
 		next.pins = next.findPins()
 	}
 	return next

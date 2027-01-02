@@ -186,9 +186,7 @@ func (c *Compiled) holding(n *html.Node, fonts Fonts) (Map, []FontRule) {
 // Covers is whether the rules still hold after an element's class or id has
 // changed. They don't if some that need the new one were left out.
 func (c *Compiled) Covers(n *html.Node) bool {
-	covered := true
-	c.a.elementKeys(n, func(key string) { covered = covered && !c.a.missing[key] })
-	return covered
+	return (&Moving{a: c.a}).covers(n)
 }
 
 // CompileMeasuredViewport builds the selector index for a measured cascade

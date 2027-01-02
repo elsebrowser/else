@@ -8,7 +8,6 @@ import (
 	"github.com/elsebrowser/else/internal/render/box"
 	"github.com/elsebrowser/else/internal/render/paint"
 
-	"golang.org/x/image/math/fixed"
 	"golang.org/x/net/html"
 )
 
@@ -150,7 +149,7 @@ func movePins(fg *paint.List, from, to int, initial bool) {
 	}
 	for i := range fg.Commands {
 		if pin := fg.Pins[fg.Commands[i].Node]; pin != nil {
-			moveCommand(&fg.Commands[i], delta(pin))
+			fg.Commands[i].Move(delta(pin))
 		}
 	}
 	for i := range fg.Links {
@@ -172,7 +171,7 @@ func movePins(fg *paint.List, from, to int, initial bool) {
 	}
 	for i := range fg.Boxes {
 		if pin := fg.Pins[fg.Boxes[i].Node]; pin != nil {
-			moveBox(&fg.Boxes[i], delta(pin))
+			fg.Boxes[i].Move(delta(pin))
 		}
 	}
 }
@@ -180,7 +179,7 @@ func movePins(fg *paint.List, from, to int, initial bool) {
 // moveList translates everything in a list.
 func moveList(list *paint.List, delta image.Point) {
 	for i := range list.Commands {
-		moveCommand(&list.Commands[i], delta)
+		list.Commands[i].Move(delta)
 	}
 	for i := range list.Links {
 		list.Links[i].Bounds = list.Links[i].Bounds.Add(delta)
@@ -192,30 +191,8 @@ func moveList(list *paint.List, delta image.Point) {
 		list.Hits[i].Bounds = list.Hits[i].Bounds.Add(delta)
 	}
 	for i := range list.Boxes {
-		moveBox(&list.Boxes[i], delta)
+		list.Boxes[i].Move(delta)
 	}
-}
-
-func moveCommand(cmd *paint.Command, delta image.Point) {
-	cmd.Bounds = cmd.Bounds.Add(delta)
-	cmd.Clip = moveClip(cmd.Clip, delta)
-	cmd.Rounds = cmd.Rounds.Moved(delta)
-	cmd.Dot = cmd.Dot.Add(fixed.P(delta.X, delta.Y))
-	cmd.Letters = cmd.Letters.Moved(delta)
-}
-
-func moveBox(b *paint.ElementBox, delta image.Point) {
-	b.Bounds = b.Bounds.Add(delta)
-	b.Clip = moveClip(b.Clip, delta)
-}
-
-// Several commands can share one clip, so never change it in place.
-func moveClip(clip *image.Rectangle, delta image.Point) *image.Rectangle {
-	if clip == nil {
-		return nil
-	}
-	moved := clip.Add(delta)
-	return &moved
 }
 
 // AtScroll returns a snapshot without mutating the list retained by tile workers.

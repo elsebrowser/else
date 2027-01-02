@@ -102,9 +102,14 @@ type Prepared struct {
 	Images       map[*html.Node]image.Image
 	ImageURLs    map[*html.Node]*url.URL
 	Broken       map[*html.Node]bool // pictures that failed to load
-	Page         *document.Page
-	Styles       styles.Map
-	Sheets       sheet.Sheets
+	// Draw makes the picture of an inline SVG that was added to a page with
+	// scripts. It is false if that needs something else to be loaded.
+	Draw func(*html.Node) bool
+	// WebFamilies are the font families that the page's style sheets declare.
+	WebFamilies map[string]bool
+	Page        *document.Page
+	Styles      styles.Map
+	Sheets      sheet.Sheets
 }
 
 // Copies of Prepared share one compiled viewport for this immutable DOM
@@ -318,6 +323,12 @@ func (p *Prepared) draw(laid *box.Result, computed styles.Map, height int) *pain
 	if laid.Rest(list) {
 		list = laid.PaintFrame(p.Backgrounds, len(list.Commands))
 	}
+	return p.finish(laid, list, computed, height)
+}
+
+// finish puts what doesn't scroll with the page in layers of its own, and keeps
+// the list for the next frame.
+func (p *Prepared) finish(laid *box.Result, list *paint.List, computed styles.Map, height int) *paint.List {
 	if p.Scripted {
 		p.commands = len(list.Commands)
 	}

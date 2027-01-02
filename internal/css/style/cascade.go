@@ -50,6 +50,7 @@ type resolver struct {
 	index      map[string]*cascade.Bucket
 	byAttr     bool
 	excluded   bool
+	counted    bool            // some value depends on how many siblings there are
 	starts     bool            // some rule is from @starting-style
 	missing    map[string]bool // keys of rules left out because no element has them
 	edits      map[string]editReach

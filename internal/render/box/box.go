@@ -71,6 +71,7 @@ const (
 )
 
 type Box struct {
+	fate     fate
 	Kind     Kind
 	Format   Format
 	Out      bool

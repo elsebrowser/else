@@ -28,6 +28,8 @@ type Result struct {
 	e          *engine
 	boxes      map[*html.Node][]*Box
 	drawings   []*Box // those of inline SVG
+	sticky     bool   // whether any box is sticky, pinned or not
+	turn       uint32 // counts removals, see fate
 	trace      *trace // what each box painted in the last list, if that is kept
 	pins       []Pin
 	tableParts int
@@ -137,7 +139,7 @@ func Layout(page Page) *Result {
 	r.Root = e.layout(e.view, space(px(width)))
 	e.advances = nil // Do not retain measurements with the result.
 	r.Stats = e.Stats
-	if sticky {
+	if r.sticky = sticky; sticky {
 		r.pins = r.findPins()
 	}
 	return r
@@ -210,20 +212,25 @@ func (r *Result) Update(n *html.Node, c styles.Computed) {
 	r.e.characters(&c)
 	for _, b := range r.boxes[n] {
 		b.Style, b.own = &c, nil
-		for a := b; a != nil; a = a.Parent {
-			delete(r.e.sizes, a)
-			delete(r.e.known, a)
-			a.cache = nil
-			delete(r.e.contained, a)
-			if a.Format == Table {
-				a.tabulate(nil)
-			}
-		}
+		r.stale(b)
 	}
 	r.e.Stats = Stats{}
 	r.Root = r.e.layout(r.e.view, space(px(r.Width)))
 	r.Stats = r.e.Stats
 	r.pins = r.findPins()
+}
+
+// stale forgets what was found for a box and those that it is in.
+func (r *Result) stale(b *Box) {
+	for a := b; a != nil; a = a.Parent {
+		delete(r.e.sizes, a)
+		delete(r.e.known, a)
+		a.cache = nil
+		delete(r.e.contained, a)
+		if a.Format == Table {
+			a.tabulate(nil)
+		}
+	}
 }
 
 // Repaint takes on the new styles of some elements, given their old ones. The

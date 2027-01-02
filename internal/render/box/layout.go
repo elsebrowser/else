@@ -390,6 +390,7 @@ func (e *engine) layout(b *Box, in input) *Fragment {
 	// A containing grid can still shift shared baseline descendants.
 	// Cache the finished outer layout, never these mutable fragments.
 	if keyed && (f.sub == nil || len(f.sub.baselines) == 0) {
+		f.made = f
 		if b.cache == nil {
 			b.cache = &fragmentCache{first: k, fragment: f}
 		} else {

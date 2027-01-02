@@ -83,6 +83,10 @@ func (b *decodeBudget) loadFonts(ctx context.Context, r Loader, p *layout.Prepar
 			declared[family] = map[style.FaceStyle]bool{}
 		}
 		declared[family][rule.Range.Style] = true
+		if p.WebFamilies == nil {
+			p.WebFamilies = map[string]bool{}
+		}
+		p.WebFamilies[family] = true
 	}
 	type request struct {
 		families string

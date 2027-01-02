@@ -35,8 +35,15 @@ func Build(page Page) *Box {
 	return view
 }
 
+// seqGap leaves numbers for boxes that are put between others later.
+const seqGap = 32
+
 type generator struct {
 	Page
+	// For a box that is built again, reuse returns the boxes of its children that
+	// can stay, and top is that box.
+	reuse  func(*html.Node) *Box
+	top    *Box
 	made   int      // boxes so far
 	copied int      // styles used from ProbeStyles
 	built  int      // boxes used from ProbeStyles
@@ -99,6 +106,11 @@ func (g *generator) appendBoxes(dst []*Box, n *html.Node, parent *Box) []*Box {
 	}
 	if g.Styles[n].Display == styles.None || g.Hidden != nil && g.Hidden(n) {
 		return dst
+	}
+	if g.reuse != nil && g.top != nil && parent == g.top {
+		if b := g.reuse(n); b != nil {
+			return append(dst, b)
+		}
 	}
 	c := g.copyStyle(n)
 	if n.Data == "::first-letter" && c.InitialSize > 0 {
@@ -190,7 +202,10 @@ func (g *generator) appendBoxes(dst []*Box, n *html.Node, parent *Box) []*Box {
 	}
 	g.made++
 	b := g.newBox()
-	b.Node, b.Style, b.Out, b.seq = n, c, c.Detached(), g.made
+	if g.top == nil {
+		g.top = b
+	}
+	b.Node, b.Style, b.Out, b.seq = n, c, c.Detached(), g.made<<seqGap
 	// Record scope ancestry before flattening display:contents and splitting inlines.
 	b.scopeParent = parent.scopeParent
 	if a := parent.Style.Anchor; a != nil && len(a.Scope) != 0 {
@@ -484,7 +499,7 @@ func (g *generator) annotate(b *Box, kids []*Box, alone bool) []*Box {
 		}
 		centred(k.Style).Transform = nil // which only a box of its own could have
 		g.made++
-		pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made, base: base}
+		pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made << seqGap, base: base}
 		// Where it goes is up to the ruby, or the group of annotations.
 		under := b.Style.RubyUnder
 		if k.Style.DisplayText() == "ruby-text-container" {
@@ -561,7 +576,7 @@ func (g *generator) emphasise(b *Box, kids []*Box) []*Box {
 			}
 			mark := &Box{Kind: Block, Style: small, Children: []*Box{{Kind: Text, Text: b.Style.EmphasisMark, Style: small}}}
 			g.made++
-			pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made, base: base}
+			pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made << seqGap, base: base}
 			pair.Style.TextIndent, pair.Style.EmphasisMark = styles.Offset{}, ""
 			// A single base and mark occupy one column. Lay that pair out
 			// from line-over, preserving the requested physical side.
@@ -630,7 +645,7 @@ func (g *generator) outside(b, marks, inner *Box, under bool) *Box {
 	base := &Box{Kind: Block, Style: unnamed(b), Children: []*Box{inner}}
 	base.Style.Align, base.Style.TextIndent, base.Style.NoWrap = "center", styles.Offset{}, true
 	g.made++
-	pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made, base: base}
+	pair := &Box{Kind: Atomic, Style: &styles.Computed{Inherited: b.Style.Inherited, Display: styles.InlineBlock}, seq: g.made << seqGap, base: base}
 	pair.Style.TextIndent = styles.Offset{}
 	if pair.Children = []*Box{marks, base}; under {
 		pair.Children = []*Box{base, marks}

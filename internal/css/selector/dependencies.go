@@ -249,3 +249,19 @@ func (s selector) PointerSubjects(k int, n *html.Node, budget *int, visit func(*
 		}
 	}
 }
+
+// PlaceKeys collects what elements can match differently when the children of
+// an element change. Places has those that depend on the elements around them,
+// by position or by what they follow. Contents has those that depend on what is
+// in them. An empty key stands for any element.
+func (s selector) PlaceKeys(places, contents map[string]bool) {
+	s.compounds(func(p *compound) {
+		if p.relation == '+' || p.relation == '~' || len(p.positions) > 0 {
+			places[p.indexKey()] = true
+		}
+		if len(p.directions) > 0 || slices.Contains(p.states, "empty") ||
+			slices.ContainsFunc(p.functions, func(f selectorFunction) bool { return f.name == "has" }) {
+			contents[p.indexKey()] = true
+		}
+	})
+}

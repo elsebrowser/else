@@ -200,6 +200,7 @@ func (a *resolver) container() (width, height float64) {
 // Index each requested sibling group once per cascade. The final child
 // holds the total even when it is trailing whitespace or a comment.
 func (a *resolver) siblings(n *html.Node, count bool) int {
+	a.counted = true
 	// Slot assignment changes the layout tree, not the DOM sibling list.
 	if n != nil && a.motion != nil {
 		if original := a.motion.node(n); original != nil {

@@ -28,6 +28,8 @@ type Moving struct {
 	run func(Map, []Restyle) (Map, []FontRule)
 
 	pointer []pointerRule
+	// What selectors look at around and inside an element, see Editable.
+	places, contents map[string]bool
 }
 
 // CompileMoving is CompileRenderViewport for a page with a clock. It also styles

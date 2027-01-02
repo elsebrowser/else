@@ -15,12 +15,13 @@ import (
 // to the parent's border box, so moving a fragment moves everything in it.
 type Fragment struct {
 	anchorValues *paint.AnchorValues
-	paddingBasis unit    // intrinsic inline size before resolving orthogonal percentage padding
-	floatBands   int     // clearance steps made while sizing a query container
-	collapsedEnd bool    // the last in-flow margin is outside this box
-	floatRoot    bool    // this box established a new float context during layout
-	anchorInsets [2]bool // automatic insets resolved to zero on each physical axis
-	anchorHidden bool    // position-visibility suppresses painting the subtree
+	made         *Fragment // the one in the box's cache that this is, or is a copy of
+	paddingBasis unit      // intrinsic inline size before resolving orthogonal percentage padding
+	floatBands   int       // clearance steps made while sizing a query container
+	collapsedEnd bool      // the last in-flow margin is outside this box
+	floatRoot    bool      // this box established a new float context during layout
+	anchorInsets [2]bool   // automatic insets resolved to zero on each physical axis
+	anchorHidden bool      // position-visibility suppresses painting the subtree
 	Box          *Box
 	Pos          point   // border-box origin within the parent's border box
 	Size         point   // border-box size

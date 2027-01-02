@@ -70,7 +70,7 @@ func BenchmarkBBCFilters(b *testing.B) {
 		for _, req := range requests {
 			r.BlockedByDomain(req.u, req.kind)
 		}
-		hideAds(p, 1, localFilter(r, false))
+		hideAds(p, p.Page.DOM.Descendants(), 1, localFilter(r, false))
 	}
 }
 

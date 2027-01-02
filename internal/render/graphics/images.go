@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/draw"
 	"io"
+	"iter"
 	"math"
 	"net/url"
 	"strings"
@@ -139,6 +140,15 @@ func loadImages(ctx context.Context, r Loader, p *layout.Prepared, plan *resourc
 	p.ImageDensity = make(map[*html.Node]float64)
 	p.Broken = map[*html.Node]bool{}
 	shapes := inlineShapes{page: p, remaining: remaining, files: map[string]map[string]*html.Node{}, waiting: map[string]*svgNodes{}, drawn: map[*html.Node]*drawing{}, users: map[*html.Node]*svgNodes{}, pictures: map[shapePicture]image.Image{}, shows: map[shapePicture]*svgNodes{}}
+	if p.Page.Scripted {
+		p.Draw = func(n *html.Node) bool {
+			waiting := len(shapes.urls)
+			if inlineSVG(p, n) {
+				shapes.draw(n)
+			}
+			return len(shapes.urls) == waiting
+		}
+	}
 	if p.Page.DOM != nil {
 		for n := range p.Page.DOM.Descendants() {
 			if n.DataAtom == atom.Canvas {
@@ -573,6 +583,10 @@ func loadImages(ctx context.Context, r Loader, p *layout.Prepared, plan *resourc
 // visitCSSImages visits backgrounds, masks and CSS content in document order.
 // Only a picture that supplies the node's content needs a node of its own.
 func visitCSSImages(p *layout.Prepared, visible func(*html.Node) bool, visit func(*html.Node, style.ImageSource)) {
+	visitImagesOf(p, p.Page.DOM.Descendants(), visible, visit)
+}
+
+func visitImagesOf(p *layout.Prepared, nodes iter.Seq[*html.Node], visible func(*html.Node) bool, visit func(*html.Node, style.ImageSource)) {
 	layers := func(c *style.Computed) {
 		if c.BorderImage != nil {
 			visit(nil, c.BorderImage.ImageSource)
@@ -606,7 +620,7 @@ func visitCSSImages(p *layout.Prepared, visible func(*html.Node) bool, visit fun
 			}
 		}
 	}
-	for n := range p.Page.DOM.Descendants() {
+	for n := range nodes {
 		c := p.Styles[n]
 		if c.BorderImage == nil && len(c.Backgrounds.Images) == 0 && c.Mask == nil && c.ClipPath == nil && len(c.Filters) == 0 && c.ShapeImage == nil && c.Picture.Src == "" && c.Before == nil && c.After == nil && c.FirstLetter == nil && c.FirstLine == nil && c.OnFirstLine == nil && c.Marker == nil || !visible(n) {
 			continue
