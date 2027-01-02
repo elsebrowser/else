@@ -63,6 +63,24 @@ func (c Computed) Repaints(to *Computed) bool {
 	return reflect.DeepEqual(&c, to)
 }
 
+// Recolours reports whether an element whose style becomes another only changes
+// what its own boxes and text are painted with. Anything else, such as how it
+// fades or clips what is in it, can change how other elements are painted.
+func (c Computed) Recolours(to *Computed) bool {
+	c.Background, c.writtenBackground, c.currentBackground, c.spacedBackground = to.Background, to.writtenBackground, to.currentBackground, to.spacedBackground
+	c.Shadows = to.Shadows
+	c.Underline, c.Overline, c.LineThrough = to.Underline, to.Overline, to.LineThrough
+	c.specifiedColour, c.lineColour, c.lineStyle, c.thickness = to.specifiedColour, to.lineColour, to.lineStyle, to.thickness
+	c.playing, c.declared, c.vars = to.playing, to.declared, to.vars
+	for i := range c.Borders {
+		c.Borders[i].Explicit, c.Borders[i].Colour, c.Borders[i].Written = to.Borders[i].Explicit, to.Borders[i].Colour, to.Borders[i].Written
+	}
+	c.Colour, c.writtenColour, c.spacedColour, c.TextFill, c.TextShadows = to.Colour, to.writtenColour, to.spacedColour, to.TextFill, to.TextShadows
+	c.Lines, c.TextStrokeColour = to.Lines, to.TextStrokeColour
+	c.UnderlineOffset, c.UnderlineFrom, c.UnderlineSide, c.SkipInk = to.UnderlineOffset, to.UnderlineFrom, to.UnderlineSide, to.SkipInk
+	return reflect.DeepEqual(&c, to)
+}
+
 // Painted reports whether a box's copy of a style paints as the style does.
 func (c Computed) Painted(box *Computed) bool {
 	was := c

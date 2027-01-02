@@ -73,6 +73,7 @@ func (p *painter) enterPlane(l *layer) func() {
 	if at.part == nil || at.part == was && at.plane == plane {
 		return func() {}
 	}
+	p.trace = nil // The parts of a scene are put in another order.
 	if at.part != was {
 		start, outer := p.mark(), p.since
 		p.scene, p.plane, p.since = at.part, at.plane, start

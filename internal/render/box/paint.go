@@ -52,6 +52,7 @@ type painter struct {
 	isolated    map[*html.Node]bool           // see isolate
 	letters     map[*html.Node]*paint.Letters // of the elements with background-clip: text
 	outlines    []outlined                    // of the layers being painted, innermost last
+	trace       *trace                        // what each box paints, if that is kept
 }
 
 // Share the resolved font across words without retaining layout state.
@@ -192,14 +193,13 @@ func (r *Result) paintFrame(backgrounds decoration.Images, previous int, boxes [
 		r.links = make(map[*html.Node]*link)
 		r.groups = make(map[*html.Node]*paint.Group)
 	}
-	p := &painter{noiseWork: 32000000, page: &r.page, links: r.links, groups: r.groups, e: r.e, list: list, doc: list, backgrounds: backgrounds, viewport: image.Rect(0, 0, r.Width, r.e.viewport.Y)}
-	if p.viewport.Empty() {
-		p.viewport = list.Bounds
-	}
+	p := r.painter(list, backgrounds)
 	if !r.page.GeometryOnly {
 		p.isolate(r.e.view)
+		if r.trace = nil; r.page.Hits {
+			p.trace = &trace{}
+		}
 	}
-	p.front = &paint.List{Zoom: list.Zoom, Bounds: p.viewport}
 	layers.paint(p)
 	if !r.page.GeometryOnly {
 		p.viewportBars(r.Root)
@@ -213,7 +213,20 @@ func (r *Result) paintFrame(backgrounds decoration.Images, previous int, boxes [
 	if len(p.front.Commands)+len(p.front.Links)+len(p.front.Boxes) > 0 {
 		list.Fixed = p.front
 	}
+	if t := p.trace; t != nil && p.letters == nil {
+		t.isolated, t.first, t.count = p.isolated, &list.Commands[0], len(list.Commands)
+		r.trace = t
+	}
 	return list
+}
+
+func (r *Result) painter(list *paint.List, backgrounds decoration.Images) *painter {
+	p := &painter{noiseWork: 32000000, page: &r.page, links: r.links, groups: r.groups, e: r.e, list: list, doc: list, backgrounds: backgrounds, viewport: image.Rect(0, 0, r.Width, r.e.viewport.Y)}
+	if p.viewport.Empty() {
+		p.viewport = list.Bounds
+	}
+	p.front = &paint.List{Zoom: list.Zoom, Bounds: p.viewport}
+	return p
 }
 
 func (p *painter) emit(at spot, cmd paint.Command) {

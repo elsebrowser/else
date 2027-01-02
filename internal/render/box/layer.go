@@ -74,6 +74,7 @@ type moving struct {
 	unseen   bool            // measure what is never painted too
 	contexts map[*Box]*layer // the stacking contexts made so far
 	late     []detached
+	only     map[*Box]bool // leaves out all boxes but these, if set
 }
 
 // detached is a positioned box to stack in a context that is inside the box it
@@ -114,8 +115,12 @@ type piece struct {
 	lifted     bool                 // some of its inline boxes are layers of their own
 }
 
-func (r *Result) layers() *layer {
-	root := &layer{moving: &moving{contents: func(n *html.Node) bool { c := r.page.Styles[n]; return c.Contents }, scrolls: r.page.Scroll, still: r.front(), unseen: r.page.GeometryOnly, contexts: map[*Box]*layer{}}, first: map[*Fragment]firstLine{}}
+func (r *Result) layers() *layer { return r.layersOf(nil) }
+
+// layersOf finds the layers of some boxes, which have to be given along with all
+// that they are in, or of the whole page.
+func (r *Result) layersOf(only map[*Box]bool) *layer {
+	root := &layer{moving: &moving{only: only, contents: func(n *html.Node) bool { c := r.page.Styles[n]; return c.Contents }, scrolls: r.page.Scroll, still: r.front(), unseen: r.page.GeometryOnly, contexts: map[*Box]*layer{}}, first: map[*Fragment]firstLine{}}
 	root.flow = r.flow
 	// Rows and row groups create fragments outside engine.layout.
 	// Most fragments contribute one piece. Avoid repeatedly copying the
@@ -330,7 +335,7 @@ func (l *layer) add(f *Fragment, p spot, context *layer) {
 	l.flow = append(l.flow, piece)
 	stacked := len(context.stacked)
 	f.each(func(k *Fragment, pos point) {
-		if k.anchorHidden && !l.unseen {
+		if k.anchorHidden && !l.unseen || l.only != nil && !l.only[k.Box] {
 			return
 		}
 		next := piece.inner
@@ -509,14 +514,14 @@ func (l *layer) paint(p *painter) {
 	borders := len(p.collapsed)
 	// The context of an inline box has no flow, as its lines are painted apart.
 	if len(l.flow) > 0 {
-		p.box(l.flow[0])
+		p.traced(l.flow[0], false, p.box)
 	}
 	for ; above < len(l.stacked) && l.stacked[above].z < 0; above++ {
 		l.stacked[above].paint(p)
 	}
 	for i, piece := range l.flow {
 		if i > 0 {
-			p.box(piece)
+			p.traced(piece, false, p.box)
 		}
 	}
 	p.list.Commands = append(p.list.Commands, p.collapsed[borders:]...)
@@ -529,7 +534,7 @@ func (l *layer) paint(p *painter) {
 			piece.marker.paint(p)
 		}
 		if !piece.skip {
-			p.content(piece)
+			p.traced(piece, true, p.content)
 		}
 		for _, item := range piece.items {
 			item.paint(p)

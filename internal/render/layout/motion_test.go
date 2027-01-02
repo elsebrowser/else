@@ -15,7 +15,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func movingPrepared(t *testing.T, css, body string) *Prepared {
+func movingPrepared(t testing.TB, css, body string) *Prepared {
 	t.Helper()
 	root, err := html.Parse(strings.NewReader("<!doctype html><style>" + css + "</style>" + body))
 	if err != nil {

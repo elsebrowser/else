@@ -299,7 +299,7 @@ func (p *Prepared) layoutViewport(width, height int, zoom float64, record record
 	}
 	if record == recordNone && p.Scripted {
 		p.Rest()
-		p.kept = &kept{laid, width, height, zoom}
+		p.kept = p.keep(laid, width, height, zoom)
 	} else {
 		defer laid.Close()
 	}
@@ -324,6 +324,10 @@ func (p *Prepared) draw(laid *box.Result, computed styles.Map, height int) *pain
 	p.illustrate(list, computed)
 	arrangePins(list, laid.Pins(), p.Controls, p.StickyBands)
 	p.anchorBackgrounds(list, height)
+	if p.kept != nil && p.kept.laid == laid {
+		list.Mark()
+		p.kept.list = list
+	}
 	return list
 }
 

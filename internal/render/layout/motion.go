@@ -11,6 +11,8 @@ type kept struct {
 	laid          *box.Result
 	width, height int
 	zoom          float64
+	zooms         bool        // whether any element has a zoom of its own
+	list          *paint.List // the last one made of it
 }
 
 // Rest lets go of what is kept for a page while it moves.
@@ -43,13 +45,24 @@ func (p *Prepared) Advance(now float64, others []styles.Restyle, width, height i
 	if p.Redraw != nil {
 		p.Redraw(old)
 	}
-	if k := p.kept; k == nil || k.width != width || k.height != height || k.zoom != zoom || p.Styles.Zooms() || !k.laid.Repaint(old) {
-		p.Rest()
-		laid, _, err := p.lay(width, height, zoom, recordNone)
-		if err != nil {
-			return nil, err
+	if k := p.kept; k != nil && k.width == width && k.height == height && k.zoom == zoom && !k.zooms {
+		if touched, ok := k.laid.Repaint(old); ok {
+			if list := k.laid.Retouch(old, touched, k.list, p.Backgrounds); list != nil {
+				k.list = list
+				return list, nil
+			}
+			return p.draw(k.laid, p.Styles, height), nil
 		}
-		p.kept = &kept{laid, width, height, zoom}
 	}
-	return p.draw(p.kept.laid, p.Styles, height), nil
+	p.Rest()
+	laid, _, err := p.lay(width, height, zoom, recordNone)
+	if err != nil {
+		return nil, err
+	}
+	p.kept = p.keep(laid, width, height, zoom)
+	return p.draw(laid, p.Styles, height), nil
+}
+
+func (p *Prepared) keep(laid *box.Result, width, height int, zoom float64) *kept {
+	return &kept{laid: laid, width: width, height: height, zoom: zoom, zooms: p.Styles.Zooms()}
 }

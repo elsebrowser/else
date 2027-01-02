@@ -14,36 +14,15 @@ const maxChanged = 16
 // same page. Only its commands are compared, not those of its layers.
 func Changed(old, now *paint.List) []image.Rectangle {
 	c := comparison{same: map[[2]*paint.Group]bool{}}
-	a, b := old.Commands, now.Commands
-	for len(a) > 0 && len(b) > 0 && c.equal(&a[0], &b[0]) {
-		a, b = a[1:], b[1:]
-	}
-	for len(a) > 0 && len(b) > 0 && c.equal(&a[len(a)-1], &b[len(b)-1]) {
-		a, b = a[:len(a)-1], b[:len(b)-1]
-	}
-	// An underline can disappear from one link and appear on another.
-	// Match up again after a single insertion or removal, so the commands
-	// between those links do not dirty every tile in between.
-	for len(a) > 0 && len(b) > 0 {
-		switch {
-		case c.equal(&a[0], &b[0]):
-		case len(a) > 1 && c.equal(&a[1], &b[0]):
-			c.add(reaches(&a[0]).Intersect(old.Bounds))
-			a = a[1:]
-		case len(b) > 1 && c.equal(&a[0], &b[1]):
-			c.add(reaches(&b[0]).Intersect(now.Bounds))
-			b = b[1:]
-		default:
-			c.add(reaches(&a[0]).Intersect(old.Bounds))
-			c.add(reaches(&b[0]).Intersect(now.Bounds))
+	if edits, ok := now.Edits(old); ok {
+		for _, e := range edits {
+			c.compare(old.Commands[e.From:e.To], now.Commands[e.Start:e.End], old.Bounds, now.Bounds)
 		}
-		a, b = a[1:], b[1:]
+	} else {
+		c.compare(old.Commands, now.Commands, old.Bounds, now.Bounds)
 	}
-	for i := range a {
-		c.add(reaches(&a[i]).Intersect(old.Bounds))
-	}
-	for i := range b {
-		c.add(reaches(&b[i]).Intersect(now.Bounds))
+	if len(c.areas) == 0 {
+		return nil
 	}
 	// What is filtered through an element shows changes behind it further away.
 	for i := range now.Commands {
@@ -78,6 +57,41 @@ func reaches(cmd *paint.Command) image.Rectangle {
 type comparison struct {
 	same  map[[2]*paint.Group]bool
 	areas []image.Rectangle
+}
+
+// compare adds the areas that differ between two runs of commands, from pages
+// with the given bounds.
+func (c *comparison) compare(a, b []paint.Command, was, now image.Rectangle) {
+	for len(a) > 0 && len(b) > 0 && c.equal(&a[0], &b[0]) {
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && c.equal(&a[len(a)-1], &b[len(b)-1]) {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	// An underline can disappear from one link and appear on another.
+	// Match up again after a single insertion or removal, so the commands
+	// between those links do not dirty every tile in between.
+	for len(a) > 0 && len(b) > 0 {
+		switch {
+		case c.equal(&a[0], &b[0]):
+		case len(a) > 1 && c.equal(&a[1], &b[0]):
+			c.add(reaches(&a[0]).Intersect(was))
+			a = a[1:]
+		case len(b) > 1 && c.equal(&a[0], &b[1]):
+			c.add(reaches(&b[0]).Intersect(now))
+			b = b[1:]
+		default:
+			c.add(reaches(&a[0]).Intersect(was))
+			c.add(reaches(&b[0]).Intersect(now))
+		}
+		a, b = a[1:], b[1:]
+	}
+	for i := range a {
+		c.add(reaches(&a[i]).Intersect(was))
+	}
+	for i := range b {
+		c.add(reaches(&b[i]).Intersect(now))
+	}
 }
 
 func (c *comparison) add(r image.Rectangle) {

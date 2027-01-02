@@ -27,6 +27,8 @@ type Result struct {
 	page       Page
 	e          *engine
 	boxes      map[*html.Node][]*Box
+	drawings   []*Box // those of inline SVG
+	trace      *trace // what each box painted in the last list, if that is kept
 	pins       []Pin
 	tableParts int
 	// Only scratch storage is reused. The previous list may still be on screen.
@@ -144,24 +146,46 @@ func Layout(page Page) *Result {
 // walk includes positioned boxes and markers with their layout parents.
 func (b *Box) walk(parent *Box, visit func(*Box, *Box)) {
 	visit(b, parent)
+	b.each(func(k *Box) { k.walk(b, visit) })
+}
+
+// each visits what is directly in a box, in the order of walk.
+func (b *Box) each(visit func(*Box)) {
 	for _, k := range b.Children {
-		k.walk(b, visit)
+		visit(k)
 		if k.Held != nil {
-			k.Held.walk(b, visit)
+			visit(k.Held)
 		}
 	}
 	if b.Marker != nil {
-		b.Marker.walk(b, visit)
+		visit(b.Marker)
 	}
 	if b.Legend != nil {
-		b.Legend.walk(b, visit)
+		visit(b.Legend)
 	}
 	for _, k := range b.Outs {
-		k.walk(b, visit)
+		visit(k)
 	}
 	for _, k := range b.Foreign {
-		k.walk(b, visit)
+		visit(k)
 	}
+}
+
+// index finds the boxes of each element, which one-shot layouts never need.
+func (r *Result) index() {
+	if r.boxes != nil {
+		return
+	}
+	r.boxes = make(map[*html.Node][]*Box)
+	r.e.view.walk(nil, func(b, _ *Box) {
+		if b.Node == nil || b.Kind == Text {
+			return
+		}
+		r.boxes[b.Node] = append(r.boxes[b.Node], b)
+		if b.Node.DataAtom == atom.Svg {
+			r.drawings = append(r.drawings, b)
+		}
+	})
 }
 
 // characters turns widths in ch units into pixels, which takes the font. The
@@ -182,15 +206,7 @@ func (e *engine) characters(c *styles.Computed) {
 // a new display value or a new child, would also rebuild the boxes of the
 // parent container, which it does not do.
 func (r *Result) Update(n *html.Node, c styles.Computed) {
-	// One-shot layouts never need a reverse index.
-	if r.boxes == nil {
-		r.boxes = make(map[*html.Node][]*Box)
-		r.e.view.walk(nil, func(b, _ *Box) {
-			if b.Node != nil {
-				r.boxes[b.Node] = append(r.boxes[b.Node], b)
-			}
-		})
-	}
+	r.index()
 	r.e.characters(&c)
 	for _, b := range r.boxes[n] {
 		b.Style, b.own = &c, nil
@@ -211,59 +227,70 @@ func (r *Result) Update(n *html.Node, c styles.Computed) {
 }
 
 // Repaint takes on the new styles of some elements, given their old ones. The
-// page's styles already have them. It reports false, with nothing changed, if
-// they need more than painting again.
-func (r *Result) Repaint(old styles.Map) bool {
+// page's styles already have them. It returns the boxes that can look different,
+// or false, with nothing changed, if they need more than painting again.
+func (r *Result) Repaint(old styles.Map) ([]*Box, bool) {
 	for n, was := range old {
 		if n.Data == "rect" && n.Namespace == "svg" {
 			continue // Its size is only that of a shape in a drawing.
 		}
 		now, ok := r.page.Styles[n]
 		if !ok || !was.Repaints(&now) {
-			return false
+			return nil, false
 		}
 	}
+	r.index()
 	type fresh struct {
 		style *styles.Computed
 		from  styles.Computed
 		all   bool
 	}
 	var list []fresh
+	var touched []*Box
 	drawn := map[*Box]image.Image{}
-	same := true
-	r.e.view.walk(nil, func(b, parent *Box) {
-		if !same || parent != nil && b.Style == parent.Style {
-			return
+	for _, b := range r.drawings {
+		if img := r.page.Images[b.Node]; !samePicture(img, b.Image) {
+			if !sameSize(img, b.Image) {
+				return nil, false
+			}
+			drawn[b] = img
+			touched = append(touched, b)
 		}
-		if b.Node != nil && b.Kind != Text {
-			if b.Node.DataAtom == atom.Svg {
-				if img := r.page.Images[b.Node]; !samePicture(img, b.Image) {
-					if same = sameSize(img, b.Image); !same {
-						return
-					}
-					drawn[b] = img
+	}
+	for n, was := range old {
+		now := r.page.Styles[n]
+		// The text and anonymous boxes of an element have its style, or a copy
+		// of what they inherit. They end where those of another element start.
+		var inside func(b, parent *Box) bool
+		inside = func(b, parent *Box) bool {
+			if b.Node != nil && b.Kind != Text {
+				return true
+			}
+			touched = append(touched, b)
+			if b.Style != parent.Style && b.Kind != Placeholder {
+				if !was.Inherited.Painted(&b.Style.Inherited) {
+					return false
 				}
+				list = append(list, fresh{b.Style, now, false})
 			}
-			if was, ok := old[b.Node]; ok {
-				same = was.Painted(b.Style)
-				list = append(list, fresh{b.Style, r.page.Styles[b.Node], true})
+			same := true
+			b.each(func(k *Box) { same = same && inside(k, b) })
+			return same
+		}
+		for _, b := range r.boxes[n] {
+			touched = append(touched, b)
+			if b.Parent == nil || b.Style != b.Parent.Style {
+				if !was.Painted(b.Style) {
+					return nil, false
+				}
+				list = append(list, fresh{b.Style, now, true})
 			}
-			return
+			same := true
+			b.each(func(k *Box) { same = same && inside(k, b) })
+			if !same {
+				return nil, false
+			}
 		}
-		up := parent
-		for up != nil && (up.Node == nil || up.Kind == Text) {
-			up = up.Parent
-		}
-		if up == nil || b.Kind == Placeholder {
-			return
-		}
-		if was, ok := old[up.Node]; ok {
-			same = was.Inherited.Painted(&b.Style.Inherited)
-			list = append(list, fresh{b.Style, r.page.Styles[up.Node], false})
-		}
-	})
-	if !same {
-		return false
 	}
 	for _, f := range list {
 		if f.all {
@@ -275,7 +302,7 @@ func (r *Result) Repaint(old styles.Map) bool {
 	for b, img := range drawn {
 		b.Image = img
 	}
-	return true
+	return touched, true
 }
 
 // sameSize is whether one drawing takes the space of another.

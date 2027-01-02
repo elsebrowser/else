@@ -137,6 +137,7 @@ func (p *painter) gather(list *paint.List, from int, b *Box) {
 	if len(last) == 0 {
 		return
 	}
+	p.trace = nil // The commands don't stay where the boxes put them.
 	parts := map[*paint.Group][]paint.Command{}
 	out := make([]paint.Command, 0, len(added))
 	for i, cmd := range added {

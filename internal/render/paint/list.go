@@ -50,6 +50,11 @@ type List struct {
 	Hits            []Hit // for a page that changes with the pointer; the last one at a point wins
 	Boxes           []ElementBox
 	Snaps           []*SnapPort // each comes after those around it
+
+	// mark identifies the commands, and from those of the list that edits
+	// were made to for these.
+	mark, from *mark
+	edits      []Edit
 }
 
 // Scroller is a box that scrolls what is in it, in document CSS pixels. Min is

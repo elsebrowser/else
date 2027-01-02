@@ -184,14 +184,22 @@ func moved(old, now *paint.List) bool {
 		}
 		return commands
 	}
-	a, b := next(old.Commands), next(now.Commands)
-	for len(a) > 0 && len(b) > 0 {
-		if a[0].Bounds != b[0].Bounds || a[0].Text != b[0].Text {
-			return true
+	differ := func(a, b []paint.Command) bool {
+		a, b = next(a), next(b)
+		for len(a) > 0 && len(b) > 0 {
+			if a[0].Bounds != b[0].Bounds || a[0].Text != b[0].Text {
+				return true
+			}
+			a, b = next(a[1:]), next(b[1:])
 		}
-		a, b = next(a[1:]), next(b[1:])
+		return len(a) != len(b)
 	}
-	return len(a) != len(b) || !slices.Equal(old.Cursors, now.Cursors) ||
+	if edits, ok := now.Edits(old); ok {
+		return slices.ContainsFunc(edits, func(e paint.Edit) bool {
+			return differ(old.Commands[e.From:e.To], now.Commands[e.Start:e.End])
+		})
+	}
+	return differ(old.Commands, now.Commands) || !slices.Equal(old.Cursors, now.Cursors) ||
 		!slices.EqualFunc(old.Links, now.Links, func(a, b paint.Link) bool {
 			return a.Node == b.Node && a.Bounds == b.Bounds && a.Inert == b.Inert
 		}) ||
