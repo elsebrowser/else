@@ -247,6 +247,16 @@ func (r *Result) Repaint(old styles.Map) ([]*Box, bool) {
 		}
 	}
 	r.index()
+	// Layout finds the parts of a table that there is something to paint behind.
+	shown := func(c *styles.Computed) bool { return c.Background.A != 0 || len(c.Backgrounds.Images) > 0 }
+	for n, was := range old {
+		now := r.page.Styles[n]
+		for _, b := range r.boxes[n] {
+			if b.Part != "" && b.Part != TableCell && shown(&was) != shown(&now) {
+				return nil, false
+			}
+		}
+	}
 	type fresh struct {
 		style *styles.Computed
 		from  styles.Computed

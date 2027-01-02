@@ -297,6 +297,16 @@ func (p *Prepared) scrollers(computed styles.Map, hidden map[*html.Node]bool) ma
 	return found
 }
 
+// hidden returns the elements to leave out.
+func (p *Prepared) hidden() map[*html.Node]bool {
+	if p.HiddenNotice == nil {
+		return p.HiddenAds
+	}
+	out := map[*html.Node]bool{p.HiddenNotice: true}
+	maps.Copy(out, p.HiddenAds)
+	return out
+}
+
 func (p *Prepared) layoutViewport(width, height int, zoom float64, record recording) (*paint.List, error) {
 	laid, computed, err := p.lay(width, height, zoom, record)
 	if err != nil {
@@ -399,15 +409,9 @@ func (p *Prepared) lay(width, height int, zoom float64, record recording) (*box.
 	}
 	computed = computed.Zoomed()
 	// Scripts measure the original tree, including ad slots.
-	ads := p.HiddenAds
+	ads := p.hidden()
 	if record == recordScript {
 		ads = nil
-	} else if p.HiddenNotice != nil {
-		ads = maps.Clone(ads)
-		if ads == nil {
-			ads = map[*html.Node]bool{}
-		}
-		ads[p.HiddenNotice] = true
 	}
 	menus := closableMenus(p.Page, computed, ads)
 	containersOnly := record == recordContainers

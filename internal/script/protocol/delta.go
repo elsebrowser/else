@@ -58,12 +58,18 @@ func (b Baseline) changes(root *html.Node, source func(*html.Node) *html.Node) T
 	sent := map[string]int{}
 	for n, depth := range descendants(root) {
 		i, ok := next, next < len(b.tree)
-		if from := source(n); from != nil {
+		was := 0
+		from := source(n)
+		if from != nil {
 			i, ok = b.index[from]
 		}
 		if ok && i >= next {
 			old := b.tree[i]
-			if depth == old.Depth && n.Type == old.Type && n.Data == old.Data && n.Namespace == old.Namespace && slices.Equal(n.Attr, old.Attr) {
+			same := depth == old.Depth && n.Type == old.Type && n.Data == old.Data && n.Namespace == old.Namespace
+			if same && from != nil && n.Type == html.ElementNode {
+				was = i + 1
+			}
+			if same && slices.Equal(n.Attr, old.Attr) {
 				if i == next && len(out) > 0 && out[len(out)-1].Count > 0 {
 					out[len(out)-1].Count++
 				} else {
@@ -74,6 +80,9 @@ func (b Baseline) changes(root *html.Node, source func(*html.Node) *html.Node) T
 			}
 		}
 		flat := flatNode(n, depth)
+		if flat.Was = was; was > 0 {
+			next = was
+		}
 		if n.Type == html.TextNode && len(n.Data) >= 64 {
 			if first := sent[n.Data]; first > 0 {
 				flat.Data, flat.Same = "", first
@@ -159,7 +168,8 @@ func unpackText(data string, size int) (string, error) {
 	return out.String(), nil
 }
 
-// expand also lists where in the original each node was, or -1.
+// expand also lists where in the original each node was, or -1. An element that
+// was there can have other attributes now.
 func (t Tree) expand(original Tree, from *[]int) (Tree, error) {
 	var out Tree
 	next, repeated := 0, 0
@@ -210,14 +220,22 @@ func (t Tree) expand(original Tree, from *[]int) (Tree, error) {
 			}
 		}
 		if n.Count == 0 && n.Start == 0 {
+			place := n.Was - 1
+			if n.Was != 0 {
+				if place < next || place >= len(original) || n.Type != html.ElementNode || original[place].Type != n.Type ||
+					original[place].Data != n.Data || original[place].Namespace != n.Namespace || original[place].Depth != n.Depth {
+					return nil, errors.New("invalid worker snapshot element")
+				}
+				next, n.Was = n.Was, 0
+			}
 			out = append(out, n)
 			if from != nil {
-				*from = append(*from, -1)
+				*from = append(*from, place)
 			}
 			continue
 		}
 		if n.Start < next || n.Start > len(original) || n.Count <= 0 || n.Count > len(original)-n.Start ||
-			n.Depth != 0 || n.Type != 0 || n.Data != "" || n.Namespace != "" || len(n.Attr) > 0 {
+			n.Was != 0 || n.Depth != 0 || n.Type != 0 || n.Data != "" || n.Namespace != "" || len(n.Attr) > 0 {
 			return nil, errors.New("invalid worker snapshot range")
 		}
 		for i := n.Start; from != nil && i < n.Start+n.Count; i++ {

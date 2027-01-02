@@ -101,10 +101,13 @@ func (m *Moving) again(styles Map, fonts Fonts, list []Restyle) (Map, bool) {
 		if _, shown := styles[n]; !shown || slices.ContainsFunc(slices.Collect(n.Ancestors()), func(up *html.Node) bool { return whole[up] }) {
 			continue
 		}
-		// Numbers depend on all that is before them in the page.
-		for k := range n.Descendants() {
-			if all && styles.numbered(k) {
-				return nil, false
+		// Numbers depend on all that is before them in the page, which for
+		// those in the body is nothing.
+		if n.DataAtom != atom.Html && n.DataAtom != atom.Body || m.a.initials != nil || styles.numbered(n.Parent) {
+			for k := range n.Descendants() {
+				if all && styles.numbered(k) {
+					return nil, false
+				}
 			}
 		}
 		if styles.numbered(n) {
@@ -131,8 +134,24 @@ func (m *Moving) again(styles Map, fonts Fonts, list []Restyle) (Map, bool) {
 	if a.motion != nil {
 		a.motion.next, a.motion.seen = nil, nil
 	}
+	// What is in an element that gets hidden has no styles.
+	for _, r := range again {
+		if !r.Alone {
+			for n := range r.Node.Descendants() {
+				styles.forget(n)
+				delete(styles, n)
+			}
+		}
+	}
 	a.bound = fonts
 	m.run(styles, again)
+	if a.motion != nil {
+		for n := range old {
+			if _, shown := styles[n]; !shown && n.Type == html.ElementNode {
+				a.motion.seen = append(a.motion.seen, n)
+			}
+		}
+	}
 	// Nothing is painted inside a fully transparent element, so what is in one
 	// has to be styled as well when that changes.
 	var inside []Restyle
@@ -317,7 +336,16 @@ func (c *Compiled) RestyleRoot(n *html.Node, name, from, to string) *html.Node {
 }
 
 func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
-	if n == nil || a.scopeRules != nil || n.DataAtom == atom.Html || n.DataAtom == atom.Body {
+	// How the page as a whole is shown depends on the styles of these two.
+	if n = a.editRoot(n, name, from, to); n == nil || n.DataAtom == atom.Html || n.DataAtom == atom.Body {
+		return nil
+	}
+	return n
+}
+
+// editRoot is restyleRoot, but can be the root element or the body.
+func (a *resolver) editRoot(n *html.Node, name, from, to string) *html.Node {
+	if n == nil || a.scopeRules != nil {
 		return nil
 	}
 	if name == "checked" {
@@ -327,10 +355,6 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 			return nil
 		}
 	} else if name != "style" && name != "class" && name != "inert" && !strings.HasPrefix(name, "data-") && !strings.HasPrefix(name, "aria-") {
-		return nil
-	}
-	// A filtered sheet did not enumerate the missing class names.
-	if name == "class" && a.excluded {
 		return nil
 	}
 	root := n
@@ -389,7 +413,7 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 			check("")
 			a.elementKeys(up, check)
 		}
-		return root != nil && root.Type == html.ElementNode && root.DataAtom != atom.Html && root.DataAtom != atom.Body
+		return root != nil && root.Type == html.ElementNode
 	}
 	if !include(name) {
 		return nil
@@ -397,12 +421,18 @@ func (a *resolver) restyleRoot(n *html.Node, name, from, to string) *html.Node {
 	if name == "class" {
 		old, now := strings.Fields(from), strings.Fields(to)
 		for _, class := range slices.Concat(old, now) {
-			if slices.Contains(old, class) != slices.Contains(now, class) && (a.missing["."+class] || !include("."+class)) {
+			if slices.Contains(old, class) != slices.Contains(now, class) && (a.leftOut("."+class) || !include("."+class)) {
 				return nil
 			}
 		}
 	}
 	return root
+}
+
+// leftOut reports whether a rule was left out for want of an element with a
+// name. A filtered sheet doesn't say which names its rules lacked.
+func (a *resolver) leftOut(key string) bool {
+	return a.missing[key] || a.excluded && a.index[key] == nil
 }
 
 type editReach struct {
@@ -459,6 +489,9 @@ func (m Map) forget(n *html.Node) {
 	for _, n := range c.made() {
 		m.forget(n)
 		delete(m, n)
+		for k := range n.Descendants() {
+			delete(m, k)
+		}
 	}
 }
 

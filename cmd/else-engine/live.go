@@ -218,7 +218,7 @@ func (e *engine) tell(r request, at layout.Pointer) (prevented bool, told string
 			// What is as it was keeps its layout.
 			same := make(map[*xhtml.Node]*xhtml.Node, len(from))
 			for i, place := range from {
-				if place >= 0 && place < len(was.nodes) && i < len(s.nodes) {
+				if place >= 0 && place < len(was.nodes) && i < len(s.nodes) && slices.Equal(tree[i].Attr, was.tree[place].Attr) {
 					same[s.nodes[i]] = was.nodes[place]
 				}
 			}
@@ -381,6 +381,10 @@ func refocus(n *xhtml.Node, attrs []xhtml.Attribute) {
 // A visible focus ring affects paint even without any rules.
 func plainFocus(a xhtml.Attribute) bool {
 	return a.Namespace == "" && a.Val == "" && (a.Key == state.FocusMark || a.Key == state.FocusWithinMark)
+}
+
+func focusMarks(attrs []xhtml.Attribute) []xhtml.Attribute {
+	return slices.DeleteFunc(slices.Clone(attrs), func(a xhtml.Attribute) bool { return !plainFocus(a) })
 }
 
 func withoutFocus(attrs []xhtml.Attribute) []xhtml.Attribute {

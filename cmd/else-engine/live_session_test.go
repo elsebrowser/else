@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/elsebrowser/else/internal/dom/forms"
 	document "github.com/elsebrowser/else/internal/dom/html"
+	"github.com/elsebrowser/else/internal/dom/state"
 	"github.com/elsebrowser/else/internal/lib/ipc"
 	"github.com/elsebrowser/else/internal/network/client"
 	"github.com/elsebrowser/else/internal/render/graphics"
@@ -216,6 +218,35 @@ func TestScriptedListChangesInPlace(t *testing.T) {
 	}
 }
 
+// TestScriptedClassStartsAnimation checks that a class that scripts give an
+// element starts its animation when they do, however long the page was at rest.
+func TestScriptedClassStartsAnimation(t *testing.T) {
+	const css = `<style>#p{height:20px;background:red;}@keyframes out{to{opacity:0}}#p.off{animation:out 1s linear forwards}</style><button id=b>x</button><p id=p>text</p>`
+	e, _ := withScripts(t, css, `document.querySelector("#b").onmousedown = () => document.querySelector("#p").classList.add("off")`)
+	now := 1000.
+	frame := func(at float64) float64 {
+		if _, err := e.moveOn(request{Type: "frame", LayoutID: e.layoutID, Generation: 1, Time: at}); err != nil {
+			t.Fatal(err)
+		}
+		for n, c := range e.prepared.Styles {
+			if id, _ := state.Attr(n, "id"); id == "p" {
+				return c.Fade
+			}
+		}
+		t.Fatal("no paragraph")
+		return 0
+	}
+	frame(now)
+	now += 50
+	at := now + 0.02 // when the button is pressed
+	click(t, e, &now, image.Pt(8, 12))
+	for _, tt := range []struct{ after, fade float64 }{{0.25, 0.25}, {0.5, 0.5}, {2, 1}} {
+		if fade := frame(at + tt.after); math.Abs(fade-tt.fade) > 0.05 {
+			t.Errorf("after %v s it is faded by %.2f, want %v", tt.after, fade, tt.fade)
+		}
+	}
+}
+
 // BenchmarkScriptedList measures a click that adds a row, from the pointer to the
 // next list of what to paint, with the time that the scripts take.
 func BenchmarkScriptedList(b *testing.B) {
@@ -232,5 +263,27 @@ func BenchmarkScriptedList(b *testing.B) {
 			}
 			b.Log(told)
 		})
+	}
+}
+
+// BenchmarkScriptedClass measures a click that gives an element another class, or
+// takes that away.
+func BenchmarkScriptedClass(b *testing.B) {
+	const css = `<style>li.on{background:red;height:60px}ul.on li{color:blue}ul.on{padding:9px}`
+	for _, rows := range []int{50, 400, 5000} {
+		for _, tt := range [][2]string{{"row", "#list li:nth-child(3)"}, {"list", "#list"}} {
+			b.Run(fmt.Sprint(rows, tt[0]), func(b *testing.B) {
+				source := strings.Replace(listRows(rows), "<style>", css, 1)
+				if rows > forms.MaxControls-10 {
+					source = strings.ReplaceAll(source, " <button>x</button>", "")
+				}
+				e, _ := withScripts(b, source, `document.querySelector("#add").onclick = () => document.querySelector("`+tt[1]+`").classList.toggle("on")`)
+				now, told := 1000., ""
+				for b.Loop() {
+					told = click(b, e, &now, image.Pt(20, 10))
+				}
+				b.Log(told)
+			})
+		}
 	}
 }

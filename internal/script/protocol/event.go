@@ -85,7 +85,8 @@ type Turn struct {
 
 // ExpandTurn reads the reply to an event, which is a Turn and a list of
 // changes. The tree is nil if the page is as it was. Otherwise from has the
-// place in the original of each of its nodes that is as it was, or -1.
+// place in the original of each of its nodes that was there, or -1. Elements
+// that were can have other attributes.
 func ExpandTurn(raw []byte, original Tree) (turn Turn, tree Tree, from []int, err error) {
 	turn, tree, from, err = expandTurn(raw, original)
 	if err != nil || tree == nil {

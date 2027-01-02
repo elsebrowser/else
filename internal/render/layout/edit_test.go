@@ -147,11 +147,14 @@ func TestEditMatchesFreshPage(t *testing.T) {
 		"raised in rows": {tall + `.r p{position:relative;margin:0;background:pink}`, rows(`<div#class=r>%d<p>p</p></div>`)},
 		"last raised":    {tall + `.r p{margin:0;background:pink}#x5 p{position:relative}`, rows(`<div#class=r>%d<p>p</p></div>`)},
 		"last float":     {tall + `.r{display:flow-root}b{background:pink}#x5 b{float:right}`, rows(`<div#class=r>%d<b>f</b></div>`)},
+		"beside a class": {tall + `.tall+.r{border:1px solid}.red~.r{color:blue}`, rows(`<div#class=r>%d</div>`)},
+		"has a class":    {tall + `main:has(.tall){border:1px solid}`, `<main>` + rows(`<div#class=r>%d</div>`) + `</main>`},
 		"words":          {``, `<p id=n>one</p>` + rows(`<div#class=r>%d</div>`)},
 		"details":        {tall, `<details open><summary>s</summary>` + rows(`<div#class=r>%d</div>`) + `</details>`},
 		"fieldset":       {tall, `<fieldset><legend>s</legend>` + rows(`<div#class=r>%d</div>`) + `</fieldset>`},
 	} {
 		t.Run(name, func(t *testing.T) {
+			tt[0] += changesCSS
 			p, list := hoverPage(t, tt[0], tt[1])
 			apart, all := 0, 0
 			now := 0.
@@ -169,8 +172,11 @@ func TestEditMatchesFreshPage(t *testing.T) {
 				was := p.kept.laid
 				var ok bool
 				var err error
+				before := p.kept.list
 				if list, ok, err = p.Edit(e); err != nil {
 					t.Fatal(err)
+				} else if ok && list == nil {
+					list = before
 				}
 				all++
 				if ok && p.kept.laid == was {
@@ -187,6 +193,9 @@ func TestEditMatchesFreshPage(t *testing.T) {
 						if a.Node.Parent == nil {
 							a.Parent.InsertBefore(a.Node, a.Before)
 						}
+					}
+					for _, c := range e.Changed {
+						c.Node.Attr = append(slices.Clone(c.Attr), marksOf(c.Node)...)
 					}
 				}
 				fresh, _ := hoverPage(t, tt[0], "")
@@ -257,6 +266,25 @@ func TestEditMatchesFreshPage(t *testing.T) {
 				check(fmt.Sprintf("without row %d", n), e)
 			}
 			check("row between", Edit{Added: []Addition{{plainRow(), parent, parent.FirstChild.NextSibling}}})
+			counted, kept := all, apart
+			for _, class := range strings.Fields("red tall gone wide loose raised over clip round last bold out faded flex turned red") {
+				for _, n := range []*html.Node{marked(p, 1), marked(p, 4), parent, p.Page.DOM.LastChild.LastChild} {
+					if n == nil {
+						continue
+					}
+					for _, on := range []string{"on", "off"} {
+						check(class+" "+on+" for "+n.Data, Edit{Changed: []Change{toggled(n, class)}})
+					}
+				}
+			}
+			if slices.Contains(usual, name) && apart-kept < 20 {
+				t.Errorf("kept the layout in %d of %d changes of a class", apart-kept, all-counted)
+			}
+			all, apart = counted, kept
+			if row := marked(p, 1); row != nil {
+				check("row changed and another added", Edit{Changed: []Change{toggled(row, "tall")}, Added: []Addition{{plainRow(), parent, parent.FirstChild}}})
+				check("row back and another gone", Edit{Changed: []Change{toggled(row, "tall")}, Gone: []*html.Node{parent.FirstChild}})
+			}
 			if slices.Contains(usual, name) && apart < all-2 {
 				t.Errorf("changed only what differs in %d of %d edits", apart, all)
 			}
@@ -346,4 +374,58 @@ func labelled(p *Prepared) *html.Node {
 		}
 	}
 	return nil
+}
+
+// toggled gives an element a class, or takes it away.
+func toggled(n *html.Node, class string) Change {
+	c := Change{Node: n}
+	old, _ := state.Attr(n, "class")
+	names := strings.Fields(old)
+	if i := slices.Index(names, class); i >= 0 {
+		names = slices.Delete(names, i, i+1)
+	} else {
+		names = append(names, class)
+	}
+	for _, a := range n.Attr {
+		if a.Key != "class" && a.Key != state.HoverMark && a.Key != state.ActiveMark {
+			c.Attr = append(c.Attr, a)
+		}
+	}
+	c.Attr = append(c.Attr, html.Attribute{Key: "class", Val: strings.Join(names, " ")})
+	return c
+}
+
+// marksOf returns what the renderer marked on an element.
+func marksOf(n *html.Node) (out []html.Attribute) {
+	for _, a := range n.Attr {
+		if a.Key == state.HoverMark || a.Key == state.ActiveMark {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+const changesCSS = `.red.red{background:#c00;color:#fff}.tall.tall{height:60px;padding:3px}.gone.gone{display:none}.wide.wide{width:70%;margin:7px 9px}` +
+	`.loose.loose{float:left;width:90px}.raised.raised{position:relative;top:4px;z-index:2}.over.over{position:relative;z-index:-1}` +
+	`.clip.clip{overflow:hidden;border-radius:9px;height:33px}.round.round{border-radius:14px}.last.last{order:3}.bold.bold{font-weight:700;font-size:20px}.out.out{position:absolute;right:9px;top:9px}` +
+	`.faded.faded{opacity:.5}.flex.flex{display:flex;gap:9px}.turned.turned{transform:rotate(4deg)}.red.red b{color:#ff0}`
+
+// TestEditKeepsPointer checks that an element that gets another class is still the
+// one under the pointer.
+func TestEditKeepsPointer(t *testing.T) {
+	p, list := hoverPage(t, hoverRowsCSS, hoverRows(5))
+	at := Pointer{Page: image.Pt(20, 20), Fixed: image.Pt(20, 20)}
+	if _, err := p.Advance(1, p.Point(list, at), 400, 300, 1); err != nil {
+		t.Fatal(err)
+	}
+	row := p.over
+	for row.Parent.DataAtom != atom.Body {
+		row = row.Parent
+	}
+	if _, ok, err := p.Edit(Edit{Changed: []Change{toggled(row, "x")}}); err != nil || !ok {
+		t.Fatal("not edited in place", err)
+	}
+	if _, over := state.Attr(row, state.HoverMark); !over {
+		t.Error("the pointer is no longer on the row")
+	}
 }

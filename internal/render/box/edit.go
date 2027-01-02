@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/elsebrowser/else/internal/css/colour"
+	styles "github.com/elsebrowser/else/internal/css/style"
 	"github.com/elsebrowser/else/internal/dom/forms"
 	"github.com/elsebrowser/else/internal/render/decoration"
 	"github.com/elsebrowser/else/internal/render/paint"
@@ -18,6 +19,8 @@ import (
 type Edit struct {
 	Parents []*html.Node // the elements whose children are others than before
 	Added   []*html.Node // what is new in them, without what is in that
+	// Restyled has the styles that elements had which look different now.
+	Restyled styles.Map
 	// What the page is laid out with now, see Page.
 	Controls *forms.Document
 	Scroll   map[*html.Node]paint.Scroller
@@ -65,6 +68,9 @@ func (r *Result) Edit(edit Edit, last *paint.List, backgrounds decoration.Images
 		return nil
 	}
 	r.index()
+	if n := len(edit.Restyled); n > maxRestyled && n > len(r.boxes)/4 {
+		return nil // it is as quick to lay out the page again
+	}
 	r.turn++
 	r.page.Controls, r.page.Hidden = edit.Controls, edit.Hidden
 	scroll := r.page.Scroll
@@ -117,13 +123,16 @@ type rebuilt struct {
 // are as they were stay.
 func (r *Result) rebuild(edit Edit) (rebuilt, bool) {
 	out := rebuilt{seq: map[*html.Node]int{}}
+	edit = r.restyled(edit)
 	var roots []*Box
+	seen := map[*Box]bool{}
 	for _, n := range edit.Parents {
 		b, shown, ok := r.holder(n)
 		if !ok {
 			return out, false
 		}
-		if shown && !slices.Contains(roots, b) {
+		if shown && !seen[b] {
+			seen[b] = true
 			roots = append(roots, b)
 		}
 	}
@@ -177,6 +186,54 @@ func (r *Result) rebuild(edit Edit) (rebuilt, bool) {
 		}
 	}
 	return out, r.number(edit, out)
+}
+
+// restyled adds what elements with other styles need. Where only the size of a
+// block differs, the blocks in it stay. Otherwise it is as if the element was
+// taken out and a new one put there.
+func (r *Result) restyled(edit Edit) Edit {
+	fresh := map[*html.Node]bool{}
+	var resized []*html.Node
+	for n, was := range edit.Restyled {
+		now, ok := r.page.Styles[n]
+		if boxes := r.boxes[n]; ok && len(boxes) == 1 && !generated(n) && n.Namespace == "" {
+			b := boxes[0]
+			if b.Kind == Block && b.Part == "" && b.Format != Table && !b.Replaced && !b.Control && !floated(b) && !b.Out &&
+				(now.Display == styles.Block || now.Display == styles.Flex || now.Display == styles.Grid) && was.Resizes(&now) {
+				resized = append(resized, n)
+				continue
+			}
+		}
+		// What a style generates comes and goes with its element, and a drawing
+		// is one picture.
+		for n.Parent != nil && (generated(n) || n.Type != html.ElementNode || n.Namespace == "svg" && n.DataAtom != atom.Svg) {
+			n = n.Parent
+		}
+		fresh[n] = true
+	}
+	for _, b := range r.drawings {
+		if !samePicture(r.page.Images[b.Node], b.Image) {
+			fresh[b.Node] = true
+		}
+	}
+	// The boxes of what is in a new one are new as well.
+	inside := func(n *html.Node) bool {
+		for ; n != nil; n = n.Parent {
+			if fresh[n] {
+				return true
+			}
+		}
+		return false
+	}
+	parents := slices.DeleteFunc(append(slices.Clip(edit.Parents), resized...), inside)
+	added := slices.Clip(edit.Added)
+	for n := range fresh {
+		if n.Parent != nil && !inside(n.Parent) {
+			parents, added = append(parents, n.Parent), append(added, n)
+		}
+	}
+	edit.Parents, edit.Added = parents, added
+	return edit
 }
 
 // holder returns the box to build again when the children of an element change,
@@ -289,6 +346,12 @@ func (r *Result) build(b *Box, holds map[*Box]bool, changed map[*html.Node]bool,
 	return ok
 }
 
+// maxRestyled is how many elements can look different in an edit of any page.
+const maxRestyled = 200
+
+// maxRuns is how many places an edit can put new boxes in.
+const maxRuns = 50
+
 // number gives new boxes their places in document order, between those of what
 // is before and after them.
 func (r *Result) number(edit Edit, out rebuilt) bool {
@@ -328,10 +391,11 @@ func (r *Result) number(edit Edit, out rebuilt) bool {
 		of[n].boxes = append(of[n].boxes, b)
 		waiting[b] = true
 	}
+	runs = slices.DeleteFunc(runs, func(run *run) bool { return len(run.boxes) == 0 })
+	if len(runs) > maxRuns {
+		return false // as each of them looks at the whole page
+	}
 	for _, run := range runs {
-		if len(run.boxes) == 0 {
-			continue
-		}
 		low := 0
 		see := func(n *html.Node) {
 			for _, b := range r.boxes[n] {

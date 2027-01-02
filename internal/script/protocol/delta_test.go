@@ -3,6 +3,7 @@ package protocol
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -204,5 +205,44 @@ func TestLiveBaseline(t *testing.T) {
 	root.FirstChild.LastChild.FirstChild.Attr[0].Val = "b"
 	if b.Matches(root, nodes, keep) {
 		t.Fatal("startup edit changed the baseline")
+	}
+}
+
+// TestChangedAttributesKeepPlace checks that an element with other attributes is
+// known to be the one that was there, and that a reply can't claim another.
+func TestChangedAttributesKeepPlace(t *testing.T) {
+	root, err := html.Parse(strings.NewReader(`<ul><li>a</li><li class=x>b</li><li>c</li></ul>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := Snapshot(root)
+	base := was.Baseline(root)
+	place := slices.IndexFunc(was, func(n Node) bool { return len(n.Attr) > 0 })
+	for n := range root.Descendants() {
+		if len(n.Attr) > 0 {
+			n.Attr = []html.Attribute{{Key: "class", Val: "y"}}
+		}
+	}
+	changes := base.Changes(root)
+	var from []int
+	now, err := changes.expand(was, &from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, at := range from {
+		if at != i {
+			t.Errorf("node %d was at %d", i, at)
+		}
+	}
+	if now[place].Attr[0].Val != "y" || now[place].Was != 0 {
+		t.Errorf("the element is %+v", now[place])
+	}
+	for _, bad := range []int{-1, 1, place, place + 2, len(was) + 1} {
+		i := slices.IndexFunc(changes, func(n Node) bool { return n.Was > 0 })
+		wrong := slices.Clone(changes)
+		wrong[i].Was = bad
+		if _, err := wrong.Expand(was); err == nil {
+			t.Errorf("took the element for the one at %d", bad)
+		}
 	}
 }

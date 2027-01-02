@@ -2,8 +2,11 @@ package style
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
+	"github.com/elsebrowser/else/internal/css/sheet"
+	"github.com/elsebrowser/else/internal/css/style/cascade"
 	"github.com/elsebrowser/else/internal/dom/state"
 
 	"golang.org/x/net/html"
@@ -13,7 +16,7 @@ import (
 // in leaves the style of every other element as it is. Nothing has moved yet.
 func (m *Moving) Editable(styles Map, parent *html.Node, gone, added []*html.Node) bool {
 	a := m.a
-	if a.scopes != nil || a.scopeRules != nil || a.trees != nil || a.counted {
+	if !m.plain() {
 		return false
 	}
 	elements := false
@@ -65,11 +68,95 @@ func (m *Moving) Editable(styles Map, parent *html.Node, gone, added []*html.Nod
 	return !hit
 }
 
+// plain reports whether the page has no trees or scopes of its own, and no value
+// that depends on how many siblings there are.
+func (m *Moving) plain() bool {
+	return m.a.scopes == nil && m.a.scopeRules == nil && m.a.trees == nil && !m.a.counted
+}
+
 // covers reports whether no rule was left out for want of an element like this.
 func (m *Moving) covers(n *html.Node) bool {
 	covered := true
-	m.a.elementKeys(n, func(key string) { covered = covered && !m.a.missing[key] })
+	m.a.elementKeys(n, func(key string) { covered = covered && !m.a.leftOut(key) })
 	return covered
+}
+
+// Covering returns the cascade with the rules that were left out for want of an
+// element with the names that some new ones have, or an element has now. The
+// styles of the page are still right, as those rules need such an element.
+func (m *Moving) Covering(root *html.Node, sheets sheet.Sheets, added []*html.Node, classes []string) *Moving {
+	a := m.a
+	names := map[string]bool{}
+	see := func(key string) {
+		if a.leftOut(key) {
+			names[key] = true
+		}
+	}
+	for _, class := range classes {
+		see("." + class)
+	}
+	for _, n := range added {
+		for k := range within(n) {
+			if k.Type == html.ElementNode {
+				a.elementKeys(k, see)
+			}
+		}
+	}
+	if len(names) == 0 || !m.plain() {
+		return m
+	}
+	index := indexDocument(root)
+	for key := range names {
+		if index.buckets[key] == nil {
+			index.buckets[key] = new(cascade.Bucket)
+		}
+	}
+	_, next := compileMoving(root, sheets, a.width, a.height, nil, a.metrics, nil, cascadeOptions{index: index, record: a.record, renderOnly: !a.whole, motion: a.motion})
+	b := next.a
+	b.boxless, b.initials, b.settled, b.useSystem, b.counted = a.boxless, a.initials, a.settled, a.useSystem, a.counted
+	return next
+}
+
+// Reach returns the element to style again, with what is in it, after an
+// attribute has changed. It is nil if more than that can look different. It has
+// to be called before the change.
+func (m *Moving) Reach(n *html.Node, name, from, to string) *html.Node {
+	if !m.plain() {
+		return nil
+	}
+	return m.a.editRoot(n, name, from, to)
+}
+
+// Measures returns the sizes of containers that the styles were made for.
+func (m *Moving) Measures() map[*html.Node]ContainerMetrics { return m.a.metrics }
+
+// Restyle styles elements again. It returns the styles that they had, unless the
+// whole page has to be styled.
+func (m *Moving) Restyle(styles Map, fonts Fonts, list []Restyle) (old Map, ok bool) {
+	old, ok = m.again(styles, fonts, list)
+	if m.a.metrics == nil {
+		for _, r := range list {
+			for n := range within(r.Node) {
+				if c, shown := styles[n]; shown && (c.SizeContainer || c.AnchorContainer || c.StateContainer || c.SelfScrollTimeline) {
+					return nil, false // the first ones, which nothing has measured
+				}
+			}
+		}
+	}
+	return old, ok && !m.a.counted
+}
+
+// Changed returns which of some old styles are not as they were. Names and
+// values that only scripts can read don't count.
+func (m Map) Changed(old Map) Map {
+	out, known := Map{}, Likeness{}
+	for n, was := range old {
+		now, ok := m[n]
+		if !ok || !slices.Equal(was.made(), now.made()) || was.Behind != now.Behind || was.letter != now.letter || !was.Alike(&now, known) {
+			out[n] = was
+		}
+	}
+	return out
 }
 
 // Style styles nodes that were put in a page. It is false if that can change

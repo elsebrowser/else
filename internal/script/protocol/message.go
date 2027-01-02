@@ -95,6 +95,9 @@ type Node struct {
 	Packed int `json:",omitempty"`
 	// PackedAttr selects a one-based attribute index, or zero for node text.
 	PackedAttr int `json:",omitempty"`
+	// Was is one more than the place of the same element in the original, if
+	// only its attributes differ from that.
+	Was int `json:",omitempty"`
 }
 
 type Tree []Node

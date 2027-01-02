@@ -45,13 +45,9 @@ func (p *Prepared) Advance(now float64, others []styles.Restyle, width, height i
 	if p.Redraw != nil {
 		p.Redraw(old)
 	}
-	if k := p.kept; k != nil && k.width == width && k.height == height && k.zoom == zoom && !k.zooms {
-		if touched, ok := k.laid.Repaint(old); ok {
-			if list := k.laid.Retouch(old, touched, k.list, p.Backgrounds); list != nil {
-				k.list = list
-				return list, nil
-			}
-			return p.draw(k.laid, p.Styles, height), nil
+	if k := p.kept; k != nil && k.width == width && k.height == height && k.zoom == zoom && !k.zooms && ok {
+		if list, _ := p.show(box.Edit{}, p.Styles.Changed(old), false); list != nil {
+			return list, nil
 		}
 	}
 	p.Rest()

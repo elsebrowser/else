@@ -13,12 +13,13 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// maxPieces is how many nodes a change can add and take out, without what is in
-// them. A page that changes more is as quick to lay out again.
+// maxPieces is how many nodes a change can add, alter and take out, without what
+// is in them. A page that changes more is as quick to lay out again.
 const maxPieces = 500
 
 // change takes elements and text that scripts added or removed into the page, or
-// out of it, and leaves the rest as it is. From has the place that each node of
+// out of it, gives elements the attributes that they have now, and leaves the rest
+// as it is. From has the place that each node of
 // the new tree had in the old one, or -1. It is false if the page has to be
 // replaced with the new tree instead.
 func (e *engine) change(r request, tree protocol.Tree, from []int) (bool, error) {
@@ -34,9 +35,13 @@ func (e *engine) change(r request, tree protocol.Tree, from []int) (bool, error)
 	if !e.shown.DisableDomainBlocking {
 		filter = e.scripts.check
 	}
-	edit.Ready = func(added []*xhtml.Node) bool { return graphics.Ready(p, added, filter) }
+	edit.Ready = func(added, restyled []*xhtml.Node) bool { return graphics.Ready(p, added, restyled, filter) }
 	for _, i := range focused {
 		refocus(nodes[i], tree[i].Attr)
+	}
+	if p.Motion != nil && e.clock.page == p {
+		// What starts to move does so now, and not at the last frame.
+		p.Motion.Now = max(p.Motion.Now, r.Time-e.clock.start)
 	}
 	// It can still be replaced if this fails.
 	list, ok, err := p.Edit(edit)
@@ -48,6 +53,9 @@ func (e *engine) change(r request, tree protocol.Tree, from []int) (bool, error)
 	for i, n := range nodes {
 		s.places[n] = i
 	}
+	if list == nil {
+		return true, nil
+	}
 	e.list, e.nodes = layout.AtScroll(list, r.Top), nil
 	e.layoutID++
 	e.painter.Close()
@@ -58,8 +66,8 @@ func (e *engine) change(r request, tree protocol.Tree, from []int) (bool, error)
 }
 
 // difference finds what to take out of a document and put in it to make it that
-// of a new tree, the nodes that the tree then has, and which of them only have
-// other marks for focus.
+// of a new tree, the nodes that the tree then has, and which of them have other
+// marks for focus.
 func (s *live) difference(tree protocol.Tree, from []int) (edit layout.Edit, nodes []*xhtml.Node, focused []int, ok bool) {
 	if len(from) != len(tree) || len(s.nodes) != len(s.tree) {
 		return edit, nil, nil, false
@@ -79,7 +87,6 @@ func (s *live) difference(tree protocol.Tree, from []int) (edit layout.Edit, nod
 	if was == nil || now == nil {
 		return edit, nil, nil, false
 	}
-	// What gains or loses focus has other marks, and is the same but for that.
 	stays := make([]bool, len(s.tree))
 	for _, place := range from {
 		if place >= len(s.tree) {
@@ -87,19 +94,6 @@ func (s *live) difference(tree protocol.Tree, from []int) (edit layout.Edit, nod
 		}
 		if place >= 0 {
 			stays[place] = true
-		}
-	}
-	from, next := slices.Clone(from), 0
-	for i, place := range from {
-		if place < 0 && next < len(s.tree) && !stays[next] && refocused(s.tree[next], tree[i]) && (now[i] < 0 || from[now[i]] == was[next]) {
-			if focus := s.nodes[next]; !focusOnly(focus) {
-				return edit, nil, nil, false
-			}
-			from[i], place, stays[next] = next, next, true
-			focused = append(focused, i)
-		}
-		if place >= 0 {
-			next = place + 1
 		}
 	}
 	nodes = make([]*xhtml.Node, len(tree))
@@ -117,7 +111,24 @@ func (s *live) difference(tree protocol.Tree, from []int) (edit layout.Edit, nod
 		if up != was[place] {
 			return edit, nil, nil, false
 		}
-		nodes[i] = s.nodes[place]
+		n := s.nodes[place]
+		nodes[i] = n
+		if slices.Equal(tree[i].Attr, s.tree[place].Attr) {
+			continue
+		}
+		if !slices.Equal(focusMarks(tree[i].Attr), focusMarks(s.tree[place].Attr)) {
+			if !focusOnly(n) {
+				return edit, nil, nil, false
+			}
+			focused = append(focused, i)
+		}
+		if !slices.Equal(withoutFocus(tree[i].Attr), withoutFocus(s.tree[place].Attr)) {
+			switch n.DataAtom {
+			case atom.Base, atom.Link, atom.Meta, atom.Style, atom.Template, atom.Slot, atom.Source:
+				return edit, nil, nil, false // they say how others are shown
+			}
+			edit.Changed = append(edit.Changed, layout.Change{Node: n, Attr: tree[i].Attr})
+		}
 	}
 	for place, n := range s.nodes {
 		if stays[place] || was[place] >= 0 && !stays[was[place]] {
@@ -173,13 +184,7 @@ func (s *live) difference(tree protocol.Tree, from []int) (edit layout.Edit, nod
 		edit.Added = append(edit.Added, add)
 		i = end - 1
 	}
-	return edit, nodes, focused, len(edit.Gone)+len(edit.Added) > 0 && len(edit.Gone)+len(edit.Added) <= maxPieces
-}
-
-// refocused reports whether two nodes only differ in what marks focus.
-func refocused(was, now protocol.Node) bool {
-	return now.Type == xhtml.ElementNode && now.Type == was.Type && now.Depth == was.Depth && now.Data == was.Data && now.Namespace == was.Namespace &&
-		slices.Equal(withoutFocus(was.Attr), withoutFocus(now.Attr))
+	return edit, nodes, focused, len(edit.Gone)+len(edit.Added)+len(edit.Changed) <= maxPieces
 }
 
 // plain reports whether all that there is to a node is how it looks. Others load

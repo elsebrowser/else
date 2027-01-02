@@ -75,6 +75,10 @@ func TestScriptsChangePage(t *testing.T) {
 	const page = head + `<header>Shop</header><p><b id=n>3</b> things</p><ul id=list><li id=a>one <button>x</button></li><li id=b>two</li><li id=c>three</li></ul><footer id=foot>end</footer>`
 	type finder = func(string) *html.Node
 	write := func(n *html.Node, text string) { n.FirstChild.Data = text }
+	give := func(n *html.Node, name, value string) {
+		n.Attr = slices.DeleteFunc(slices.Clone(n.Attr), func(a html.Attribute) bool { return a.Key == name })
+		n.Attr = append(n.Attr, html.Attribute{Key: name, Val: value})
+	}
 	remove := func(n *html.Node) { n.Parent.RemoveChild(n) }
 	for _, tt := range []struct {
 		name, css string
@@ -108,16 +112,28 @@ func TestScriptsChangePage(t *testing.T) {
 			}
 			remove(find("a"))
 		}, true},
-		{"new class", ".new{color:blue}", func(find finder) { find("list").AppendChild(element(t, `<li class=new>four</li>`)) }, false},
+		{"new class", ".new{color:blue}", func(find finder) { find("list").AppendChild(element(t, `<li class=new>four</li>`)) }, true},
 		{"last child", "li:last-child{color:blue}", func(find finder) { remove(find("c")) }, false},
 		{"follows", "li+li{color:blue}", func(find finder) { remove(find("a")) }, false},
 		{"has", "ul:has(#b){color:blue}", func(find finder) { remove(find("b")) }, false},
 		{"picture", "", func(find finder) { find("list").AppendChild(element(t, `<li><img src=a.png></li>`)) }, false},
 		{"style sheet", "", func(find finder) { find("foot").AppendChild(element(t, `<style>li{color:blue}</style>`)) }, false},
-		{"attribute", "", func(find finder) {
-			n := find("list")
-			n.Attr = append(n.Attr, html.Attribute{Key: "class", Val: "x"})
-		}, false},
+		{"class", "", func(find finder) { give(find("list"), "class", "x") }, true},
+		{"class of a rule", ".on{background:blue;height:50px}", func(find finder) { give(find("b"), "class", "on") }, true},
+		{"class of a button", ".on{width:90px;background:blue}", func(find finder) { give(find("a").LastChild, "class", "on") }, true},
+		{"hidden", ".off{display:none}", func(find finder) { give(find("b"), "class", "off") }, true},
+		{"style", "", func(find finder) { give(find("b"), "style", "height:44px;color:blue") }, true},
+		{"state", "li[aria-selected=true]{color:blue}", func(find finder) { give(find("b"), "aria-selected", "true") }, true},
+		{"class of the page", ".on #list{color:blue}.on footer{padding:9px}", func(find finder) { give(find("list").Parent, "class", "on") }, true},
+		{"class and has", "ul:has(.on){color:blue}", func(find finder) { give(find("b"), "class", "on") }, true},
+		{"class and more", ".on{height:50px}", func(find finder) {
+			give(find("b"), "class", "on")
+			write(find("n"), "4")
+			find("list").AppendChild(element(t, `<li class=on>four</li>`))
+			remove(find("a"))
+		}, true},
+		{"class with a picture", ".on{background:url(a.png)}", func(find finder) { give(find("b"), "class", "on") }, false},
+		{"id", "", func(find finder) { give(find("b"), "id", "z") }, false},
 		{"reparented", "", func(find finder) {
 			b := find("b")
 			remove(b)
@@ -144,8 +160,8 @@ func TestScriptsChangePage(t *testing.T) {
 			if !ok {
 				return
 			}
-			if e.prepared != was || e.layoutID == id {
-				t.Error("the page was replaced, or its frame isn't new")
+			if e.prepared != was || (e.layoutID == id) != (tt.name == "class") {
+				t.Error("the page was replaced, or has a new frame if and only if it looks the same")
 			}
 			if !reflect.DeepEqual(e.live.tree, tree) || len(e.live.nodes) != len(tree) || len(e.live.places) != len(tree) {
 				t.Error("the scripts' tree isn't kept")

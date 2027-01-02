@@ -81,6 +81,36 @@ func (c Computed) Recolours(to *Computed) bool {
 	return reflect.DeepEqual(&c, to)
 }
 
+// Turns reports whether an element whose style becomes another is turned, moved
+// or made larger in another way, which can change how far down the page goes.
+func (c *Computed) Turns(to *Computed) bool {
+	return !reflect.DeepEqual(c.Transform, to.Transform) || c.Translate != to.Translate || c.Rotate != to.Rotate || c.Scale != to.Scale || !reflect.DeepEqual(c.Origin, to.Origin) || !reflect.DeepEqual(c.Route, to.Route)
+}
+
+// Resizes reports whether an element whose style becomes another only changes
+// how much room it and what is in it have, besides what Recolours covers. Its
+// contents are placed and painted in the same order as before.
+func (c Computed) Resizes(to *Computed) bool {
+	if !c.ClipX && !c.ClipY {
+		c.Corners, c.cornerShapes = to.Corners, to.cornerShapes
+	}
+	c.Width, c.MaxWidth, c.Height, c.MinHeight, c.MaxHeight = to.Width, to.MaxWidth, to.Height, to.MinHeight, to.MaxHeight
+	c.Padding, c.Margin, c.Borders, c.BorderBox = to.Padding, to.Margin, to.Borders, to.BorderBox
+	c.AspectRatio, c.AutoRatio = to.AspectRatio, to.AutoRatio
+	order := c.Order
+	c.FlexStyle, c.GridStyle = to.FlexStyle, to.GridStyle
+	c.Order = order
+	c.fontMeasure = to.fontMeasure
+	was := c.Inherited
+	c.Inherited = to.Inherited
+	now := &c.Inherited
+	now.CollapseBorders, now.Zoom, now.Collapsed, now.Invisible = was.CollapseBorders, was.Zoom, was.Collapsed, was.Invisible
+	now.RTL, now.Sideways, now.SidewaysMode, now.VerticalRL, now.BottomUp = was.RTL, was.Sideways, was.SidewaysMode, was.VerticalRL, was.BottomUp
+	now.EmphasisMark, now.ListStyle, now.ListInside, now.ListImage = was.EmphasisMark, was.ListStyle, was.ListInside, was.ListImage
+	now.Dark, now.FrameDark, now.Untouchable, now.UserSelect, now.Cursor = was.Dark, was.FrameDark, was.Untouchable, was.UserSelect, was.Cursor
+	return c.Recolours(to)
+}
+
 // Painted reports whether a box's copy of a style paints as the style does.
 func (c Computed) Painted(box *Computed) bool {
 	was := c

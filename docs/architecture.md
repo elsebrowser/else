@@ -38,7 +38,7 @@ from data supplied through pipes.
 
 When a click expands a menu, the existing [script worker](../internal/script/javascript/engine/session.go)
 runs the event handler and reports any changes to the DOM. When scripts only
-add or remove plain elements and text, the renderer
+add or remove plain elements and text, or change classes and styles, the renderer
 [changes the page in place](../internal/render/layout/edit.go) and paints what
 differs. Otherwise it prepares the new document,
 [reuses unchanged layout boxes](../internal/render/box/relayout.go) and
